@@ -12,6 +12,8 @@ interface Props {
   sources: CompareSource[];
   initialLeft: string;
   initialRight: string;
+  /** Side by side, or one over the other (chosen under the video, next to the compare check box). */
+  mode: "side" | "wipe";
 }
 
 const clock = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
@@ -22,10 +24,9 @@ const DRIFT = 0.2;
  * Two videos played together: side by side, or one over the other with a divider you drag ("wipe"). The left one can start
  * later or earlier than the right one (`offset`), to line up a piece of a reference video with the made clip. Sound is off.
  */
-export default function CompareView({ sources, initialLeft, initialRight }: Props) {
+export default function CompareView({ sources, initialLeft, initialRight, mode }: Props) {
   const [left, setLeft] = useState(initialLeft);
   const [right, setRight] = useState(initialRight);
-  const [mode, setMode] = useState<"side" | "wipe">("side");
   const [wipe, setWipe] = useState(50);
   const [offset, setOffset] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -127,14 +128,6 @@ export default function CompareView({ sources, initialLeft, initialRight }: Prop
         <label title="오른쪽 영상">
           R {picker(right, setRight, "오른쪽 영상")}
         </label>
-        <span className="vcmp-mode" role="group" aria-label="보기 방식">
-          <button type="button" className={`chip-btn ${mode === "side" ? "on" : ""}`} onClick={() => setMode("side")}>
-            나란히
-          </button>
-          <button type="button" className={`chip-btn ${mode === "wipe" ? "on" : ""}`} onClick={() => setMode("wipe")}>
-            겹쳐서
-          </button>
-        </span>
       </div>
 
       {mode === "side" ? (

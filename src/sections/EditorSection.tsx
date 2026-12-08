@@ -155,6 +155,7 @@ export default function EditorSection(props: SectionProps) {
   const [editingPrompt, setEditingPrompt] = useState(false);
   // Compare view: the reference video or another version beside the clip.
   const [comparing, setComparing] = useState(false);
+  const [compareMode, setCompareMode] = useState<"side" | "wipe">("side");
   const [versions, setVersions] = useState<{ path: string; entry: Awaited<ReturnType<typeof getVersions>> } | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -545,7 +546,7 @@ export default function EditorSection(props: SectionProps) {
           <div className="ed-preview">
             {comparing && compare ? (
               compare.left ? (
-                <CompareView key={`${clip.file?.path}/${compare.list.length}`} sources={compare.list} initialLeft={compare.left} initialRight={compare.right} />
+                <CompareView key={`${clip.file?.path}/${compare.list.length}`} sources={compare.list} initialLeft={compare.left} initialRight={compare.right} mode={compareMode} />
               ) : (
                 <p className="muted ed-pad">비교할 영상이 없습니다. 참조 영상을 넣거나(R2V), 영상을 다시 만들어 다른 버전을 만드세요.</p>
               )
@@ -578,6 +579,14 @@ export default function EditorSection(props: SectionProps) {
               <label title="참조 영상이나 다른 버전과 나란히 비교합니다">
                 <input type="checkbox" checked={comparing} onChange={(e) => { setPlaying(false); setComparing(e.target.checked); }} /> 비교
               </label>
+              <span className="ed-opts-mode" role="group" aria-label="보기 방식">
+                <button type="button" disabled={!comparing} className={`chip-btn ${compareMode === "side" ? "on" : ""}`} onClick={() => setCompareMode("side")}>
+                  나란히
+                </button>
+                <button type="button" disabled={!comparing} className={`chip-btn ${compareMode === "wipe" ? "on" : ""}`} onClick={() => setCompareMode("wipe")}>
+                  겹쳐서
+                </button>
+              </span>
             </div>
           )}
         </div>

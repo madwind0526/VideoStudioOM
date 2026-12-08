@@ -3771,7 +3771,9 @@ button.scene-slot:hover .slot-thumb {
 .vcmp-bar { display: flex; align-items: center; gap: 10px; }
 .vcmp-bar input[type="range"] { flex: 1; }
 .ed-center { min-width: 0; display: grid; gap: 6px; }
-.ed-opts { display: flex; justify-content: center; gap: 18px; font-size: 12px; }
+.ed-opts { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 12px; }
+.ed-opts-mode { display: flex; gap: 4px; }
+.ed-opts-mode .chip-btn:disabled { opacity: 0.45; cursor: default; }
 .ed-opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
 
 /* Project list (left of the project tabs): small cards, so the tabs get the room. */
@@ -3787,7 +3789,6 @@ button.scene-slot:hover .slot-thumb {
 .proj-detail .proj-main:has(> .editor) { padding: 20px 20px 40px; }
 /* The editor is as wide as the window (the other tabs keep their reading width). */
 .section.editor { max-width: none; }
-.vcmp-mode { display: flex; gap: 4px; flex: none; }
 /* The narrow project list: the search box takes a line of its own, the sort buttons go below it. */
 .proj-list-tools { flex-wrap: wrap; }
 .proj-list-tools .search { flex: 1 1 100%; }
