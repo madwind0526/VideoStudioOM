@@ -3744,3 +3744,4 @@ button.scene-slot:hover .slot-thumb {
 .ed-tags button:hover { border-color: var(--primary); }
 .ed-tags img, .ed-tags .ed-empty { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; }
 .ed-tags code { color: var(--primary); }
+.ed-allpics { width: 100%; margin: 0 0 8px; justify-content: center; font-size: 11px; }

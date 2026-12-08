@@ -367,6 +367,9 @@ export default function EditorSection(props: SectionProps) {
         <aside className="ed-side">
           <h3>입력 · {MODE_NAMES[mode] ?? mode.toUpperCase()}</h3>
           <p className="hint">{modeNote}</p>
+          <button type="button" className="btn ed-allpics" disabled={busy || work.missingImages === 0 || !view} title="모든 장면에서 시작·끝 이미지가 없는 것을 장면 글로 차례로 만듭니다. 한 장만 만들려면 아래 이미지를 누르세요." onClick={() => void work.makeMissingSlots()}>
+            <ImageIcon size={14} /> 없는 이미지 모두 만들기 ({work.missingImages})
+          </button>
           {inputs.length === 0 ? (
             <p className="muted">이 방식에는 넣을 이미지가 없습니다.</p>
           ) : (
@@ -534,9 +537,6 @@ export default function EditorSection(props: SectionProps) {
         <span className="ed-clock">
           {clock(time, true)} <span className="muted">/ {clock(total)}</span>
         </span>
-        <button type="button" className="ed-act" disabled={busy || work.missingImages === 0 || !view} title="시작·끝 이미지가 없는 장면의 이미지를 장면 글로 차례로 만듭니다." onClick={() => void work.makeMissingSlots()}>
-          <ImageIcon size={14} /> 없는 이미지 만들기 ({work.missingImages})
-        </button>
         <button type="button" className="ed-act" disabled={busy || !view} title="영상이 없는 장면의 영상을 장면 순서대로 만듭니다." onClick={() => void work.makeClips()}>
           <Wand2 size={14} /> 빠진 영상 모두 만들기
         </button>
