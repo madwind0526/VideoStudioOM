@@ -25,6 +25,7 @@ import { resolveInside } from "./paths.mjs";
 import { listSource, sourceFile, thumbFile, trashFile } from "./database.mjs";
 import { posterFile } from "./poster.mjs";
 import { mediaInfoOf } from "./mediainfo.mjs";
+import { cleanOverlays, OVERLAY_FILE } from "./overlays.mjs";
 import { waveformOf } from "./waveform.mjs";
 import { PROMPT_GROUPS, addItems, deleteItem, importFolder, readLibrary, updateItem } from "./prompt-library.mjs";
 
@@ -183,13 +184,31 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     const music = body.music === true && !sound && songFile ? await projects.statMedia(id, songFile).catch(() => null) : null;
     const srt = body.burnSubtitles === true ? await subtitles() : "";
     if (body.burnSubtitles === true && !srt) throw new HttpError(400, "자막으로 만들 대화가 대본에 없습니다.");
+    // The overlays of the editor (text, pictures), when asked for: the pictures must be project files, the size is the video's.
+    let overlays = null;
+    if (body.overlays === true) {
+      const stored = await projects.readText(id, OVERLAY_FILE, { optional: true }).catch(() => null);
+      const raw = typeof stored === "string" ? stored : stored?.content;
+      let items = [];
+      try {
+        items = raw ? cleanOverlays(JSON.parse(raw)) : [];
+      } catch {
+        items = [];
+      }
+      if (items.length) {
+        const files = {};
+        for (const item of items.filter((entry) => entry.type === "image")) files[item.image] = (await projects.statMedia(id, item.image).catch(() => null))?.target;
+        const { width, height } = await mediaInfoOf(video.target, { ffmpegPath });
+        if (width && height) overlays = { items, files: Object.fromEntries(Object.entries(files).filter(([, file]) => file)), width, height };
+      }
+    }
     exporting.add(id);
     try {
-      await exportVideo({ ffmpegPath, video: video.target, audio: sound?.target, music: music?.target, subtitles: srt, codec, output: await resolveInside(dir, "renders/export.mp4") });
+      await exportVideo({ ffmpegPath, video: video.target, audio: sound?.target, music: music?.target, subtitles: srt, overlays, codec, output: await resolveInside(dir, "renders/export.mp4") });
     } finally {
       exporting.delete(id);
     }
-    return { output: "renders/export.mp4", codec, sound: Boolean(sound), music: Boolean(music), subtitles: Boolean(srt) };
+    return { output: "renders/export.mp4", codec, sound: Boolean(sound), music: Boolean(music), subtitles: Boolean(srt), overlays: overlays?.items.length ?? 0 };
   }
 
   /**

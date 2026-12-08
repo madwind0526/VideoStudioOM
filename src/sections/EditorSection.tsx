@@ -1,8 +1,9 @@
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Film, Image as ImageIcon, Music, Pause, Play, Plus, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Film, Image as ImageIcon, Music, Pause, Play, Plus, Trash2, Type, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
 import ClipPromptDialog from "../components/ClipPromptDialog";
+import OverlayLayer from "../components/OverlayLayer";
 import CompareView, { type CompareSource } from "../components/CompareView";
 import FileNavigator from "../components/FileNavigator";
 import PictureDialog from "../components/PictureDialog";
@@ -12,6 +13,7 @@ import { arrangePictures, getVersions, importImage, importVideo, LIP_SYNC_PHRASE
 import { CAMERAS, dialogueOf, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
 import { useEditorWork } from "./editorWork";
 import { REF_ROLES, roleOf } from "./refRoles";
+import { newImage, newText, OVERLAY_FILE, type Overlay, type OverlayFile } from "./overlays";
 import type { SectionProps } from "./types";
 
 const sizeLabel = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
@@ -151,9 +153,13 @@ export default function EditorSection(props: SectionProps) {
   const [info, setInfo] = useState<{ path: string; width: number | null; height: number | null; fps: number | null; seconds: number | null; codec: string | null } | null>(null);
   // Dialogs: the picture of a slot, the file browser (for a slot or a reference), the prompt of the picked clip.
   const [viewing, setViewing] = useState<string | null>(null);
-  const [picking, setPicking] = useState<{ kind: "slot" | "ref" | "video"; path: string } | null>(null);
+  const [picking, setPicking] = useState<{ kind: "slot" | "ref" | "video" | "overlay"; path: string } | null>(null);
   const [editingPrompt, setEditingPrompt] = useState(false);
   // Compare view: the reference video or another version beside the clip.
+  // Overlays (text, pictures) laid over the video: kept in studio/overlays.json, picked by id.
+  const overlayFile = useJsonFile<OverlayFile>(project.id, OVERLAY_FILE, notify);
+  const [selOverlay, setSelOverlay] = useState<string | null>(null);
+  const [ratio, setRatio] = useState(16 / 9);
   const [comparing, setComparing] = useState(false);
   const [compareMode, setCompareMode] = useState<"side" | "wipe">("side");
   const [versions, setVersions] = useState<{ path: string; entry: Awaited<ReturnType<typeof getVersions>> } | null>(null);
@@ -176,6 +182,15 @@ export default function EditorSection(props: SectionProps) {
     const timer = setTimeout(() => void optsFile.save(), 600);
     return () => clearTimeout(timer);
   }, [optsFile.data, optsFile.dirty, optsFile.saving]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const overlays = overlayFile.data?.overlays ?? [];
+  const setOverlays = (list: Overlay[]) => overlayFile.setData({ overlays: list });
+  const patchOverlay = (id: string, patch: Partial<Overlay>) => setOverlays(overlays.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  useEffect(() => {
+    if (!overlayFile.dirty || overlayFile.saving) return;
+    const timer = setTimeout(() => void overlayFile.save(), 600);
+    return () => clearTimeout(timer);
+  }, [overlayFile.data, overlayFile.dirty, overlayFile.saving]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clips: Clip[] = useMemo(() => {
     let start = 0;
@@ -340,6 +355,14 @@ export default function EditorSection(props: SectionProps) {
     const left = refVideo ? "ref" : (others[others.length - 1]?.id ?? null);
     return left ? { list, left, right: current } : { list, left: null, right: current };
   })();
+  const overlay = overlays.find((item) => item.id === selOverlay) ?? null;
+  /** One number of the overlay editor; values are kept inside their limits. */
+  const numField = (label: string, value: number, onChange: (value: number) => void, min: number, max: number, step: number) => (
+    <label key={label}>
+      {label}
+      <input type="number" min={min} max={max} step={step} value={Math.round(value * 100) / 100} onChange={(e) => Number.isFinite(e.target.valueAsNumber) && onChange(Math.min(max, Math.max(min, e.target.valueAsNumber)))} />
+    </label>
+  );
   const busy = work.running || work.working !== null;
 
   // Progress of the job that is making a clip or a picture right now (the queue only tells how many wait).
@@ -551,25 +574,29 @@ export default function EditorSection(props: SectionProps) {
                 <p className="muted ed-pad">비교할 영상이 없습니다. 참조 영상을 넣거나(R2V), 영상을 다시 만들어 다른 버전을 만드세요.</p>
               )
             ) : clip.file ? (
-              <video
-                ref={video}
-                key={clip.file.path + clip.file.mtimeMs}
-                src={mediaUrl(project.id, clip.file.path, clip.file.mtimeMs)}
-                controls
-                onLoadedMetadata={(e) => {
-                  const el = e.currentTarget;
-                  const job = pending.current;
-                  pending.current = null;
-                  if (job) {
-                    el.currentTime = job.at;
-                    if (job.play) void el.play();
-                  }
-                }}
-                onPlay={() => setPlaying(true)}
-                onPause={() => !video.current?.ended && setPlaying(false)}
-                onSeeked={(e) => setTime(clip.start + e.currentTarget.currentTime)}
-                onEnded={ended}
-              />
+              <div className="ed-stage" style={{ aspectRatio: String(ratio), width: `min(100%, ${Math.round(560 * ratio)}px)` }}>
+                <video
+                  ref={video}
+                  key={clip.file.path + clip.file.mtimeMs}
+                  src={mediaUrl(project.id, clip.file.path, clip.file.mtimeMs)}
+                  controls
+                  onLoadedMetadata={(e) => {
+                    const el = e.currentTarget;
+                    if (el.videoWidth > 0) setRatio(el.videoWidth / el.videoHeight);
+                    const job = pending.current;
+                    pending.current = null;
+                    if (job) {
+                      el.currentTime = job.at;
+                      if (job.play) void el.play();
+                    }
+                  }}
+                  onPlay={() => setPlaying(true)}
+                  onPause={() => !video.current?.ended && setPlaying(false)}
+                  onSeeked={(e) => setTime(clip.start + e.currentTarget.currentTime)}
+                  onEnded={ended}
+                />
+                <OverlayLayer projectId={project.id} overlays={overlays} time={time} selected={selOverlay} onSelect={setSelOverlay} onMove={(id, x, y) => patchOverlay(id, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })} />
+              </div>
             ) : (
               <p className="muted">아직 영상이 없습니다. ({STATE_LABEL[clip.state]})</p>
             )}
@@ -592,6 +619,43 @@ export default function EditorSection(props: SectionProps) {
         </div>
 
         <aside className="ed-side">
+          {overlay && (
+            <section className="ed-ov">
+              <h3>오버레이 · {overlay.type === "text" ? "글자" : "그림"}</h3>
+              {overlay.type === "text" ? (
+                <>
+                  <textarea rows={2} value={overlay.text ?? ""} aria-label="글자" onChange={(e) => patchOverlay(overlay.id, { text: e.target.value })} />
+                  <div className="ed-ov-grid">
+                    {numField("크기(%)", overlay.size * 100, (v) => patchOverlay(overlay.id, { size: v / 100 }), 1, 50, 0.5)}
+                    <label>
+                      색 <input type="color" value={overlay.color ?? "#ffffff"} onChange={(e) => patchOverlay(overlay.id, { color: e.target.value })} />
+                    </label>
+                    <label>
+                      <input type="checkbox" checked={overlay.bold !== false} onChange={(e) => patchOverlay(overlay.id, { bold: e.target.checked })} /> 굵게
+                    </label>
+                    <label>
+                      <input type="checkbox" checked={overlay.outline !== false} onChange={(e) => patchOverlay(overlay.id, { outline: e.target.checked })} /> 외곽선
+                    </label>
+                  </div>
+                </>
+              ) : (
+                <div className="ed-ov-grid">{numField("너비(%)", overlay.size * 100, (v) => patchOverlay(overlay.id, { size: v / 100 }), 2, 100, 1)}</div>
+              )}
+              <div className="ed-ov-grid">
+                {numField("시작(초)", overlay.start, (v) => patchOverlay(overlay.id, { start: v, end: Math.max(overlay.end, v + 0.1) }), 0, 36000, 0.1)}
+                {numField("끝(초)", overlay.end, (v) => patchOverlay(overlay.id, { end: Math.max(v, overlay.start + 0.1) }), 0, 36000, 0.1)}
+                {numField("나타남(초)", overlay.fadeIn, (v) => patchOverlay(overlay.id, { fadeIn: v }), 0, 10, 0.1)}
+                {numField("사라짐(초)", overlay.fadeOut, (v) => patchOverlay(overlay.id, { fadeOut: v }), 0, 10, 0.1)}
+                {numField("투명도(%)", overlay.opacity * 100, (v) => patchOverlay(overlay.id, { opacity: v / 100 }), 0, 100, 5)}
+                {numField("가로 위치(%)", overlay.x * 100, (v) => patchOverlay(overlay.id, { x: v / 100 }), 0, 100, 1)}
+                {numField("세로 위치(%)", overlay.y * 100, (v) => patchOverlay(overlay.id, { y: v / 100 }), 0, 100, 1)}
+              </div>
+              <p className="hint">미리보기에서 끌어서 옮기고, P1 줄의 블록을 끌어서 시간을 옮깁니다.</p>
+              <button type="button" className="btn" onClick={() => { setOverlays(overlays.filter((item) => item.id !== overlay.id)); setSelOverlay(null); }}>
+                <Trash2 size={14} /> 오버레이 지우기
+              </button>
+            </section>
+          )}
           <h3>클립 정보</h3>
           <dl className="ed-info">
             <dt>장면</dt>
@@ -650,6 +714,12 @@ export default function EditorSection(props: SectionProps) {
         <button type="button" className="ed-act" disabled={busy || !view} title="영상이 없는 장면의 영상을 장면 순서대로 만듭니다." onClick={() => void work.makeClips()}>
           <Wand2 size={14} /> 빠진 영상 모두 만들기
         </button>
+        <button type="button" className="ed-act" title="재생선 위치에 글자를 넣습니다. P1 줄에 나타납니다." onClick={() => { const item = newText(overlays, time, total); setOverlays([...overlays, item]); setSelOverlay(item.id); }}>
+          <Type size={14} /> 글자 추가
+        </button>
+        <button type="button" className="ed-act" title="재생선 위치에 그림을 넣습니다(파일에서 읽기)." onClick={() => setPicking({ kind: "overlay", path: "" })}>
+          <ImageIcon size={14} /> 그림 추가
+        </button>
         <span className="muted ed-state">{current ? `만드는 중 ${percent}%${props.jobs.pending > 0 ? ` · 대기 ${props.jobs.pending}` : ""}` : work.working ? "준비 중..." : ""}</span>
         <span className="ed-zoom">
           <button type="button" aria-label="축소" title="축소" onClick={() => setPxPerSecond((v) => Math.max(10, v - 10))}>
@@ -677,7 +747,42 @@ export default function EditorSection(props: SectionProps) {
               );
             })}
           </div>
-          {track("over", "P1", "ed-over", null)}
+          {track(
+            "over",
+            "P1",
+            "ed-over",
+            overlays.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`ed-block ready ${item.id === selOverlay ? "on" : ""}`}
+                style={{ left: item.start * px, width: Math.max(24, (item.end - item.start) * px - 1) }}
+                title={item.type === "text" ? item.text : item.image}
+                onPointerDown={(event) => {
+                  setSelOverlay(item.id);
+                  const target = event.currentTarget;
+                  target.setPointerCapture(event.pointerId);
+                  const from = { x: event.clientX, start: item.start, end: item.end };
+                  const move = (e: PointerEvent) => {
+                    const dt = Math.max(-from.start, Math.round(((e.clientX - from.x) / px) * 10) / 10);
+                    patchOverlay(item.id, { start: Math.round((from.start + dt) * 10) / 10, end: Math.round((from.end + dt) * 10) / 10 });
+                  };
+                  const stop = () => {
+                    target.removeEventListener("pointermove", move);
+                    target.removeEventListener("pointerup", stop);
+                  };
+                  target.addEventListener("pointermove", move);
+                  target.addEventListener("pointerup", stop);
+                }}
+                onClick={() => seek(item.start)}
+              >
+                <span className="ed-bh">
+                  {item.type === "text" ? "글자" : "그림"} {(item.end - item.start).toFixed(1)}s
+                </span>
+                <span className="ed-bb">{item.type === "text" ? <span className="ed-txt">{item.text}</span> : item.image && <span className="ed-film" style={strip(item.image)} />}</span>
+              </button>
+            )),
+          )}
           {track("video", "V1", "ed-video", blocks(videoBody, head), true)}
           {hasRefVideo && track("ref", "R1", "ed-ref", blocks((item) => (item.recipe?.refVideo ? <span className="ed-film" style={strip(item.recipe.refVideo)} /> : null), head), true)}
           {track("prompt", "T1", "ed-text", blocks((item) => <span className="ed-txt">{promptOf(item) || item.scene.description || ""}</span>, head, () => setEditingPrompt(true)))}
@@ -728,7 +833,7 @@ export default function EditorSection(props: SectionProps) {
       )}
       {picking && (
         <FileNavigator
-          title={picking.kind === "video" ? "참조 영상 추가" : picking.kind === "ref" ? "참조 이미지 추가" : "이미지 가져오기"}
+          title={picking.kind === "video" ? "참조 영상 추가" : picking.kind === "ref" ? "참조 이미지 추가" : picking.kind === "overlay" ? "오버레이 그림 추가" : "이미지 가져오기"}
           accept={picking.kind === "video" ? [".mp4", ".mov", ".webm", ".mkv"] : [".png", ".jpg", ".jpeg", ".webp"]}
           projectId={project.id}
           onClose={() => setPicking(null)}
@@ -736,6 +841,17 @@ export default function EditorSection(props: SectionProps) {
             const target = picking;
             setPicking(null);
             if (target.kind === "slot") return void work.importSlot(target.path, from);
+            if (target.kind === "overlay") {
+              importImage(project.id, from)
+                .then((path) => {
+                  const item = newImage(overlays, path, time, total);
+                  setOverlays([...overlays, item]);
+                  setSelOverlay(item.id);
+                  props.onJobsChanged();
+                })
+                .catch(() => notify("이미지를 가져오지 못했습니다."));
+              return;
+            }
             if (target.kind === "video") {
               importVideo(project.id, from)
                 .then((path) => {

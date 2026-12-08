@@ -28,6 +28,7 @@ export default function ExportPanel({ projectId, hasFinal, hasSound, hasMusic = 
   const [burn, setBurn] = useState(false);
   const [sound, setSound] = useState(true);
   const [music, setMusic] = useState(true);
+  const [overlays, setOverlays] = useState(true);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -39,8 +40,8 @@ export default function ExportPanel({ projectId, hasFinal, hasSound, hasMusic = 
   async function start() {
     setBusy(true);
     try {
-      const result = await exportFinal(projectId, { codec, burnSubtitles: burn, sound: sound && hasSound, music: music && hasMusic && !lipSync });
-      notify(`하나로 합쳤습니다. (${result.output}${result.subtitles ? ", 자막 포함" : ""}${result.sound ? ", 합친 소리 포함" : ""}${result.music ? ", 노래 포함" : ""})`);
+      const result = await exportFinal(projectId, { codec, burnSubtitles: burn, sound: sound && hasSound, music: music && hasMusic && !lipSync, overlays });
+      notify(`하나로 합쳤습니다. (${result.output}${result.subtitles ? ", 자막 포함" : ""}${result.sound ? ", 합친 소리 포함" : ""}${result.music ? ", 노래 포함" : ""}${result.overlays > 0 ? `, 오버레이 ${result.overlays}개 포함` : ""})`);
       onExported();
     } catch (e) {
       notify(e instanceof ApiError ? e.message : "합치지 못했습니다.");
@@ -61,6 +62,9 @@ export default function ExportPanel({ projectId, hasFinal, hasSound, hasMusic = 
             <input type="checkbox" checked={music && !(sound && hasSound)} disabled={sound && hasSound} onChange={(event) => setMusic(event.target.checked)} /> 프로젝트 노래 합치기
           </label>
         )}
+        <label title="편집 탭의 P1 줄에 넣은 글자와 그림을 영상 위에 새깁니다. 새긴 뒤에는 뺄 수 없으니, 이 체크를 끄면 오버레이 없이 내보냅니다.">
+          <input type="checkbox" checked={overlays} onChange={(event) => setOverlays(event.target.checked)} /> 오버레이(글자·그림) 새기기
+        </label>
         <label title="대본의 대화를 시간에 맞춰 영상 화면에 글자로 새깁니다. 새긴 자막은 나중에 끌 수 없습니다.">
           <input type="checkbox" checked={burn} onChange={(event) => setBurn(event.target.checked)} /> 대사를 자막으로 새기기
         </label>

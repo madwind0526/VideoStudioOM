@@ -7,6 +7,7 @@ import { CODEC_IDS, CODECS } from "./codecs.mjs";
 import { ffmpegFor, trimOf } from "./concat.mjs";
 import { HttpError } from "./http.mjs";
 import { killTree } from "./proc.mjs";
+import { assOf, imageGraph } from "./overlays.mjs";
 import { ffprobeFor } from "./probe.mjs";
 import { buildMixFilter, ROLES } from "./mixfilter.mjs";
 
@@ -190,7 +191,7 @@ export async function hasAudioStream(ffmpegPath, file) {
  * `music`: the project's music, put under the sound of the video when no mixed sound track (`audio`) is given: half the level, and it
  * ducks (side-chain) while the video has speech or other sound. A video without sound gets the music alone at full level. The music is cut or padded to the length of the picture.
  */
-export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, codec = "h264", output }) {
+export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, overlays, codec = "h264", output }) {
   const choice = CODECS[codec];
   if (!choice) throw new HttpError(400, "지원하지 않는 코덱입니다.");
   if (!(await availableCodecs(ffmpegPath)).includes(codec)) throw new HttpError(400, `이 PC의 ffmpeg에서 ${choice.label}을(를) 쓸 수 없습니다.`);
@@ -199,17 +200,42 @@ export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, 
   const temp = `${output.slice(0, -ext.length)}.part${ext}`;
   try {
     const args = ["-hide_banner", "-loglevel", "error", "-y", "-i", video];
-    if (audio) args.push("-i", audio);
+    let inputs = 1;
+    if (audio) {
+      args.push("-i", audio);
+      inputs += 1;
+    }
     const mixMusic = Boolean(music) && !audio;
     const videoSound = mixMusic ? await hasAudioStream(ffmpegPath, video) : false;
-    if (mixMusic) args.push("-i", music);
+    if (mixMusic) {
+      args.push("-i", music);
+      inputs += 1;
+    }
+    // Overlays: text is drawn as subtitles (ASS), pictures are overlaid; `overlays` = { items (see cleanOverlays), files: { project path: file }, width, height }.
+    const texts = overlays?.items.filter((item) => item.type === "text") ?? [];
+    const pictures = (overlays?.items ?? []).filter((item) => item.type === "image" && overlays.files[item.image]);
     const filters = [];
     if (subtitles) {
       await writeFile(path.join(work, "sub.srt"), subtitles, "utf8");
       filters.push("subtitles=sub.srt:force_style='FontName=Malgun Gothic,FontSize=20,Outline=2,Shadow=0,MarginV=36'");
     }
-    if (filters.length) args.push("-vf", filters.join(","));
-    args.push("-map", "0:v:0");
+    if (texts.length) {
+      await writeFile(path.join(work, "ov.ass"), assOf(texts, overlays), "utf8");
+      filters.push("subtitles=ov.ass");
+    }
+    const complex = [];
+    let videoMap = "0:v:0";
+    if (pictures.length) {
+      const first = inputs;
+      for (const item of pictures) {
+        args.push("-loop", "1", "-i", overlays.files[item.image]);
+        inputs += 1;
+      }
+      const graph = imageGraph(pictures, { width: overlays.width, base: "[b0]", first });
+      complex.push(`[0:v]${filters.length ? filters.join(",") : "null"}[b0]`, graph.filter);
+      videoMap = graph.label;
+    } else if (filters.length) args.push("-vf", filters.join(","));
+    args.push("-map", videoMap.startsWith("[") ? videoMap : "0:v:0");
     // The sound track is padded with silence so a track shorter than the picture never cuts the end of the video.
     if (audio) args.push("-map", "1:a:0", "-af", "apad", "-shortest");
     else if (mixMusic) {
@@ -217,10 +243,13 @@ export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, 
       const seconds = await clipSeconds(ffmpegPath, video);
       const cut = `atrim=0:${seconds.toFixed(3)},asetpts=PTS-STARTPTS`;
       if (videoSound) {
-        args.push("-filter_complex", `[0:a:0]aresample=44100,aformat=channel_layouts=stereo,asplit=2[v][vkey];[1:a:0]${cut},aresample=44100,aformat=channel_layouts=stereo,volume=0.5[m];[m][vkey]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=500:makeup=1[md];[v][md]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[a]`, "-map", "[a]");
-      } else args.push("-filter_complex", `[1:a:0]${cut}[a]`, "-map", "[a]");
-    }
-    else args.push("-map", "0:a:0?");
+        complex.push(`[0:a:0]aresample=44100,aformat=channel_layouts=stereo,asplit=2[v][vkey];[1:a:0]${cut},aresample=44100,aformat=channel_layouts=stereo,volume=0.5[m];[m][vkey]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=500:makeup=1[md];[v][md]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[a]`);
+      } else complex.push(`[1:a:0]${cut}[a]`);
+      args.push("-map", "[a]");
+    } else args.push("-map", "0:a:0?");
+    if (complex.length) args.push("-filter_complex", complex.join(";"));
+    // Looped pictures never end: the picture length stops the output.
+    if (pictures.length) args.push("-t", (await clipSeconds(ffmpegPath, video)).toFixed(3));
     args.push("-c:v", choice.encoder, ...choice.args, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", temp);
     await mkdir(path.dirname(output), { recursive: true });
     await runCapture(ffmpegFor(ffmpegPath), args, { cwd: work });

@@ -158,7 +158,7 @@
 | 1 | 읽기 전용 화면: 대본의 장면마다 클립 칸, 6줄(시간축, 재생선, 실제 파형 오디오), 입력, 클립 정보 | 완료 (`src/sections/EditorSection.tsx`, 파형은 `server/waveform.mjs`) |
 | 2 | 입력 이미지 만들기/불러오기/지우기/참조 추가, 프롬프트 팝업(입력 프롬프트만 고치고 LLM이 최종 프롬프트를 다시 만듦), 카메라 칩, 영상 만들기/다시 만들기, 진행률, 공유 이미지 표시, ffprobe 정보(FPS 등) | 완료 (`editorWork.ts`, `server/mediainfo.mjs`) |
 | 3 | 분할 비교(참조·결과, 버전끼리): 나란히 / 겹쳐서(분할선), 같이 재생, 맞춤 이동(초) | 완료 (`src/components/CompareView.tsx`) |
-| 4 | 오버레이(글자, 정지 이미지) 미리보기와 최종 렌더링 | 예정 |
+| 4 | 오버레이(글자, 정지 이미지): P1 줄의 블록(끌어서 시간 이동), 미리보기에서 끌어서 위치 이동, 크기·색·시간·페이드·투명도 편집, 내보낼 때 ffmpeg로 새기기(글자는 ASS, 그림은 overlay 필터) | 완료 (`server/overlays.mjs`, `src/components/OverlayLayer.tsx`, 저장은 `studio/overlays.json`) |
 | 5 | 자르기, 순서 바꾸기, 오디오 음량, 되돌리기, 내보내기(완성본 탭 대체) | 예정 |
 
 정해진 것: 실시간 보기는 진행률과 완료 표시까지(생성 중 미리보기 프레임 없음). 오디오 만들기는 당분간 오디오 탭에 두고 편집 화면은 표시만 한다. FL2V/I2V/S2V는 클립끼리 이미지를 공유하므로 공유 이미지를 바꾸면 이웃 클립도 "수정됨"으로 표시한다. ffmpeg-skill(kajisho5)은 통째로 쓰지 않고 `check`(검은/멈춘 화면), `look`(대표 프레임), `overlay`/`graphics`/`caption`, `insert`(정지 이미지 클립), `proxy` 등을 Node로 참고 구현한다.

@@ -3796,3 +3796,18 @@ button.scene-slot:hover .slot-thumb {
 /* The narrow project list: the search box takes a line of its own, the sort buttons go below it. */
 .proj-list-tools { flex-wrap: wrap; }
 .proj-list-tools .search { flex: 1 1 100%; }
+
+/* Overlays over the preview video. */
+.ed-stage { position: relative; margin: 0 auto; max-width: 100%; background: #000; }
+.ed-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; max-height: none; }
+.ov-layer { position: absolute; inset: 0; container-type: size; overflow: hidden; pointer-events: none; }
+.ov-item { position: absolute; transform: translate(-50%, -50%); line-height: 1.2; white-space: pre; cursor: pointer; user-select: none; touch-action: none; paint-order: stroke fill; font-family: "Malgun Gothic", sans-serif; }
+.ov-item img { display: block; width: 100%; height: auto; pointer-events: none; }
+.ov-item.sel { outline: 1px dashed var(--primary); outline-offset: 3px; cursor: move; }
+.ed-ov { border-bottom: 1px solid var(--border); margin-bottom: 8px; padding-bottom: 8px; }
+.ed-ov textarea { width: 100%; font-size: 12px; margin-bottom: 6px; }
+.ed-ov-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-bottom: 6px; font-size: 11px; }
+.ed-ov-grid label { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.ed-ov-grid label:has(input[type="checkbox"]) { flex-direction: row; align-items: center; }
+.ed-ov-grid input[type="number"] { width: 100%; font-size: 11px; box-sizing: border-box; }
+.ed-ov-grid input[type="color"] { width: 100%; height: 22px; padding: 0; border: 0; background: none; }
