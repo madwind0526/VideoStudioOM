@@ -3745,7 +3745,7 @@ button.scene-slot:hover .slot-thumb {
 .ed-tags img, .ed-tags .ed-empty { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; }
 .ed-tags code { color: var(--primary); }
 .ed-allpics { width: 100%; margin: 0 0 8px; justify-content: center; font-size: 11px; }
-.ed-mode { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 12px; }
+.ed-mode { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 12px; font-size: 12px; }
 .ed-mode label { font-weight: 600; }
 .ed-inputs .ed-wide { grid-column: 1 / -1; }
 .ed-inputs .ed-wide select { width: 100%; font-size: 11px; }
