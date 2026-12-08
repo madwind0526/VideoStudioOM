@@ -76,8 +76,7 @@ function inputsOf(clip: Clip, mode: string, lip: boolean, pictures: { first: str
     if (pictures.first) items.push({ tag: "<Picture 1>", label: "첫 이미지", path: pictures.first, kind: "slot", shared: pictures.sharedFirst });
     items.push({ tag: "<Audio 1>", label: "대사 오디오", name: speech ? speech.replace(/^assets\/audio\//, "") : "없음 (고르거나 오디오 탭에서 만드세요)", path: speech ?? "", kind: "audio" });
   } else if (mode !== "t2v") {
-    // The official FL2VA prompts write "Picture 1" / "Picture 2" without angle brackets; I2VA and the reference mode write <Picture 1>.
-    const picture = (n: number) => (mode === "fl2v" ? `Picture ${n}` : `<Picture ${n}>`);
+    const picture = (n: number) => `<Picture ${n}>`;
     if (pictures.first) items.push({ tag: picture(1), label: "첫 이미지", path: pictures.first, kind: "slot", shared: pictures.sharedFirst });
     if (pictures.last) items.push({ tag: picture(2), label: "끝 이미지", path: pictures.last, kind: "slot", shared: pictures.sharedLast });
     if (mode === "i2v") refs.forEach((path, i) => items.push({ label: `첫 이미지 참조 ${i + 1}`, name: referenceName(bible, path), path, kind: "ref" }));

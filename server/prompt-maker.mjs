@@ -34,13 +34,15 @@ export const VIDEO_MODES = ["t2v", "i2v", "fl2v", "s2v", "r2v"];
 
 // First lines the H3 guide prescribes when pictures are given. They are added here, not written by the LLM, so they stay exact.
 const FIRST_FRAME = "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.";
+// The official FL2VA example writes "Picture 1 (from Shot 1)" without angle brackets; every other way writes <Picture 1> (from [Shot N]),
+// so this project writes FL2V the same way (the user's choice, 2026-12-08).
 const firstAndLast = (seconds) =>
-  `How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the ${seconds.toFixed(2)}-second mark of the target video.`;
+  `How the reference pictures align with the target video — <Picture 1> (from [Shot 1]) aligns with the 0.00-second mark of the target video; <Picture 2> (from [Shot 1]) aligns with the ${seconds.toFixed(2)}-second mark of the target video.`;
 
 const MODE_TASKS = {
   t2v: "TASK: text to video. No reference picture; build the whole timeline from the idea.",
   i2v: "TASK: image to video. <Picture 1> is the real first frame at 0.00 seconds and belongs to [Shot 1]. Establish its style, subject, composition and scene anchors first, keep identity, clothing, colours and layout consistent, then develop forward: first-frame anchor, action onset, continuous development, result or reaction. Do not write the alignment line; it is added automatically.",
-  fl2v: "TASK: first and last frame to video. Picture 1 is the opening and Picture 2 the ending. In this mode write them as plain \"Picture 1\" and \"Picture 2\" without angle brackets, exactly like the official FL2VA examples (the alignment line that is added in front uses the same plain form). Describe the path between them: how the subject moves, how poses, objects, composition and light change, with the differences narrowing until the last frame is reached by the end of the final shot. Use a single shot. Do not write the alignment line; it is added automatically.",
+  fl2v: "TASK: first and last frame to video. <Picture 1> is the opening and <Picture 2> the ending. Write them with angle brackets, like every other mode (the alignment line that is added in front uses the same form). Describe the path between them: how the subject moves, how poses, objects, composition and light change, with the differences narrowing until the last frame is reached by the end of the final shot. Use a single shot. Do not write the alignment line; it is added automatically.",
   s2v: "TASK: sound to video (lip sync). <Picture 1> is the first frame (the speaker's face). A real recording is supplied separately and is placed into the clip as <Audio 1>: the speaker's lips stay synchronized with every syllable of it, and the mouth stays unobstructed. Do not invent dialogue, a song or sound events that are not in the idea; put no <d> lines unless the idea quotes the words. Use a single shot. Do not write the alignment line; it is added automatically.",
   r2v: "TASK: reference to video. Reference pictures are <Picture 1>, <Picture 2> ... and an optional reference clip is <Video 1>. Give every reference an explicit job in a full sentence (who or what it is, what it fixes). Keep identity, face, hair and outfit of the subject identical to the pictures, and follow the reference clip's motion and camera when one is given.",
 };
