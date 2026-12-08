@@ -32,6 +32,12 @@ export interface SceneOpt {
   refs?: string[];
   /** The clip prompt kept for this scene (the prompt maker is not asked again for it). */
   prompt?: string;
+  /** The input prompt the user writes (the scene text when empty); the prompt maker turns it into `prompt` for the video model. */
+  idea?: string;
+  /** The input prompt `prompt` was written from: when `idea` differs, `prompt` is out of date. */
+  promptFrom?: string;
+  /** Camera movement chosen for this scene (an id of CAMERAS in sceneJobs.ts); its phrase is added to the clip prompt. */
+  camera?: string;
 }
 export type SceneOpts = Record<string, SceneOpt>;
 

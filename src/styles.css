@@ -3711,3 +3711,24 @@ button.scene-slot:hover .slot-thumb {
 .ed-playhead { position: absolute; top: 0; bottom: 0; z-index: 4; width: 0; pointer-events: none; }
 .ed-playhead::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--primary); }
 .ed-playhead i { position: absolute; top: 2px; left: -6px; width: 12px; height: 12px; border: 2px solid var(--primary); border-radius: 50%; background: var(--aside); box-sizing: border-box; }
+
+/* Editor tab, stage 2: input pictures with actions, camera chips, prompt box, progress. */
+.ed-inputs li { position: relative; }
+.ed-input { display: block; width: 100%; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.ed-input:disabled { cursor: default; }
+.ed-input:not(:disabled):hover img, .ed-input:not(:disabled):hover .ed-empty { outline: 2px solid var(--primary); }
+.ed-add { display: grid; place-items: center; aspect-ratio: 1; border: 1px dashed var(--border); color: var(--muted-fg); }
+.ed-x { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }
+.ed-x:hover:not(:disabled) { background: var(--danger); }
+.ed-x:disabled { opacity: 0.4; cursor: default; }
+.ed-cams { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.chip-btn { padding: 3px 7px; border: 1px solid var(--border); border-radius: 4px; background: transparent; color: var(--fg); font-size: 11px; cursor: pointer; }
+.chip-btn:hover { background: var(--muted); }
+.chip-btn.on { border-color: var(--primary); background: var(--accent); color: var(--primary); }
+.ed-prompt { margin: 0 0 8px; font-size: 11px; line-height: 1.4; color: var(--muted-fg); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.ed-bar .ed-act { width: auto; padding: 0 10px; gap: 5px; grid-auto-flow: column; border: 1px solid var(--border); font-size: 12px; }
+.ed-state { font-size: 11px; }
+.ed-prog { position: absolute; inset: 0; display: grid; align-items: end; background: rgba(0, 0, 0, 0.45); }
+.ed-prog i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--primary); }
+.ed-prog em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 11px; color: #fff; }
+.ed-plabel { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 12px; font-weight: 600; }

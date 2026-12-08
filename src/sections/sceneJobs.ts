@@ -19,6 +19,27 @@ interface Context {
   videos: MediaFile[];
 }
 
+/** Camera movements to pick from; the English phrase is added to the clip prompt (the video models read English). */
+export const CAMERAS = [
+  { id: "static", label: "고정", phrase: "static camera, locked-off shot" },
+  { id: "pan-left", label: "팬 왼쪽", phrase: "camera pans left" },
+  { id: "pan-right", label: "팬 오른쪽", phrase: "camera pans right" },
+  { id: "tilt-up", label: "틸트 위", phrase: "camera tilts up" },
+  { id: "tilt-down", label: "틸트 아래", phrase: "camera tilts down" },
+  { id: "zoom-in", label: "줌 인", phrase: "slow zoom in" },
+  { id: "zoom-out", label: "줌 아웃", phrase: "slow zoom out" },
+  { id: "dolly-in", label: "달리 인", phrase: "camera dollies in" },
+  { id: "tracking", label: "따라가기", phrase: "tracking shot following the subject" },
+  { id: "handheld", label: "핸드헬드", phrase: "handheld camera, slight shake" },
+  { id: "orbit", label: "돌며 촬영", phrase: "camera orbits around the subject" },
+] as const;
+
+/** The prompt with the camera movement of the scene added (once: a prompt that already holds the phrase is left as it is). */
+export function withCamera(prompt: string, cameraId: string | undefined): string {
+  const phrase = CAMERAS.find((item) => item.id === cameraId)?.phrase;
+  return phrase && !prompt.includes(phrase) ? `${prompt.trim().replace(/[.\s]+$/, "")}. ${phrase}.` : prompt;
+}
+
 /** Clip length of a scene: its length snapped to half seconds, inside what H3 makes (2-15 s). */
 export function sceneSeconds(scene: SceneInput): number {
   const seconds = scene.start_seconds != null && scene.end_seconds != null ? scene.end_seconds - scene.start_seconds : 5;
@@ -99,7 +120,11 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
     const seconds = sceneSeconds(scene);
     const saved = opts?.[scene.id]?.prompt?.trim();
     const kept = existing ? recipeOf(existing.record)?.prompt : undefined;
-    const prompt = saved || kept || scene.description?.trim() || "부드러운 카메라 이동으로 다음 장면으로 이어진다.";
+    // The saved prompt is final unless the input prompt was changed after it was written; then the prompt maker starts from the input.
+    const idea = opts?.[scene.id]?.idea?.trim();
+    const fresh = Boolean(saved) && (!idea || opts?.[scene.id]?.promptFrom === idea);
+    const fromIdea = !fresh && Boolean(idea);
+    const prompt = withCamera((fresh ? saved : undefined) || (fromIdea ? idea : undefined) || kept || scene.description?.trim() || "부드러운 카메라 이동으로 다음 장면으로 이어진다.", opts?.[scene.id]?.camera);
     const loras = opts?.[scene.id]?.loras?.filter((lora) => lora.name);
     const output = existing && asVersions ? `assets/versions/clip-${clip.slice("assets/video/clip-".length, -4)}-${stamp()}.mp4` : clip;
     const people = charactersIn(bible, scene.description ?? "").length > 0;
@@ -128,7 +153,7 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
     const item = makeItem(settings, recipe, output);
     if (typeof item === "string") return;
     outputs.set(scene.id, output);
-    items.push({ ...item, final: Boolean(saved || kept), ...(existing && asVersions ? { candidateOf: clip } : {}) });
+    items.push({ ...item, final: Boolean(fresh || (!fromIdea && kept)), ...(existing && asVersions ? { candidateOf: clip } : {}) });
   });
   return items;
 }

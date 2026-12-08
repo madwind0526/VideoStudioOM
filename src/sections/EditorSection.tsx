@@ -1,11 +1,15 @@
-import { ArrowLeftRight, Eye, EyeOff, Pause, Play, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, Eye, EyeOff, FileText, Image as ImageIcon, Pause, Play, Plus, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { clipPathOf, clipStatus, defaultMode, modeOf, slotImages, withProjectMode } from "../../shared/scenes.mjs";
+import { clipPathOf, clipStatus, defaultMode, firstImagePath, lastImagePath, modeOf, needsFirstPicture, withProjectMode } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
+import ClipPromptDialog from "../components/ClipPromptDialog";
+import FileNavigator from "../components/FileNavigator";
+import PictureDialog from "../components/PictureDialog";
 import { BIBLE_FILE, type Bible } from "../bible";
 import { useJsonFile } from "../useFile";
-import { recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpts } from "./mediaJobs";
-import { refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
+import { importImage, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
+import { CAMERAS, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
+import { useEditorWork } from "./editorWork";
 import type { SectionProps } from "./types";
 
 const sizeLabel = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
@@ -32,21 +36,19 @@ interface Clip {
 interface Input {
   label: string;
   path: string;
-  video?: boolean;
+  /** "slot": a first or last picture (made, imported or deleted here); "ref": a reference picture of the scene; "video": the reference video. */
+  kind: "slot" | "ref" | "video";
+  shared?: boolean;
 }
 
-/** The pictures and videos a clip is made from: the recipe of the made clip, else the slots the scene still has to fill. */
-function inputsOf(clip: Clip, slots: { path: string; index: number; role: string }[], refs: string[], images: MediaFile[]): Input[] {
+/** What the clip is made from: its first/last picture slots, the reference pictures the next make will use, and the reference video of the made clip. */
+function inputsOf(clip: Clip, pictures: { first: string | null; last: string | null; sharedFirst: boolean; sharedLast: boolean }, refs: string[]): Input[] {
   const list: Input[] = [];
-  const has = (path: string) => images.some((file) => file.path === path);
-  const r = clip.recipe;
-  const first = r?.first ?? slots.find((slot) => slot.index === clip.index && slot.role === "first")?.path;
-  const last = r?.last ?? slots.find((slot) => slot.index === clip.index && slot.role === "last")?.path;
-  if (first) list.push({ label: "첫 이미지", path: first });
-  if (last) list.push({ label: "끝 이미지", path: last });
-  (r?.refs ?? refs).forEach((path, i) => list.push({ label: `참조 ${i + 1}`, path }));
-  if (r?.refVideo) list.push({ label: "참조 영상", path: r.refVideo, video: true });
-  return list.map((item) => ({ ...item, path: item.video || has(item.path) ? item.path : `!${item.path}` }));
+  if (pictures.first) list.push({ label: "첫 이미지", path: pictures.first, kind: "slot", shared: pictures.sharedFirst });
+  if (pictures.last) list.push({ label: "끝 이미지", path: pictures.last, kind: "slot", shared: pictures.sharedLast });
+  refs.forEach((path, i) => list.push({ label: `참조 ${i + 1}`, path, kind: "ref" }));
+  if (clip.recipe?.refVideo) list.push({ label: "참조 영상", path: clip.recipe.refVideo, kind: "video" });
+  return list;
 }
 
 const waves = new Map<string, Promise<{ seconds: number; peaks: number[] }>>();
@@ -102,7 +104,7 @@ function Wave({ projectId, file, pxPerSecond, limit, onSeconds }: { projectId: s
 export default function EditorSection(props: SectionProps) {
   const { project, detail, view, notify } = props;
   const plan = useJsonFile<{ scenes?: SceneInput[] }>(project.id, "artifacts/scene_plan.json", notify).data;
-  const savedOpts = useJsonFile<SceneOpts>(project.id, SCENE_OPTS_FILE, notify).data;
+  const optsFile = useJsonFile<SceneOpts>(project.id, SCENE_OPTS_FILE, notify);
   const bible = useJsonFile<Bible>(project.id, BIBLE_FILE, notify).data;
   const [picked, setPicked] = useState(0);
   const [pxPerSecond, setPxPerSecond] = useState(40);
@@ -110,7 +112,11 @@ export default function EditorSection(props: SectionProps) {
   const [playing, setPlaying] = useState(false);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [audioSeconds, setAudioSeconds] = useState<Record<string, number>>({});
-  const [meta, setMeta] = useState<{ path: string; width: number; height: number; seconds: number } | null>(null);
+  const [info, setInfo] = useState<{ path: string; width: number | null; height: number | null; fps: number | null; seconds: number | null; codec: string | null } | null>(null);
+  // Dialogs: the picture of a slot, the file browser (for a slot or a reference), the prompt of the picked clip.
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [picking, setPicking] = useState<{ kind: "slot" | "ref"; path: string } | null>(null);
+  const [editingPrompt, setEditingPrompt] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // What the next video element has to do once it is loaded: go to this second, and go on playing.
@@ -120,7 +126,16 @@ export default function EditorSection(props: SectionProps) {
   const videos = detail?.media.videos ?? [];
   const audio = (detail?.media.audio ?? []).slice(0, MAX_AUDIO_ROWS);
   const scenes = plan?.scenes ?? [];
-  const opts = withProjectMode(savedOpts, defaultMode(view?.effective.defaults)) as SceneOpts;
+  const opts = withProjectMode(optsFile.data, defaultMode(view?.effective.defaults)) as SceneOpts;
+  const setOpt = (id: string, patch: Partial<SceneOpt>) => optsFile.setData({ ...(optsFile.data ?? {}), [id]: { ...(optsFile.data?.[id] ?? {}), ...patch } } as SceneOpts);
+  const work = useEditorWork({ props, scenes, opts, setOpt, bible, images, videos });
+
+  // Edits of the scene options (prompt, camera, references) are saved a moment after the last one.
+  useEffect(() => {
+    if (!optsFile.dirty || optsFile.saving) return;
+    const timer = setTimeout(() => void optsFile.save(), 600);
+    return () => clearTimeout(timer);
+  }, [optsFile.data, optsFile.dirty, optsFile.saving]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clips: Clip[] = useMemo(() => {
     let start = 0;
@@ -151,6 +166,19 @@ export default function EditorSection(props: SectionProps) {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [playing]);
+
+  // Size, length and frame rate of the picked clip, read by the server (ffprobe).
+  useEffect(() => {
+    const file = clip?.file;
+    if (!file) return;
+    let alive = true;
+    api<{ info: NonNullable<typeof info> }>("GET", `/api/projects/${encodeURIComponent(project.id)}/info?path=${encodeURIComponent(file.path)}`)
+      .then((data) => alive && setInfo({ ...data.info, path: file.path }))
+      .catch(() => alive && setInfo(null));
+    return () => {
+      alive = false;
+    };
+  }, [project.id, clip?.file?.path, clip?.file?.mtimeMs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!plan) return <div className="section"><p className="muted">시나리오를 불러오는 중입니다...</p></div>;
   if (scenes.length === 0) return <div className="section"><p className="muted">시나리오의 장면이 없습니다. 시나리오와 대본을 먼저 만드세요.</p></div>;
@@ -198,13 +226,37 @@ export default function EditorSection(props: SectionProps) {
     if (width && total > 0) setPxPerSecond(Math.min(120, Math.max(10, Math.floor((width - LABEL_W - 24) / total))));
   }
 
-  const slots = slotImages(scenes, opts);
-  const inputs = inputsOf(clip, slots, refsOfScene({ bible, images, opts }, clip.scene), images);
+  const mode = modeOf(opts, clip.scene);
+  const firstPath = needsFirstPicture(opts, clip.scene, clip.index) ? firstImagePath(clip.index) : null;
+  const lastPath = mode === "fl2v" ? lastImagePath(scenes, opts, clip.index) : null;
+  const pictures = {
+    first: firstPath,
+    last: lastPath,
+    sharedFirst: Boolean(firstPath) && clip.index > 0 && modeOf(opts, scenes[clip.index - 1]) === "fl2v" && lastImagePath(scenes, opts, clip.index - 1) === firstPath,
+    sharedLast: Boolean(lastPath) && clip.index < scenes.length - 1 && lastPath === firstImagePath(clip.index + 1),
+  };
+  const refs = refsOfScene({ bible, images, opts }, clip.scene);
+  const inputs = inputsOf(clip, pictures, refs);
   const hasRefVideo = clips.some((item) => item.recipe?.refVideo);
-  const camera = (item: Clip) => String((item.recipe as { camera?: string } | null)?.camera ?? "");
-  const shown = meta && clip.file && meta.path === clip.file.path ? meta : null;
+  const camera = (item: Clip) => CAMERAS.find((entry) => entry.id === opts[item.scene.id]?.camera)?.label ?? "";
+  const promptOf = (item: Clip) => opts[item.scene.id]?.prompt ?? item.recipe?.prompt ?? "";
+  const shown = info && clip.file && info.path === clip.file.path ? info : null;
   const px = pxPerSecond;
   const laneWidth = total * px;
+  const busy = work.running || work.working !== null;
+
+  // Progress of the job that is making a clip or a picture right now (the queue only tells how many wait).
+  const current = props.jobs.current;
+  const percent = current?.progress && current.progress.max > 0 ? Math.round((current.progress.value / current.progress.max) * 100) : 0;
+  const clipPercent = (item: Clip): number | null => {
+    const out = current?.meta.output;
+    const name = clipPathOf(item.scene.id).slice("assets/video/".length, -4);
+    return out && (out === clipPathOf(item.scene.id) || out.startsWith(`assets/versions/${name}-`)) ? percent : null;
+  };
+  const slotMaking = (path: string) => {
+    const out = current?.meta.output;
+    return Boolean(out && (out === path || out.startsWith(`assets/versions/${path.slice("assets/images/".length, -4)}-`)));
+  };
 
   const step = RULER_STEPS.find((value) => value * px >= 70) ?? 300;
   const ticks: number[] = [];
@@ -228,16 +280,44 @@ export default function EditorSection(props: SectionProps) {
     );
   };
 
-  /** One block per clip, as wide as the clip is long, with a header (name and length) like a timeline editor. */
-  const blocks = (body: (item: Clip) => ReactNode, header: (item: Clip) => string) =>
+  /** One block per clip, as wide as the clip is long, with a header (name and length) like a timeline editor. `open` also runs on a click. */
+  const blocks = (body: (item: Clip) => ReactNode, header: (item: Clip) => string, open?: () => void) =>
     clips.map((item) => (
-      <button key={item.index} type="button" className={`ed-block ${item.state} ${item.index === clip.index ? "on" : ""}`} style={{ left: item.start * px, width: Math.max(24, item.seconds * px - 1) }} onClick={() => seek(item.start)} title={item.scene.description}>
+      <button
+        key={item.index}
+        type="button"
+        className={`ed-block ${item.state} ${item.index === clip.index ? "on" : ""}`}
+        style={{ left: item.start * px, width: Math.max(24, item.seconds * px - 1) }}
+        onClick={() => {
+          seek(item.start);
+          open?.();
+        }}
+        title={item.scene.description}
+      >
         <span className="ed-bh">{header(item)}</span>
         <span className="ed-bb">{body(item)}</span>
       </button>
     ));
   const head = (item: Clip) => `${item.scene.id} ${item.seconds}s`;
   const strip = (path: string) => ({ backgroundImage: `url(${posterUrl(project.id, path)})` });
+
+  const videoBody = (item: Clip) => {
+    const pct = clipPercent(item);
+    return (
+      <>
+        {item.file ? <span className="ed-film" style={strip(item.file.path)} /> : <span className="ed-wait">{STATE_LABEL[item.state]}</span>}
+        {pct !== null && (
+          <span className="ed-prog">
+            <i style={{ width: `${pct}%` }} />
+            <em>만드는 중 {pct}%</em>
+          </span>
+        )}
+      </>
+    );
+  };
+
+  const pictureDialogSrc = viewing ? (images.some((file) => file.path === viewing) ? mediaUrl(project.id, viewing, images.find((file) => file.path === viewing)?.mtimeMs) : null) : null;
+  const setRefs = (list: string[]) => setOpt(clip.scene.id, { refs: list });
 
   return (
     <div className="section editor">
@@ -249,15 +329,47 @@ export default function EditorSection(props: SectionProps) {
           ) : (
             <ul className="ed-inputs">
               {inputs.map((item) => {
-                const missing = item.path.startsWith("!");
-                const path = missing ? item.path.slice(1) : item.path;
+                const file = images.find((entry) => entry.path === item.path);
+                const making = item.kind === "slot" && slotMaking(item.path);
                 return (
-                  <li key={`${item.label}/${path}`} title={path}>
-                    {missing ? <span className="ed-empty">없음</span> : <img src={item.video ? posterUrl(project.id, path) : mediaUrl(project.id, path)} alt={item.label} loading="lazy" />}
-                    <span>{item.label}</span>
+                  <li key={`${item.label}/${item.path}`}>
+                    <button
+                      type="button"
+                      className="ed-input"
+                      title={item.kind === "slot" ? `${item.path.replace("assets/images/", "")}: 눌러서 보기·새로 만들기·파일에서 읽기${item.shared ? " (앞뒤 클립이 함께 쓰는 이미지)" : ""}` : item.path}
+                      disabled={item.kind === "video"}
+                      onClick={() => (item.kind === "slot" ? setViewing(item.path) : undefined)}
+                    >
+                      {item.kind === "video" ? <img src={posterUrl(project.id, item.path)} alt={item.label} loading="lazy" /> : file ? <img src={mediaUrl(project.id, item.path, file.mtimeMs)} alt={item.label} loading="lazy" /> : <span className="ed-empty">{making ? "만드는 중" : "없음"}</span>}
+                    </button>
+                    {item.kind !== "video" && (file || item.kind === "ref") && (
+                      <button
+                        type="button"
+                        className="ed-x"
+                        aria-label={`${item.label} 지우기`}
+                        title={item.kind === "ref" ? "참조에서 빼기 (모두 빼면 장면 글의 인물 시트가 자동으로 쓰입니다)" : "이미지 지우기 (휴지통으로 이동)"}
+                        disabled={busy}
+                        onClick={() => {
+                          if (item.kind === "ref") return setRefs(refs.filter((path) => path !== item.path));
+                          if (window.confirm(`${item.label}를 지울까요?${item.shared ? " 앞뒤 클립이 함께 쓰는 이미지입니다." : ""} (휴지통으로 이동)`)) void work.removeImage(item.path);
+                        }}
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                    <span>
+                      {item.label}
+                      {item.shared ? " ↔" : ""}
+                    </span>
                   </li>
                 );
               })}
+              <li>
+                <button type="button" className="ed-input ed-add" title="참조 이미지 추가 (파일에서 읽기)" disabled={busy} onClick={() => setPicking({ kind: "ref", path: "" })}>
+                  <Plus size={18} />
+                </button>
+                <span>참조 추가</span>
+              </li>
             </ul>
           )}
         </aside>
@@ -271,7 +383,6 @@ export default function EditorSection(props: SectionProps) {
               controls
               onLoadedMetadata={(e) => {
                 const el = e.currentTarget;
-                setMeta({ path: clip.file!.path, width: el.videoWidth, height: el.videoHeight, seconds: el.duration });
                 const job = pending.current;
                 pending.current = null;
                 if (job) {
@@ -295,7 +406,7 @@ export default function EditorSection(props: SectionProps) {
             <dt>장면</dt>
             <dd>{clip.scene.id}</dd>
             <dt>방식</dt>
-            <dd>{modeOf(opts, clip.scene).toUpperCase()}</dd>
+            <dd>{mode.toUpperCase()}</dd>
             <dt>계획 길이</dt>
             <dd>{clip.seconds}초</dd>
             <dt>상태</dt>
@@ -304,17 +415,37 @@ export default function EditorSection(props: SectionProps) {
             {clip.file && (
               <>
                 <dt>영상 크기</dt>
-                <dd>{shown ? `${shown.width}×${shown.height}` : "—"}</dd>
+                <dd>{shown?.width ? `${shown.width}×${shown.height}` : "—"}</dd>
                 <dt>실제 길이</dt>
-                <dd>{shown ? `${shown.seconds.toFixed(1)}초` : "—"}</dd>
+                <dd>{shown?.seconds != null ? `${shown.seconds.toFixed(1)}초` : "—"}</dd>
                 <dt>FPS</dt>
-                <dd>—</dd>
+                <dd>{shown?.fps ?? "—"}</dd>
+                <dt>코덱</dt>
+                <dd>{shown?.codec ?? "—"}</dd>
                 <dt>파일</dt>
                 <dd>{sizeLabel(clip.file.size)}</dd>
               </>
             )}
           </dl>
-          <p className="hint">{clip.scene.description}</p>
+          <h3>카메라</h3>
+          <div className="ed-cams">
+            {CAMERAS.map((entry) => (
+              <button key={entry.id} type="button" className={`chip-btn ${opts[clip.scene.id]?.camera === entry.id ? "on" : ""}`} title={entry.phrase} onClick={() => setOpt(clip.scene.id, { camera: opts[clip.scene.id]?.camera === entry.id ? undefined : entry.id })}>
+                {entry.label}
+              </button>
+            ))}
+          </div>
+          <p className="hint">고른 움직임은 다음에 영상을 만들 때 프롬프트에 들어갑니다.</p>
+          <h3>프롬프트</h3>
+          <p className="ed-prompt">{promptOf(clip) || clip.scene.description}</p>
+          <div className="btn-row">
+            <button className="btn" type="button" onClick={() => setEditingPrompt(true)}>
+              <FileText size={14} /> 보기·수정
+            </button>
+            <button className="btn primary" type="button" disabled={busy} title={clip.file ? "새 버전으로 다시 만듭니다 (끝나면 동영상 탭에서 고르세요)" : "이 장면의 영상을 만듭니다"} onClick={() => void work.makeClips(clip.index)}>
+              <Wand2 size={14} /> {clip.file ? "다시 만들기" : "영상 만들기"}
+            </button>
+          </div>
         </aside>
       </div>
 
@@ -325,7 +456,13 @@ export default function EditorSection(props: SectionProps) {
         <span className="ed-clock">
           {clock(time, true)} <span className="muted">/ {clock(total)}</span>
         </span>
-        <span className="muted">{clips.length}개 클립</span>
+        <button type="button" className="ed-act" disabled={busy || work.missingImages === 0 || !view} title="시작·끝 이미지가 없는 장면의 이미지를 장면 글로 차례로 만듭니다." onClick={() => void work.makeMissingSlots()}>
+          <ImageIcon size={14} /> 없는 이미지 만들기 ({work.missingImages})
+        </button>
+        <button type="button" className="ed-act" disabled={busy || !view} title="영상이 없는 장면의 영상을 장면 순서대로 만듭니다." onClick={() => void work.makeClips()}>
+          <Wand2 size={14} /> 빠진 영상 모두 만들기
+        </button>
+        <span className="muted ed-state">{current ? `만드는 중 ${percent}%${props.jobs.pending > 0 ? ` · 대기 ${props.jobs.pending}` : ""}` : work.working ? "준비 중..." : ""}</span>
         <span className="ed-zoom">
           <button type="button" aria-label="축소" title="축소" onClick={() => setPxPerSecond((v) => Math.max(10, v - 10))}>
             <ZoomOut size={15} />
@@ -353,9 +490,9 @@ export default function EditorSection(props: SectionProps) {
             })}
           </div>
           {track("over", "P1", "ed-over", null)}
-          {track("video", "V1", "ed-video", blocks((item) => (item.file ? <span className="ed-film" style={strip(item.file.path)} /> : <span className="ed-wait">{STATE_LABEL[item.state]}</span>), head), true)}
+          {track("video", "V1", "ed-video", blocks(videoBody, head), true)}
           {hasRefVideo && track("ref", "R1", "ed-ref", blocks((item) => (item.recipe?.refVideo ? <span className="ed-film" style={strip(item.recipe.refVideo)} /> : null), head), true)}
-          {track("prompt", "T1", "ed-text", blocks((item) => <span className="ed-txt">{item.recipe?.prompt ?? item.scene.description ?? ""}</span>, head))}
+          {track("prompt", "T1", "ed-text", blocks((item) => <span className="ed-txt">{promptOf(item) || item.scene.description || ""}</span>, head, () => setEditingPrompt(true)))}
           {track("camera", "C1", "ed-cam", blocks((item) => <span className="ed-txt">{camera(item)}</span>, head))}
           {audio.length === 0
             ? track("audio0", "A1", "ed-audio", <span className="muted ed-none">오디오 없음</span>)
@@ -381,6 +518,58 @@ export default function EditorSection(props: SectionProps) {
           </div>
         </div>
       </div>
+
+      {viewing && (
+        <PictureDialog
+          title={`${viewing.replace("assets/images/", "").replace(".png", "")} · ${viewing.endsWith("-1.png") ? "시작" : "끝"} 이미지`}
+          src={pictureDialogSrc}
+          note={inputs.find((item) => item.path === viewing)?.shared ? "앞뒤 클립이 함께 쓰는 이미지입니다. 바꾸면 두 클립이 모두 '수정됨'이 됩니다." : undefined}
+          busy={busy || !work.imageSize}
+          onMake={() => {
+            const target = viewing;
+            setViewing(null);
+            void work.makeSlot(target);
+          }}
+          onBrowse={() => {
+            const target = viewing;
+            setViewing(null);
+            setPicking({ kind: "slot", path: target });
+          }}
+          onClose={() => setViewing(null)}
+        />
+      )}
+      {picking && (
+        <FileNavigator
+          title={picking.kind === "ref" ? "참조 이미지 추가" : "이미지 가져오기"}
+          accept={[".png", ".jpg", ".jpeg", ".webp"]}
+          projectId={project.id}
+          onClose={() => setPicking(null)}
+          onPick={(from) => {
+            const target = picking;
+            setPicking(null);
+            if (target.kind === "slot") return void work.importSlot(target.path, from);
+            importImage(project.id, from)
+              .then((path) => {
+                setRefs([...refs, path]);
+                props.onJobsChanged();
+              })
+              .catch(() => notify("이미지를 가져오지 못했습니다."));
+          }}
+        />
+      )}
+      {editingPrompt && (
+        <ClipPromptDialog
+          title={`${clip.scene.id} 프롬프트`}
+          scene={clip.scene.description ?? ""}
+          idea={opts[clip.scene.id]?.idea ?? clip.recipe?.idea ?? ""}
+          prompt={opts[clip.scene.id]?.prompt ?? clip.recipe?.prompt ?? ""}
+          stale={Boolean(opts[clip.scene.id]?.prompt) && Boolean(opts[clip.scene.id]?.idea) && opts[clip.scene.id]?.promptFrom !== opts[clip.scene.id]?.idea}
+          busy={work.working === `prompt-${clip.scene.id}`}
+          onSaveIdea={(text) => setOpt(clip.scene.id, { idea: text || undefined })}
+          onWrite={(text) => void work.writePrompt(clip.scene, text)}
+          onClose={() => setEditingPrompt(false)}
+        />
+      )}
     </div>
   );
 }
