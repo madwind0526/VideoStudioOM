@@ -1,13 +1,13 @@
-import { ArrowLeftRight, Eye, EyeOff, FileText, Image as ImageIcon, Pause, Play, Plus, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Image as ImageIcon, Music, Pause, Play, Plus, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { clipPathOf, clipStatus, defaultMode, firstImagePath, lastImagePath, modeOf, needsFirstPicture, withProjectMode } from "../../shared/scenes.mjs";
+import { clipPathOf, clipStatus, continuesPrevious, defaultMode, firstImagePath, lastImagePath, MODES, modeOf, needsFirstPicture, pictureMoves, songRange, usesSong, withProjectMode } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
 import ClipPromptDialog from "../components/ClipPromptDialog";
 import FileNavigator from "../components/FileNavigator";
 import PictureDialog from "../components/PictureDialog";
-import { BIBLE_FILE, type Bible } from "../bible";
+import { BIBLE_FILE, charactersIn, referenceName, type Bible } from "../bible";
 import { useJsonFile } from "../useFile";
-import { importImage, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
+import { arrangePictures, importImage, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
 import { CAMERAS, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
 import { useEditorWork } from "./editorWork";
 import type { SectionProps } from "./types";
@@ -34,21 +34,43 @@ interface Clip {
 }
 
 interface Input {
+  /** How the prompt names it: "<Picture 1>", "<Video 1>", "<Audio 1>" (none for pictures the prompt does not name). */
+  tag?: string;
   label: string;
+  /** What it is (the person of a character sheet, the file name). */
+  name?: string;
   path: string;
-  /** "slot": a first or last picture (made, imported or deleted here); "ref": a reference picture of the scene; "video": the reference video. */
-  kind: "slot" | "ref" | "video";
+  /** "slot": a first or last picture (made, imported or deleted here); "ref": a reference picture; "video": a reference video; "audio": the song piece. */
+  kind: "slot" | "ref" | "video" | "audio";
   shared?: boolean;
 }
 
-/** What the clip is made from: its first/last picture slots, the reference pictures the next make will use, and the reference video of the made clip. */
-function inputsOf(clip: Clip, pictures: { first: string | null; last: string | null; sharedFirst: boolean; sharedLast: boolean }, refs: string[]): Input[] {
-  const list: Input[] = [];
-  if (pictures.first) list.push({ label: "첫 이미지", path: pictures.first, kind: "slot", shared: pictures.sharedFirst });
-  if (pictures.last) list.push({ label: "끝 이미지", path: pictures.last, kind: "slot", shared: pictures.sharedLast });
-  refs.forEach((path, i) => list.push({ label: `참조 ${i + 1}`, path, kind: "ref" }));
-  if (clip.recipe?.refVideo) list.push({ label: "참조 영상", path: clip.recipe.refVideo, kind: "video" });
-  return list;
+const MODE_NOTES: Record<string, string> = {
+  fl2v: "첫 이미지와 끝 이미지 사이를 영상으로 이어 줍니다.",
+  t2v: "글로 만든 첫 이미지에서 시작해 앞 클립에 이어 갑니다.",
+  i2v: "첫 이미지에서 시작합니다. 첫 이미지는 인물 참조로 만듭니다.",
+  s2v: "첫 이미지(얼굴)와 노래 구간으로 입 모양을 맞춥니다.",
+  r2v: "참조 이미지(와 참조 영상)의 인물, 옷, 포즈를 프롬프트의 <Picture N>으로 불러 씁니다.",
+};
+const MODE_NAMES: Record<string, string> = { fl2v: "FL2V 시작·끝 이미지", t2v: "T2V 글로 시작", i2v: "I2V 첫 이미지", s2v: "S2V 노래+첫 이미지", r2v: "R2V 참조 이미지" };
+
+/**
+ * What the clip is made from, by the way it is made. Items with a `tag` are the ones the prompt names (<Picture 1> is the first
+ * picture of an FL2V/I2V/S2V clip, <Picture 1..N> the references of an R2V clip in their order), so the user can write them in the prompt.
+ */
+function inputsOf(clip: Clip, mode: string, pictures: { first: string | null; last: string | null; sharedFirst: boolean; sharedLast: boolean }, refs: string[], bible: Bible | null | undefined, song: [number, number] | null): { items: Input[]; note: string } {
+  const items: Input[] = [];
+  const chained = mode !== "fl2v" && !pictures.first;
+  if (mode === "r2v") {
+    refs.forEach((path, i) => items.push({ tag: `<Picture ${i + 1}>`, label: `참조 ${i + 1}`, name: referenceName(bible, path), path, kind: "ref" }));
+    if (clip.recipe?.refVideo) items.push({ tag: "<Video 1>", label: "참조 영상", name: clip.recipe.refVideo.replace(/^assets\/video\//, ""), path: clip.recipe.refVideo, kind: "video" });
+  } else {
+    if (pictures.first) items.push({ tag: "<Picture 1>", label: "첫 이미지", path: pictures.first, kind: "slot", shared: pictures.sharedFirst });
+    if (pictures.last) items.push({ tag: "<Picture 2>", label: "끝 이미지", path: pictures.last, kind: "slot", shared: pictures.sharedLast });
+    if (mode === "i2v" || mode === "s2v") refs.forEach((path, i) => items.push({ label: `첫 이미지 참조 ${i + 1}`, name: referenceName(bible, path), path, kind: "ref" }));
+  }
+  if (song && (mode === "s2v" || mode === "r2v")) items.push({ tag: "<Audio 1>", label: "노래 구간", name: `${clock(song[0])}–${clock(song[0] + song[1])}`, path: "", kind: "audio" });
+  return { items, note: `${MODE_NOTES[mode] ?? ""}${chained ? " 앞 클립의 마지막 장면에서 이어 갑니다." : ""}` };
 }
 
 const waves = new Map<string, Promise<{ seconds: number; peaks: number[] }>>();
@@ -236,7 +258,27 @@ export default function EditorSection(props: SectionProps) {
     sharedLast: Boolean(lastPath) && clip.index < scenes.length - 1 && lastPath === firstImagePath(clip.index + 1),
   };
   const refs = refsOfScene({ bible, images, opts }, clip.scene);
-  const inputs = inputsOf(clip, pictures, refs);
+  const songFile = view?.effective.defaults.songFile ?? "";
+  const song = songFile && usesSong(opts, clip.scene, songFile, charactersIn(bible, clip.scene.description ?? "").length > 0) ? (songRange(clip.scene, clip.seconds) as [number, number]) : null;
+  const { items: inputs, note: modeNote } = inputsOf(clip, mode, pictures, refs, bible, song);
+  /**
+   * Changes the way one scene is made. The picture files are named by clip number, so the pictures the new way needs are moved to their
+   * places first (the same move the scenario tab does when it saves; a picture no longer used is put aside in assets/versions).
+   */
+  async function changeMode(id: string, next: SceneOpt["mode"]) {
+    const raw = { ...(optsFile.data ?? {}), [id]: { ...(optsFile.data?.[id] ?? {}), mode: next } } as SceneOpts;
+    try {
+      const after = withProjectMode(raw, defaultMode(view?.effective.defaults)) as SceneOpts;
+      const { moves, clips: moved } = pictureMoves(scenes, opts, scenes, after);
+      const exists = (path: string | null) => path !== null && images.some((image) => image.path === path);
+      if (moves.some((move: { from: string | null; to: string | null }) => move.from !== move.to && (exists(move.from) || exists(move.to)))) await arrangePictures(project.id, { moves, clips: moved });
+      optsFile.setData(raw);
+      props.onJobsChanged();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "방식을 바꾸지 못했습니다.");
+    }
+  }
+
   const hasRefVideo = clips.some((item) => item.recipe?.refVideo);
   const camera = (item: Clip) => CAMERAS.find((entry) => entry.id === opts[item.scene.id]?.camera)?.label ?? "";
   const promptOf = (item: Clip) => opts[item.scene.id]?.prompt ?? item.recipe?.prompt ?? "";
@@ -323,26 +365,39 @@ export default function EditorSection(props: SectionProps) {
     <div className="section editor">
       <div className="ed-top">
         <aside className="ed-side">
-          <h3>입력</h3>
+          <h3>입력 · {MODE_NAMES[mode] ?? mode.toUpperCase()}</h3>
+          <p className="hint">{modeNote}</p>
           {inputs.length === 0 ? (
-            <p className="muted">이 장면은 입력 이미지가 없습니다.</p>
+            <p className="muted">이 방식에는 넣을 이미지가 없습니다.</p>
           ) : (
             <ul className="ed-inputs">
-              {inputs.map((item) => {
+              {inputs.map((item, at) => {
                 const file = images.find((entry) => entry.path === item.path);
                 const making = item.kind === "slot" && slotMaking(item.path);
+                const refAt = item.kind === "ref" ? refs.indexOf(item.path) : -1;
+                const move = (by: number) => {
+                  const next = [...refs];
+                  [next[refAt], next[refAt + by]] = [next[refAt + by], next[refAt]];
+                  setRefs(next);
+                };
                 return (
-                  <li key={`${item.label}/${item.path}`}>
-                    <button
-                      type="button"
-                      className="ed-input"
-                      title={item.kind === "slot" ? `${item.path.replace("assets/images/", "")}: 눌러서 보기·새로 만들기·파일에서 읽기${item.shared ? " (앞뒤 클립이 함께 쓰는 이미지)" : ""}` : item.path}
-                      disabled={item.kind === "video"}
-                      onClick={() => (item.kind === "slot" ? setViewing(item.path) : undefined)}
-                    >
-                      {item.kind === "video" ? <img src={posterUrl(project.id, item.path)} alt={item.label} loading="lazy" /> : file ? <img src={mediaUrl(project.id, item.path, file.mtimeMs)} alt={item.label} loading="lazy" /> : <span className="ed-empty">{making ? "만드는 중" : "없음"}</span>}
-                    </button>
-                    {item.kind !== "video" && (file || item.kind === "ref") && (
+                  <li key={`${item.tag ?? item.label}/${item.path}/${at}`}>
+                    {item.kind === "audio" ? (
+                      <span className="ed-input ed-audio-tile">
+                        <Music size={20} />
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ed-input"
+                        title={item.kind === "slot" ? `${item.path.replace("assets/images/", "")}: 눌러서 보기·새로 만들기·파일에서 읽기${item.shared ? " (앞뒤 클립이 함께 쓰는 이미지)" : ""}` : item.path}
+                        disabled={item.kind === "video"}
+                        onClick={() => (item.kind === "slot" ? setViewing(item.path) : undefined)}
+                      >
+                        {item.kind === "video" ? <img src={posterUrl(project.id, item.path)} alt={item.label} loading="lazy" /> : file ? <img src={mediaUrl(project.id, item.path, file.mtimeMs)} alt={item.label} loading="lazy" /> : <span className="ed-empty">{making ? "만드는 중" : "없음"}</span>}
+                      </button>
+                    )}
+                    {(item.kind === "ref" || (item.kind === "slot" && file)) && (
                       <button
                         type="button"
                         className="ed-x"
@@ -357,19 +412,33 @@ export default function EditorSection(props: SectionProps) {
                         <X size={12} />
                       </button>
                     )}
+                    {mode === "r2v" && item.kind === "ref" && (
+                      <span className="ed-mv" title="번호(순서)를 바꿉니다. 프롬프트의 <Picture N>이 이 순서를 따릅니다.">
+                        <button type="button" aria-label="앞으로" disabled={busy || refAt <= 0} onClick={() => move(-1)}>
+                          <ChevronLeft size={12} />
+                        </button>
+                        <button type="button" aria-label="뒤로" disabled={busy || refAt < 0 || refAt >= refs.length - 1} onClick={() => move(1)}>
+                          <ChevronRight size={12} />
+                        </button>
+                      </span>
+                    )}
+                    {item.tag && <code className="ed-tag">{item.tag}</code>}
                     <span>
                       {item.label}
                       {item.shared ? " ↔" : ""}
                     </span>
+                    {item.name && <span className="ed-name">{item.name}</span>}
                   </li>
                 );
               })}
-              <li>
-                <button type="button" className="ed-input ed-add" title="참조 이미지 추가 (파일에서 읽기)" disabled={busy} onClick={() => setPicking({ kind: "ref", path: "" })}>
-                  <Plus size={18} />
-                </button>
-                <span>참조 추가</span>
-              </li>
+              {(mode === "r2v" || mode === "i2v" || mode === "s2v") && (
+                <li>
+                  <button type="button" className="ed-input ed-add" title="참조 이미지 추가 (파일에서 읽기)" disabled={busy || refs.length >= 9} onClick={() => setPicking({ kind: "ref", path: "" })}>
+                    <Plus size={18} />
+                  </button>
+                  <span>참조 추가</span>
+                </li>
+              )}
             </ul>
           )}
         </aside>
@@ -406,7 +475,16 @@ export default function EditorSection(props: SectionProps) {
             <dt>장면</dt>
             <dd>{clip.scene.id}</dd>
             <dt>방식</dt>
-            <dd>{mode.toUpperCase()}</dd>
+            <dd>
+              <select value={optsFile.data?.[clip.scene.id]?.mode ?? ""} disabled={busy} onChange={(e) => void changeMode(clip.scene.id, (e.target.value || undefined) as SceneOpt["mode"])} title="이 장면의 영상 방식. 기본은 프로젝트 설정(시작 화면에서 고른 방식)을 따릅니다.">
+                <option value="">프로젝트 기본 ({(view ? defaultMode(view.effective.defaults) : "fl2v").toUpperCase()})</option>
+                {MODES.map((item: string) => (
+                  <option key={item} value={item}>
+                    {MODE_NAMES[item]}
+                  </option>
+                ))}
+              </select>
+            </dd>
             <dt>계획 길이</dt>
             <dd>{clip.seconds}초</dd>
             <dt>상태</dt>
@@ -565,6 +643,7 @@ export default function EditorSection(props: SectionProps) {
           prompt={opts[clip.scene.id]?.prompt ?? clip.recipe?.prompt ?? ""}
           stale={Boolean(opts[clip.scene.id]?.prompt) && Boolean(opts[clip.scene.id]?.idea) && opts[clip.scene.id]?.promptFrom !== opts[clip.scene.id]?.idea}
           busy={work.working === `prompt-${clip.scene.id}`}
+          tags={inputs.filter((item) => item.tag).map((item) => ({ tag: item.tag!, label: item.label, name: item.name ?? "", src: item.kind === "audio" ? null : item.kind === "video" ? posterUrl(project.id, item.path) : mediaUrl(project.id, item.path, images.find((file) => file.path === item.path)?.mtimeMs) }))}
           onSaveIdea={(text) => setOpt(clip.scene.id, { idea: text || undefined })}
           onWrite={(text) => void work.writePrompt(clip.scene, text)}
           onClose={() => setEditingPrompt(false)}

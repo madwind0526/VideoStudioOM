@@ -3732,3 +3732,15 @@ button.scene-slot:hover .slot-thumb {
 .ed-prog i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--primary); }
 .ed-prog em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 11px; color: #fff; }
 .ed-plabel { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 12px; font-weight: 600; }
+.ed-tag { font-size: 10px; color: var(--primary); }
+.ed-name { font-size: 10px; color: var(--muted-fg); overflow-wrap: anywhere; }
+.ed-mv { position: absolute; top: 3px; left: 3px; display: flex; gap: 2px; }
+.ed-mv button { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 3px; background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }
+.ed-mv button:disabled { opacity: 0.3; cursor: default; }
+.ed-audio-tile { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 4px; background: var(--muted); color: var(--muted-fg); }
+.ed-info select { max-width: 100%; font-size: 11px; }
+.ed-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+.ed-tags button { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--fg); font-size: 11px; cursor: pointer; }
+.ed-tags button:hover { border-color: var(--primary); }
+.ed-tags img, .ed-tags .ed-empty { width: 28px; height: 28px; border-radius: 4px; object-fit: cover; }
+.ed-tags code { color: var(--primary); }

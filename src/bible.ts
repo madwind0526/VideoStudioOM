@@ -59,3 +59,12 @@ export function describeReference(bible: Bible | null | undefined, path: string,
   const recipe = images.find((image) => image.path === path)?.record;
   return typeof recipe?.prompt === "string" ? `scene picture: ${recipe.prompt.slice(0, 300)}` : "scene picture";
 }
+
+/** What a reference picture is, in Korean, to show next to it: the person of a character sheet or photo, else the picture's file name. */
+export function referenceName(bible: Bible | null | undefined, path: string): string {
+  const sheetOf = bible?.characters.find((character) => sheetPath(character) === path);
+  if (sheetOf) return `${sheetOf.name} (인물 시트)`;
+  const photoOf = bible?.characters.find((character) => character.photos?.includes(path));
+  if (photoOf) return `${photoOf.name} (인물 사진)`;
+  return path.replace(/^assets\/(images|versions)\//, "");
+}

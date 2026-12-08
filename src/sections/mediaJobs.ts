@@ -23,7 +23,7 @@ export interface SceneOpt {
   /** LoRAs that only this scene uses (a fight move, a look). */
   loras?: SceneLora[];
   /** How the clip is made: from a first and a last picture ("fl2v", the default), a first picture ("i2v"), a face and the song ("s2v") or reference pictures of the people ("r2v"). */
-  mode?: "fl2v" | "i2v" | "s2v" | "r2v";
+  mode?: "fl2v" | "t2v" | "i2v" | "s2v" | "r2v";
   /** Connected to the clip before: the clip before ends on the picture this one starts with (fl2v), or this one starts from its last picture (r2v). On unless switched off. */
   continuePrevious?: boolean;
   /** The song of the project guides the mouth in this scene. Unset: on when the scene shows people. */

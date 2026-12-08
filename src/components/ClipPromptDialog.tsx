@@ -1,5 +1,5 @@
 import { Wand2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface Props {
   title: string;
@@ -11,6 +11,8 @@ interface Props {
   prompt: string;
   /** The input prompt was changed after the final prompt was written. */
   stale: boolean;
+  /** The names the prompt can use for the inputs of this clip (<Picture 1> ...), with what each one is. */
+  tags: { tag: string; label: string; name: string; src: string | null }[];
   /** The prompt maker is working. */
   busy: boolean;
   onSaveIdea: (idea: string) => void;
@@ -22,7 +24,7 @@ interface Props {
  * Pop-up of the prompt of one clip: the input prompt (the only thing edited here) above the final prompt that the prompt maker
  * (LLM, with the guide of the video model) wrote from it. "프롬프트 만들기" saves the input and writes the final prompt again.
  */
-export default function ClipPromptDialog({ title, scene, idea, prompt, stale, busy, onSaveIdea, onWrite, onClose }: Props) {
+export default function ClipPromptDialog({ title, scene, idea, prompt, stale, tags, busy, onSaveIdea, onWrite, onClose }: Props) {
   const [text, setText] = useState(idea || scene);
   useEffect(() => setText(idea || scene), [idea, scene]);
   useEffect(() => {
@@ -30,6 +32,18 @@ export default function ClipPromptDialog({ title, scene, idea, prompt, stale, bu
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+  const box = useRef<HTMLTextAreaElement>(null);
+  /** Puts a name like <Picture 1> into the input prompt where the cursor is. */
+  const insert = (tag: string) => {
+    const el = box.current;
+    const at = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? at;
+    setText(`${text.slice(0, at)}${tag}${text.slice(end)}`);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(at + tag.length, at + tag.length);
+    });
+  };
   const changed = text.trim() !== (idea || scene).trim();
 
   return (
@@ -45,7 +59,20 @@ export default function ClipPromptDialog({ title, scene, idea, prompt, stale, bu
           <label className="ed-plabel" htmlFor="clip-idea">
             입력 프롬프트 <span className="muted">(여기만 고칩니다)</span>
           </label>
-          <textarea id="clip-idea" rows={5} value={text} onChange={(e) => setText(e.target.value)} style={{ width: "100%" }} />
+          {tags.length > 0 && (
+            <ul className="ed-tags" aria-label="프롬프트에서 쓸 이름">
+              {tags.map((item) => (
+                <li key={item.tag}>
+                  <button type="button" title={`${item.tag}를 프롬프트에 넣기`} onClick={() => insert(item.tag)}>
+                    {item.src ? <img src={item.src} alt="" /> : <span className="ed-empty" />}
+                    <code>{item.tag}</code>
+                    <span>{item.name ? `${item.label} · ${item.name}` : item.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <textarea id="clip-idea" ref={box} rows={5} value={text} onChange={(e) => setText(e.target.value)} style={{ width: "100%" }} />
           <div className="ed-plabel">
             최종 프롬프트 <span className="muted">(프롬프트 가이드에 따라 LLM이 영상 모델용으로 만든 글, 직접 고치지 않습니다)</span>
             {stale && <span className="chip warn">입력이 바뀌어 다시 만들어야 합니다</span>}
