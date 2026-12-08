@@ -124,7 +124,7 @@ test("the project's video mode is the way every clip is made unless a scene says
   assert.equal(defaultMode({ videoMode: "R2V", audioSource: "input" }), "r2v");
   assert.equal(defaultMode({ videoMode: "I2V", audioSource: "s2v" }), "s2v");
   assert.equal(defaultMode({ videoMode: "T2V" }), "t2v");
-  assert.equal(defaultMode({ videoMode: "nonsense" }), "fl2v");
+  assert.equal(defaultMode({ videoMode: "nonsense" }), "r2v");
   const opts = withProjectMode({ "scene-2": { mode: "i2v" } }, "r2v");
   assert.deepEqual(scenes.map((scene) => modeOf(opts, scene)), ["r2v", "i2v", "r2v", "r2v"]);
 });

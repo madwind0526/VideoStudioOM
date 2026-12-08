@@ -38,7 +38,7 @@ export const DEFAULTS = {
     orientation: "landscape",
     customSize: { generate: [736, 416] },
     durationSeconds: 60,
-    videoMode: "FL2V",
+    videoMode: "R2V",
     audioSource: "input",
     // Project path of the song picked for audioSource "input" (set per project on the start page).
     songFile: "",

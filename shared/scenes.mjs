@@ -18,7 +18,7 @@ export const MODES = ["fl2v", "t2v", "i2v", "s2v", "r2v"];
 export const modeOf = (opts, scene) => [opts?.[scene.id]?.mode, opts?.["*"]?.mode].find((mode) => MODES.includes(mode)) ?? "fl2v";
 
 /** The way clips are made unless a scene says otherwise: the project's video mode from the start page (S2V when its audio source is S2V). */
-export const defaultMode = (defaults) => (defaults?.audioSource === "s2v" ? "s2v" : MODES.find((mode) => mode === String(defaults?.videoMode).toLowerCase()) ?? "fl2v");
+export const defaultMode = (defaults) => (defaults?.audioSource === "s2v" ? "s2v" : MODES.find((mode) => mode === String(defaults?.videoMode).toLowerCase()) ?? "r2v");
 
 /** Scene options plus the default way, kept under the key "*" (never saved; scene ids cannot be "*"). */
 export const withProjectMode = (opts, mode) => ({ ...(opts ?? {}), "*": { mode } });
