@@ -198,7 +198,10 @@ export async function handleApi(req, res, url, { settings, projects, events, job
       }
       if (items.length) {
         const files = {};
-        for (const item of items.filter((entry) => entry.type === "image")) files[item.image] = (await projects.statMedia(id, item.image).catch(() => null))?.target;
+        for (const item of items.filter((entry) => entry.type === "image" || entry.type === "video")) {
+          const rel = item.type === "video" ? item.video : item.image;
+          files[rel] = (await projects.statMedia(id, rel).catch(() => null))?.target;
+        }
         const { width, height } = await mediaInfoOf(video.target, { ffmpegPath });
         if (width && height) overlays = { items, files: Object.fromEntries(Object.entries(files).filter(([, file]) => file)), width, height };
       }

@@ -3827,3 +3827,18 @@ button.scene-slot:hover .slot-thumb {
 .ed-empty-tail { position: absolute; top: 0; right: 0; bottom: 0; display: grid; place-items: center; overflow: hidden; border-left: 1px dashed var(--warn); background: repeating-linear-gradient(135deg, rgba(229, 181, 60, 0.18) 0 6px, transparent 6px 12px); color: var(--warn); font-size: 10px; white-space: nowrap; }
 .ed-block.moving { z-index: 6; opacity: 0.85; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); cursor: grabbing; }
 .ed-film { position: relative; }
+
+/* The menu that asks which overlay to add, and the file part of the overlay pop-up. */
+.ov-menu-backdrop { position: fixed; inset: 0; z-index: 70; }
+.ov-menu { position: fixed; width: 220px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); }
+.ov-menu .hint { margin: 0 0 6px; }
+.ov-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); text-align: left; cursor: pointer; }
+.ov-menu button:hover { background: var(--muted); }
+.ov-menu button span { font-size: 10px; color: var(--muted-fg); }
+.ov-file { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.ov-file img, .ov-file .ed-empty { width: 84px; height: 64px; object-fit: cover; border-radius: 4px; flex: none; }
+.ov-pop select, .ov-pop .ed-ov-text input { width: 100%; box-sizing: border-box; font-size: 12px; }
+.ov-pop .ed-ov-text { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; font-size: 11px; }
+.ed-ov-grid label.wide { grid-column: 1 / -1; }
+.ov-item video { display: block; width: 100%; height: auto; pointer-events: none; }
+.ov-item.lower, .ov-item.typo { line-height: 1.2; }

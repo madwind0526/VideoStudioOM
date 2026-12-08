@@ -1,9 +1,12 @@
-/** Overlays of the editor: text and still pictures laid over the video. The file and the numbers follow server/overlays.mjs. */
+/** Overlays of the editor: text, typography, still pictures and small videos laid over the video. The file and the numbers follow server/overlays.mjs. */
 export const OVERLAY_FILE = "studio/overlays.json";
+
+export type OverlayType = "text" | "typo" | "image" | "video";
+export type TypoStyle = "title" | "lower" | "counter";
 
 export interface Overlay {
   id: string;
-  type: "text" | "image";
+  type: OverlayType;
   /** Seconds on the timeline of the joined video. */
   start: number;
   end: number;
@@ -13,11 +16,24 @@ export interface Overlay {
   opacity: number;
   fadeIn: number;
   fadeOut: number;
-  /** Text: the words, the height of a line as a fraction of the picture height, the colour. Image: the project path, the width as a fraction of the picture width. */
+  /**
+   * text: the words. typo: the main line (the number of a counter). image/video: not used.
+   */
   text?: string;
+  /** typo: the second line (the unit of a counter). */
+  sub?: string;
+  /** typo: title (big words), lower (a bar with a line or two), counter (a number that counts up). */
+  style?: TypoStyle;
+  /** Project path of the picture / of the video. */
   image?: string;
+  video?: string;
+  /** video: the second of the video where the overlay starts. */
+  from?: number;
+  /** text, typo: the height of a line as a fraction of the picture height. image, video: the width as a fraction of the picture width. */
   size: number;
   color?: string;
+  /** typo: the colour of the bar (lower). */
+  accent?: string;
   bold?: boolean;
   outline?: boolean;
 }
@@ -25,6 +41,15 @@ export interface Overlay {
 export interface OverlayFile {
   overlays: Overlay[];
 }
+
+export const OVERLAY_KINDS: { type: OverlayType; label: string; hint: string }[] = [
+  { type: "text", label: "글자", hint: "화면 위에 글자를 얹습니다" },
+  { type: "image", label: "그림", hint: "정지 이미지를 얹습니다 (로고, 스티커)" },
+  { type: "video", label: "영상", hint: "작은 영상을 얹습니다 (화면 속 화면)" },
+  { type: "typo", label: "타이포그래피", hint: "큰 제목, 아래 띠, 숫자 올라가기" },
+];
+
+export const TYPO_LABELS: Record<TypoStyle, string> = { title: "큰 제목", lower: "아래 띠", counter: "숫자 올라가기" };
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const newId = (type: string, list: Overlay[]) => {
@@ -35,16 +60,14 @@ const newId = (type: string, list: Overlay[]) => {
 
 const base = { opacity: 1, fadeIn: 0.3, fadeOut: 0.3 };
 
-/** A new text at the playhead: 3 seconds long (or what is left of the timeline), low in the picture. */
-export function newText(list: Overlay[], at: number, total: number): Overlay {
+/** A new overlay of `type` at second `at`: 3 seconds long (or what is left of the timeline). Pictures and videos get their file in the pop-up. */
+export function newOverlay(type: OverlayType, list: Overlay[], at: number, total: number): Overlay {
   const start = round1(Math.min(Math.max(0, at), Math.max(0, total - 1)));
-  return { ...base, id: newId("text", list), type: "text", start, end: round1(Math.min(start + 3, Math.max(total, start + 1))), x: 0.5, y: 0.85, text: "글자", size: 0.06, color: "#ffffff", bold: true, outline: true };
-}
-
-/** A new picture (a project path) at the playhead, in the upper right corner. */
-export function newImage(list: Overlay[], image: string, at: number, total: number): Overlay {
-  const start = round1(Math.min(Math.max(0, at), Math.max(0, total - 1)));
-  return { ...base, id: newId("image", list), type: "image", start, end: round1(Math.min(start + 3, Math.max(total, start + 1))), x: 0.82, y: 0.16, image, size: 0.25 };
+  const common = { ...base, id: newId(type, list), type, start, end: round1(Math.min(start + 3, Math.max(total, start + 1))) };
+  if (type === "text") return { ...common, x: 0.5, y: 0.85, text: "글자", size: 0.06, color: "#ffffff", bold: true, outline: true };
+  if (type === "typo") return { ...common, x: 0.5, y: 0.45, style: "title", text: "제목", sub: "", size: 0.09, color: "#ffffff", accent: "#e53935" };
+  if (type === "image") return { ...common, x: 0.82, y: 0.16, size: 0.25 };
+  return { ...common, x: 0.8, y: 0.2, size: 0.3, from: 0 };
 }
 
 /** The overlay is on at second `t`. */
@@ -57,3 +80,16 @@ export function alphaAt(item: Overlay, t: number): number {
   const out = item.fadeOut > 0 ? Math.min(1, (item.end - t) / item.fadeOut) : 1;
   return item.opacity * Math.max(0, Math.min(inn, out));
 }
+
+/** The seconds a counter counts up for, and the number it shows `t` seconds into the overlay (the same as server/overlays.mjs). */
+export const COUNT_SECONDS = 1.5;
+export function counterAt(item: Overlay, t: number): string {
+  const target = Number(String(item.text ?? "").replace(/[^0-9.-]/g, ""));
+  if (!Number.isFinite(target)) return item.text ?? "";
+  const count = Math.min(COUNT_SECONDS, (item.end - item.start) * 0.7);
+  const progress = count > 0 ? Math.min(1, Math.max(0, (t - item.start) / count)) : 1;
+  const eased = 1 - (1 - progress) ** 3;
+  return Number.isInteger(target) ? String(Math.round(target * eased)) : (Math.round(target * 10 * eased) / 10).toFixed(1);
+}
+
+export const isFileOverlay = (item: Overlay) => item.type === "image" || item.type === "video";

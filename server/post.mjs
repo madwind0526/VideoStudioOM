@@ -7,7 +7,7 @@ import { CODEC_IDS, CODECS } from "./codecs.mjs";
 import { ffmpegFor, trimOf } from "./concat.mjs";
 import { HttpError } from "./http.mjs";
 import { killTree } from "./proc.mjs";
-import { assOf, imageGraph } from "./overlays.mjs";
+import { assOf, pictureGraph, pictureInput } from "./overlays.mjs";
 import { ffprobeFor } from "./probe.mjs";
 import { buildMixFilter, ROLES } from "./mixfilter.mjs";
 
@@ -211,9 +211,10 @@ export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, 
       args.push("-i", music);
       inputs += 1;
     }
-    // Overlays: text is drawn as subtitles (ASS), pictures are overlaid; `overlays` = { items (see cleanOverlays), files: { project path: file }, width, height }.
-    const texts = overlays?.items.filter((item) => item.type === "text") ?? [];
-    const pictures = (overlays?.items ?? []).filter((item) => item.type === "image" && overlays.files[item.image]);
+    // Overlays: text and typography are drawn as subtitles (ASS), pictures and videos are overlaid; `overlays` = { items (see cleanOverlays), files: { project path: file }, width, height }.
+    const texts = overlays?.items.filter((item) => item.type === "text" || item.type === "typo") ?? [];
+    const fileOf = (item) => overlays.files[item.type === "video" ? item.video : item.image];
+    const pictures = (overlays?.items ?? []).filter((item) => (item.type === "image" || item.type === "video") && fileOf(item));
     const filters = [];
     if (subtitles) {
       await writeFile(path.join(work, "sub.srt"), subtitles, "utf8");
@@ -228,10 +229,10 @@ export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, 
     if (pictures.length) {
       const first = inputs;
       for (const item of pictures) {
-        args.push("-loop", "1", "-i", overlays.files[item.image]);
+        args.push(...pictureInput(item, fileOf(item)));
         inputs += 1;
       }
-      const graph = imageGraph(pictures, { width: overlays.width, base: "[b0]", first });
+      const graph = pictureGraph(pictures, { width: overlays.width, base: "[b0]", first });
       complex.push(`[0:v]${filters.length ? filters.join(",") : "null"}[b0]`, graph.filter);
       videoMap = graph.label;
     } else if (filters.length) args.push("-vf", filters.join(","));
