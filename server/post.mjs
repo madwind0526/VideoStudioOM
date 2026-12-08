@@ -212,9 +212,14 @@ export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, 
     args.push("-map", "0:v:0");
     // The sound track is padded with silence so a track shorter than the picture never cuts the end of the video.
     if (audio) args.push("-map", "1:a:0", "-af", "apad", "-shortest");
-    else if (mixMusic && videoSound) {
-      args.push("-filter_complex", "[0:a:0]aresample=44100,aformat=channel_layouts=stereo,asplit=2[v][vkey];[1:a:0]aresample=44100,aformat=channel_layouts=stereo,volume=0.5[m];[m][vkey]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=500:makeup=1[md];[v][md]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95,apad[a]", "-map", "[a]", "-shortest");
-    } else if (mixMusic) args.push("-map", "1:a:0", "-af", "apad", "-shortest");
+    else if (mixMusic) {
+      // The music is cut to the length of the picture here, so nothing runs on without an end (an endless pad plus -shortest can stall).
+      const seconds = await clipSeconds(ffmpegPath, video);
+      const cut = `atrim=0:${seconds.toFixed(3)},asetpts=PTS-STARTPTS`;
+      if (videoSound) {
+        args.push("-filter_complex", `[0:a:0]aresample=44100,aformat=channel_layouts=stereo,asplit=2[v][vkey];[1:a:0]${cut},aresample=44100,aformat=channel_layouts=stereo,volume=0.5[m];[m][vkey]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=500:makeup=1[md];[v][md]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[a]`, "-map", "[a]");
+      } else args.push("-filter_complex", `[1:a:0]${cut}[a]`, "-map", "[a]");
+    }
     else args.push("-map", "0:a:0?");
     args.push("-c:v", choice.encoder, ...choice.args, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", temp);
     await mkdir(path.dirname(output), { recursive: true });
