@@ -2095,7 +2095,7 @@ textarea.big {
 
 .proj-layout {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   height: 100%;
 }
 
@@ -3780,11 +3780,16 @@ button.scene-slot:hover .slot-thumb {
 .proj-list-head { padding: 16px 12px 8px; }
 .proj-list-tools { padding: 0 12px 10px; }
 .proj-list-scroll { gap: 8px; padding: 4px 12px 20px; }
-.proj-list-scroll .pcard { gap: 6px; padding: 8px 8px 6px; }
-.proj-list-scroll .pcard .pthumb { aspect-ratio: 21 / 9; }
+/* A wide card: a big 16:9 picture, the title and the buttons on one row, the chips below. */
+.proj-list-scroll .pcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 6px; padding: 8px 8px 7px; }
+.proj-list-scroll .pcard .pthumb { grid-column: 1 / -1; aspect-ratio: 16 / 9; }
+.proj-list-scroll .pcard .pinfo { display: contents; }
+.proj-list-scroll .pcard .ptitle { grid-column: 1; grid-row: 2; }
 .proj-list-scroll .pcard .pdesc { display: none; }
-.proj-list-scroll .pcard .pinfo { gap: 4px; }
-.proj-list-scroll .pcard .chips { gap: 3px; }
+.proj-list-scroll .pcard .chips { grid-column: 1 / -1; grid-row: 3; gap: 3px; }
+.proj-list-scroll .pcard .pacts { grid-column: 2; grid-row: 2; gap: 4px; }
+.proj-list-scroll .pcard .act-btn { width: 26px; height: 26px; border-radius: 6px; }
+.proj-list-scroll .pcard .ptime { display: none; }
 /* The editor tab uses the width: less side padding. */
 .proj-detail .proj-main:has(> .editor) { padding: 20px 20px 40px; }
 /* The editor is as wide as the window (the other tabs keep their reading width). */
