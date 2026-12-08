@@ -3655,7 +3655,7 @@ button.scene-slot:hover .slot-thumb {
   gap: 16px 18px;
 }
 
-/* Editor tab: inputs | preview | clip info on top, the timeline below. */
+/* Editor tab: inputs | preview | clip info on top, the timeline (ruler, tracks, playhead) below. */
 .editor .ed-top { display: grid; grid-template-columns: 200px minmax(0, 1fr) 240px; gap: 12px; align-items: start; }
 .ed-side { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 10px; min-height: 220px; }
 .ed-preview { border: 1px solid var(--border); border-radius: var(--radius); background: #000; display: grid; place-items: center; min-height: 260px; }
@@ -3667,15 +3667,47 @@ button.scene-slot:hover .slot-thumb {
 .ed-info { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0 0 8px; font-size: 12px; }
 .ed-info dt { color: var(--muted-fg); }
 .ed-info dd { margin: 0; overflow-wrap: anywhere; }
-.ed-bar { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 6px; font-size: 12px; }
-.ed-timeline { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--aside); padding: 6px 0; }
-.ed-row { display: flex; align-items: stretch; min-height: 42px; margin: 3px 0; }
-.ed-label { position: sticky; left: 0; z-index: 2; flex: 0 0 74px; padding: 0 8px; font-size: 11px; color: var(--muted-fg); background: var(--aside); display: flex; align-items: center; }
-.ed-lane { position: relative; flex: none; min-height: 42px; }
-.ed-block { position: absolute; top: 0; bottom: 0; box-sizing: border-box; overflow: hidden; padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--muted); color: var(--fg); font-size: 10px; text-align: left; cursor: pointer; }
-.ed-block img { width: 100%; height: 100%; object-fit: cover; opacity: 0.85; }
-.ed-block.none { border-style: dashed; color: var(--muted-fg); }
+
+.ed-bar { display: flex; align-items: center; gap: 12px; margin: 14px 0 6px; font-size: 12px; }
+.ed-bar button { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); cursor: pointer; }
+.ed-bar button:hover:not(:disabled) { background: var(--muted); }
+.ed-bar button:disabled { opacity: 0.4; cursor: default; }
+.ed-bar .ed-play { background: var(--primary); color: var(--primary-fg); }
+.ed-bar .ed-play:hover:not(:disabled) { background: var(--primary); filter: brightness(1.1); }
+.ed-clock { font-family: var(--font-time); font-size: 13px; letter-spacing: 0.04em; }
+.ed-zoom { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.ed-zoom input { width: 110px; }
+
+.ed-timeline { --ed-video: #3b6ea5; --ed-over: #2f9c86; --ed-text: #6a5d9c; --ed-cam: #8a6a3a; --ed-audio: #16807a; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--aside); }
+.ed-inner { position: relative; padding-bottom: 6px; }
+.ed-ruler { position: relative; height: 26px; border-bottom: 1px solid var(--border); cursor: col-resize; user-select: none; touch-action: none; }
+.ed-tick { position: absolute; bottom: 0; width: 1px; height: 5px; background: var(--muted-fg); opacity: 0.6; }
+.ed-tick.major { height: 10px; opacity: 1; }
+.ed-tick em { position: absolute; bottom: 12px; left: 3px; font-style: normal; font-size: 10px; color: var(--muted-fg); white-space: nowrap; }
+.ed-row { display: flex; align-items: stretch; height: 40px; margin: 4px 0; }
+.ed-row.tall { height: 64px; }
+.ed-label { position: sticky; left: 0; z-index: 3; flex: 0 0 64px; width: 64px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 8px; background: var(--aside); font-size: 11px; color: var(--muted-fg); }
+.ed-label b { font-weight: 700; color: var(--fg); }
+.ed-label button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: var(--muted-fg); cursor: pointer; }
+.ed-label button:hover { color: var(--fg); background: var(--muted); }
+.ed-lane { position: relative; flex: none; background: rgba(127, 127, 127, 0.06); border-radius: 3px; cursor: col-resize; touch-action: none; }
+.ed-lane.off { min-height: 0; opacity: 0.35; }
+.ed-block { position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 1px solid transparent; border-radius: 4px; background: var(--muted); color: var(--fg); font-size: 10px; text-align: left; cursor: pointer; }
+.ed-bh { flex: 0 0 15px; padding: 0 5px; overflow: hidden; background: var(--ed-video); color: #fff; font-size: 10px; line-height: 15px; white-space: nowrap; text-overflow: ellipsis; }
+.ed-over .ed-bh { background: var(--ed-over); }
+.ed-text .ed-bh { background: var(--ed-text); }
+.ed-cam .ed-bh { background: var(--ed-cam); }
+.ed-audio .ed-bh { background: var(--ed-audio); }
+.ed-bb { flex: 1; min-height: 0; position: relative; overflow: hidden; display: block; }
+.ed-film { display: block; width: 100%; height: 100%; background-size: auto 100%; background-repeat: repeat-x; background-position: left center; opacity: 0.9; }
+.ed-wait, .ed-txt { display: block; padding: 3px 5px; color: var(--muted-fg); overflow: hidden; line-height: 1.25; }
+.ed-block.none { border-style: dashed; border-color: var(--border); }
+.ed-block.none .ed-bh { opacity: 0.55; }
 .ed-block.stale { border-color: var(--warn); }
-.ed-block.on { outline: 2px solid var(--primary); outline-offset: -1px; }
-.ed-audio, .ed-none { padding: 4px 8px; font-size: 11px; }
-.ed-bar label { display: flex; align-items: center; gap: 8px; }
+.ed-block.on { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.ed-wblock { cursor: default; }
+.ed-wave { display: block; height: 100%; color: #7fe3d6; }
+.ed-none { padding: 10px 8px; font-size: 11px; display: block; }
+.ed-playhead { position: absolute; top: 0; bottom: 0; z-index: 4; width: 0; pointer-events: none; }
+.ed-playhead::before { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--primary); }
+.ed-playhead i { position: absolute; top: 2px; left: -6px; width: 12px; height: 12px; border: 2px solid var(--primary); border-radius: 50%; background: var(--aside); box-sizing: border-box; }

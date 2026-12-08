@@ -24,6 +24,7 @@ import { writeFileAtomic } from "./fs-util.mjs";
 import { resolveInside } from "./paths.mjs";
 import { listSource, sourceFile, thumbFile, trashFile } from "./database.mjs";
 import { posterFile } from "./poster.mjs";
+import { waveformOf } from "./waveform.mjs";
 import { PROMPT_GROUPS, addItems, deleteItem, importFolder, readLibrary, updateItem } from "./prompt-library.mjs";
 
 const PROMPT_LOG = "studio/llm_prompts.json";
@@ -672,7 +673,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     return true;
   }
 
-  const match = /^\/api\/projects\/([^/]+)(?:\/(file|settings|media|poster|meta|concat|export|subtitles|qa|import|versions|arrange))?$/.exec(pathname);
+  const match = /^\/api\/projects\/([^/]+)(?:\/(file|settings|media|poster|waveform|meta|concat|export|subtitles|qa|import|versions|arrange))?$/.exec(pathname);
   if (!match) return false;
   const id = decodeId(match[1]);
 
@@ -702,6 +703,12 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     const file = await projects.statMedia(id, rel);
     if (!VIDEO_ENDINGS.has(path.extname(file.target).toLowerCase())) await streamMedia(req, res, file);
     else await streamMedia(req, res, await posterFile(file, `${id}|${rel}`, { ffmpegPath: (await settings.get()).connections?.ffmpegPath ?? "", dataDir }));
+  } else if (match[2] === "waveform") {
+    // Peaks of an audio file for the timeline: { seconds, peaks[0-255] }.
+    if (method !== "GET") methodNotAllowed();
+    const rel = url.searchParams.get("path");
+    const file = await projects.statMedia(id, rel);
+    sendJson(res, 200, await waveformOf(file, `${id}|${rel}`, { ffmpegPath: (await settings.get()).connections?.ffmpegPath ?? "", dataDir }));
   } else if (match[2] === "subtitles" || match[2] === "export" || match[2] === "qa") {
     sendJson(res, 200, await postProduce(id, match[2], method, requireObject(method === "POST" ? await readJsonBody(req) : {})));
   } else if (match[2] === "versions") {
