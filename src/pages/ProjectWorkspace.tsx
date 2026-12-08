@@ -1,8 +1,9 @@
-import { BookOpen, Check, Clapperboard, Film, Image as ImageIcon, Mic, PackageCheck, ScrollText, Type, UserRound, type LucideIcon } from "lucide-react";
+import { BookOpen, Check, Clapperboard, Film, Image as ImageIcon, Mic, PackageCheck, Scissors, ScrollText, Type, UserRound, type LucideIcon } from "lucide-react";
 import type { ProjectSettingsView, ProjectSummary } from "../api";
 import ProjectPicker from "../components/ProjectPicker";
 import { AudioSection, ImagesSection, VideosSection } from "../sections/MediaSections";
 import CharactersSection from "../sections/CharactersSection";
+import EditorSection from "../sections/EditorSection";
 import FinalSection from "../sections/FinalSection";
 import ScenarioSection from "../sections/ScenarioSection";
 import ScriptSection from "../sections/ScriptSection";
@@ -17,6 +18,7 @@ export const SECTIONS: { id: SectionId; label: string; icon: LucideIcon }[] = [
   { id: "scenario", label: "시나리오", icon: Clapperboard },
   { id: "script", label: "대본", icon: ScrollText },
   { id: "characters", label: "등장인물", icon: UserRound },
+  { id: "edit", label: "편집", icon: Scissors },
   { id: "images", label: "이미지", icon: ImageIcon },
   { id: "audio", label: "오디오", icon: Mic },
   { id: "videos", label: "동영상", icon: Film },
@@ -79,6 +81,7 @@ function ProjectPane({ project, section, view, jobTick, refreshKey, onSection, o
     scenario: <ScenarioSection {...props} />,
     script: <ScriptSection {...props} />,
     characters: <CharactersSection {...props} />,
+    edit: <EditorSection {...props} />,
     images: <ImagesSection {...props} />,
     audio: <AudioSection {...props} />,
     videos: <VideosSection {...props} />,
