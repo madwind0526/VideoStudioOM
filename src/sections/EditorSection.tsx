@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
 import ClipPromptDialog from "../components/ClipPromptDialog";
+import OverlayDialog from "../components/OverlayDialog";
 import OverlayLayer from "../components/OverlayLayer";
 import CompareView, { type CompareSource } from "../components/CompareView";
 import FileNavigator from "../components/FileNavigator";
@@ -159,6 +160,7 @@ export default function EditorSection(props: SectionProps) {
   // Overlays (text, pictures) laid over the video: kept in studio/overlays.json, picked by id.
   const overlayFile = useJsonFile<OverlayFile>(project.id, OVERLAY_FILE, notify);
   const [selOverlay, setSelOverlay] = useState<string | null>(null);
+  const [overlayOpen, setOverlayOpen] = useState(false);
   const [ratio, setRatio] = useState(16 / 9);
   const [comparing, setComparing] = useState(false);
   const [compareMode, setCompareMode] = useState<"side" | "wipe">("side");
@@ -356,13 +358,6 @@ export default function EditorSection(props: SectionProps) {
     return left ? { list, left, right: current } : { list, left: null, right: current };
   })();
   const overlay = overlays.find((item) => item.id === selOverlay) ?? null;
-  /** One number of the overlay editor; values are kept inside their limits. */
-  const numField = (label: string, value: number, onChange: (value: number) => void, min: number, max: number, step: number) => (
-    <label key={label}>
-      {label}
-      <input type="number" min={min} max={max} step={step} value={Math.round(value * 100) / 100} onChange={(e) => Number.isFinite(e.target.valueAsNumber) && onChange(Math.min(max, Math.max(min, e.target.valueAsNumber)))} />
-    </label>
-  );
   const busy = work.running || work.working !== null;
 
   // Progress of the job that is making a clip or a picture right now (the queue only tells how many wait).
@@ -400,18 +395,16 @@ export default function EditorSection(props: SectionProps) {
     );
   };
 
-  /** One block per clip, as wide as the clip is long, with a header (name and length) like a timeline editor. `open` also runs on a click. */
-  const blocks = (body: (item: Clip) => ReactNode, header: (item: Clip) => string, open?: () => void) =>
+  /** One block per clip, as wide as the clip is long, with a header (name and length) like a timeline editor. `onDouble` runs on a double click. */
+  const blocks = (body: (item: Clip) => ReactNode, header: (item: Clip) => string, onDouble?: () => void) =>
     clips.map((item) => (
       <button
         key={item.index}
         type="button"
         className={`ed-block ${item.state} ${item.index === clip.index ? "on" : ""}`}
         style={{ left: item.start * px, width: Math.max(24, item.seconds * px - 1) }}
-        onClick={() => {
-          seek(item.start);
-          open?.();
-        }}
+        onClick={() => seek(item.start)}
+        onDoubleClick={onDouble}
         title={item.scene.description}
       >
         <span className="ed-bh">{header(item)}</span>
@@ -595,7 +588,7 @@ export default function EditorSection(props: SectionProps) {
                   onSeeked={(e) => setTime(clip.start + e.currentTarget.currentTime)}
                   onEnded={ended}
                 />
-                <OverlayLayer projectId={project.id} overlays={overlays} time={time} selected={selOverlay} onSelect={setSelOverlay} onMove={(id, x, y) => patchOverlay(id, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })} />
+                <OverlayLayer projectId={project.id} overlays={overlays} time={time} selected={selOverlay} onSelect={setSelOverlay} onOpen={(id) => { setSelOverlay(id); setOverlayOpen(true); }} onMove={(id, x, y) => patchOverlay(id, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })} />
               </div>
             ) : (
               <p className="muted">아직 영상이 없습니다. ({STATE_LABEL[clip.state]})</p>
@@ -619,43 +612,6 @@ export default function EditorSection(props: SectionProps) {
         </div>
 
         <aside className="ed-side">
-          {overlay && (
-            <section className="ed-ov">
-              <h3>오버레이 · {overlay.type === "text" ? "글자" : "그림"}</h3>
-              {overlay.type === "text" ? (
-                <>
-                  <textarea rows={2} value={overlay.text ?? ""} aria-label="글자" onChange={(e) => patchOverlay(overlay.id, { text: e.target.value })} />
-                  <div className="ed-ov-grid">
-                    {numField("크기(%)", overlay.size * 100, (v) => patchOverlay(overlay.id, { size: v / 100 }), 1, 50, 0.5)}
-                    <label>
-                      색 <input type="color" value={overlay.color ?? "#ffffff"} onChange={(e) => patchOverlay(overlay.id, { color: e.target.value })} />
-                    </label>
-                    <label>
-                      <input type="checkbox" checked={overlay.bold !== false} onChange={(e) => patchOverlay(overlay.id, { bold: e.target.checked })} /> 굵게
-                    </label>
-                    <label>
-                      <input type="checkbox" checked={overlay.outline !== false} onChange={(e) => patchOverlay(overlay.id, { outline: e.target.checked })} /> 외곽선
-                    </label>
-                  </div>
-                </>
-              ) : (
-                <div className="ed-ov-grid">{numField("너비(%)", overlay.size * 100, (v) => patchOverlay(overlay.id, { size: v / 100 }), 2, 100, 1)}</div>
-              )}
-              <div className="ed-ov-grid">
-                {numField("시작(초)", overlay.start, (v) => patchOverlay(overlay.id, { start: v, end: Math.max(overlay.end, v + 0.1) }), 0, 36000, 0.1)}
-                {numField("끝(초)", overlay.end, (v) => patchOverlay(overlay.id, { end: Math.max(v, overlay.start + 0.1) }), 0, 36000, 0.1)}
-                {numField("나타남(초)", overlay.fadeIn, (v) => patchOverlay(overlay.id, { fadeIn: v }), 0, 10, 0.1)}
-                {numField("사라짐(초)", overlay.fadeOut, (v) => patchOverlay(overlay.id, { fadeOut: v }), 0, 10, 0.1)}
-                {numField("투명도(%)", overlay.opacity * 100, (v) => patchOverlay(overlay.id, { opacity: v / 100 }), 0, 100, 5)}
-                {numField("가로 위치(%)", overlay.x * 100, (v) => patchOverlay(overlay.id, { x: v / 100 }), 0, 100, 1)}
-                {numField("세로 위치(%)", overlay.y * 100, (v) => patchOverlay(overlay.id, { y: v / 100 }), 0, 100, 1)}
-              </div>
-              <p className="hint">미리보기에서 끌어서 옮기고, P1 줄의 블록을 끌어서 시간을 옮깁니다.</p>
-              <button type="button" className="btn" onClick={() => { setOverlays(overlays.filter((item) => item.id !== overlay.id)); setSelOverlay(null); }}>
-                <Trash2 size={14} /> 오버레이 지우기
-              </button>
-            </section>
-          )}
           <h3>클립 정보</h3>
           <dl className="ed-info">
             <dt>장면</dt>
@@ -714,7 +670,7 @@ export default function EditorSection(props: SectionProps) {
         <button type="button" className="ed-act" disabled={busy || !view} title="영상이 없는 장면의 영상을 장면 순서대로 만듭니다." onClick={() => void work.makeClips()}>
           <Wand2 size={14} /> 빠진 영상 모두 만들기
         </button>
-        <button type="button" className="ed-act" title="재생선 위치에 글자를 넣습니다. P1 줄에 나타납니다." onClick={() => { const item = newText(overlays, time, total); setOverlays([...overlays, item]); setSelOverlay(item.id); }}>
+        <button type="button" className="ed-act" title="재생선 위치에 글자를 넣습니다. P1 줄에 나타납니다." onClick={() => { const item = newText(overlays, time, total); setOverlays([...overlays, item]); setSelOverlay(item.id); setOverlayOpen(true); }}>
           <Type size={14} /> 글자 추가
         </button>
         <button type="button" className="ed-act" title="재생선 위치에 그림을 넣습니다(파일에서 읽기)." onClick={() => setPicking({ kind: "overlay", path: "" })}>
@@ -767,11 +723,17 @@ export default function EditorSection(props: SectionProps) {
                     const dt = Math.max(-from.start, Math.round(((e.clientX - from.x) / px) * 10) / 10);
                     patchOverlay(item.id, { start: Math.round((from.start + dt) * 10) / 10, end: Math.round((from.end + dt) * 10) / 10 });
                   };
-                  const stop = () => {
-                    target.removeEventListener("pointermove", move);
-                    target.removeEventListener("pointerup", stop);
+                  let moved = false;
+                  const track = (e: PointerEvent) => {
+                    if (Math.abs(e.clientX - from.x) > 3) moved = true;
+                    if (moved) move(e);
                   };
-                  target.addEventListener("pointermove", move);
+                  const stop = () => {
+                    target.removeEventListener("pointermove", track);
+                    target.removeEventListener("pointerup", stop);
+                    if (!moved) setOverlayOpen(true);
+                  };
+                  target.addEventListener("pointermove", track);
                   target.addEventListener("pointerup", stop);
                 }}
                 onClick={() => seek(item.start)}
@@ -847,6 +809,7 @@ export default function EditorSection(props: SectionProps) {
                   const item = newImage(overlays, path, time, total);
                   setOverlays([...overlays, item]);
                   setSelOverlay(item.id);
+                  setOverlayOpen(true);
                   props.onJobsChanged();
                 })
                 .catch(() => notify("이미지를 가져오지 못했습니다."));
@@ -868,6 +831,18 @@ export default function EditorSection(props: SectionProps) {
               })
               .catch(() => notify("이미지를 가져오지 못했습니다."));
           }}
+        />
+      )}
+      {overlay && overlayOpen && (
+        <OverlayDialog
+          overlay={overlay}
+          onChange={(patch) => patchOverlay(overlay.id, patch)}
+          onDelete={() => {
+            setOverlays(overlays.filter((item) => item.id !== overlay.id));
+            setSelOverlay(null);
+            setOverlayOpen(false);
+          }}
+          onClose={() => setOverlayOpen(false)}
         />
       )}
       {editingPrompt && (
