@@ -27,8 +27,8 @@ export interface FieldDef {
 const options = (values: readonly string[], labels: Record<string, string> = {}) =>
   values.map((value) => ({ value, label: labels[value] ?? value }));
 
-const VIDEO_MODE_LABELS = { T2V: "T2V 텍스트 → 영상", I2V: "I2V 첫 이미지 → 영상", FL2V: "FL2V 첫+끝 이미지", R2V: "R2V 참조 영상/이미지" };
-const AUDIO_LABELS = { input: "입력한 노래", songyue: "SongYUE2로 생성", h3: "H3 자체 오디오", s2v: "S2V (음성 → 영상)" };
+const VIDEO_MODE_LABELS = { T2V: "T2V 텍스트 → 영상", I2V: "I2V 첫 이미지 → 영상", FL2V: "FL2V 첫+끝 이미지", R2V: "R2V 참조 영상/이미지", LIPSYNC: "립싱크 (인물 참조 + 음악)" };
+const AUDIO_LABELS = { input: "입력한 노래", songyue: "SongYUE2로 생성", h3: "H3 자체 오디오", s2v: "S2V (대사 오디오 → 영상)" };
 const IMAGE_LABELS = { "krea2-turbo": "Krea 2 Turbo", "zimage-turbo": "Z-Image Turbo", "qwen-image-2512": "Qwen Image 2512", "flux2-klein": "Flux.2 klein", "minimax-h3-image": "MiniMax H3 Image" };
 const CODEC_LABELS = { h264: "H.264 (CPU)", h265: "H.265 (CPU)", nvenc_h264: "H.264 (NVENC)", nvenc_h265: "H.265 (NVENC)", nvenc_av1: "AV1 (NVENC)" };
 const UPSCALE_LABELS = { "rtx-2pass": "RTX 2패스", none: "없음", lanczos: "Lanczos" };

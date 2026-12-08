@@ -12,4 +12,6 @@ export interface SectionProps {
   /** Reloads the project list (title, stages) after an edit. */
   onChanged: () => void;
   notify: (text: string) => void;
+  /** Saves a change of the project's own settings (`set` by dotted path, `unset` to follow the global default again). Returns an error text or null. */
+  onUpdateSettings?: (body: { set?: Record<string, unknown>; unset?: string[] }) => Promise<string | null>;
 }

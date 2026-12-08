@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clapperboard, GripVertical, Image as ImageIcon, Music, Plus, RefreshCw, RotateCcw, Save, Trash2, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { chainFrom, clipPathOf, clipStatus, continuesPrevious, firstImagePath, defaultMode, lastImagePath, modeOf, needsFirstPicture, pictureMoves, slotImages, usesSong, withProjectMode } from "../../shared/scenes.mjs";
+import { chainFrom, clipPathOf, clipStatus, continuesPrevious, firstImagePath, defaultMode, lastImagePath, modeOf, needsFirstPicture, pictureMoves, slotImages, usesSong, projectOpts, isLipSyncDefaults } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
 import { api, ApiError, mediaUrl } from "../api";
 import { BIBLE_FILE, charactersIn, describeReference, type Bible } from "../bible";
@@ -10,6 +10,7 @@ import TimelineBar from "../components/TimelineBar";
 import { arrangePictures, importPicture, makeItem, makePrompt, refineItem, SCENE_OPTS_FILE, startItems, stamp, type MakeItem, type SceneLora, type SceneOpt, type SceneOpts } from "./mediaJobs";
 import { refsOfScene, sceneItems, sceneSeconds, lacksReference, slotImageItems, slotRecipe, slotText } from "./sceneJobs";
 import PromptLog from "../components/PromptLog";
+import { roleOf, withRole } from "./refRoles";
 import { storyApi } from "../story";
 import { formatTime } from "../format";
 import { useJsonFile } from "../useFile";
@@ -23,6 +24,7 @@ const MODE_LABELS: Record<string, string> = {
   i2v: "I2V (참조 이미지로 만든 첫 이미지, 이어가기)",
   s2v: "S2V (노래 + 첫 이미지, 이어가기)",
   r2v: "R2V (인물 참조)",
+  lipsync: "립싱크 (인물 참조 + 음악)",
 };
 
 interface Scene {
@@ -96,7 +98,7 @@ export default function ScenarioSection(props: SectionProps) {
   const settings = props.view?.effective;
   const songFile = settings?.defaults.songFile ?? "";
   /** The scene options with the way clips are made (the project's video mode, chosen on the start page) filled in. */
-  const optData = withProjectMode(opts.data, defaultMode(settings?.defaults));
+  const optData = projectOpts(opts.data, settings?.defaults);
   const running = props.jobs.current !== null;
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [working, setWorking] = useState<string | null>(null);
@@ -195,7 +197,7 @@ export default function ScenarioSection(props: SectionProps) {
     setWorking(scenes[index].id);
     try {
       const describe = (path: string) => describeReference(bible, path, images);
-      const made = sceneItems({ settings, scenes, opts: optData, bible, images, videos }, { only: chainFrom(scenes, optData, index), asVersions: true });
+      const made = sceneItems({ settings, scenes, opts: optData, bible, images, videos, audio: props.detail?.media.audio }, { only: chainFrom(scenes, optData, index), asVersions: true });
       if (made.length === 0) return notify("다시 만들 수 있는 장면이 없습니다. 인물 시트나 장면 이미지가 필요합니다.");
       const items: MakeItem[] = [];
       for (const item of made) {
@@ -225,7 +227,7 @@ export default function ScenarioSection(props: SectionProps) {
       const own = mode !== "r2v" && needsFirstPicture(optData, scene, at) ? firstImagePath(at) : "";
       const first = own && images.some((file) => file.path === own) ? own : mode !== "r2v" && before && hasVideo(before) ? before : undefined;
       const last = mode === "fl2v" ? lastImagePath(scenes, optData, at) : undefined;
-      const prompt = await makePrompt(project.id, { target: "video", mode, text: scene.description, duration: sceneSeconds(scene), hasAudio: mode === "s2v", first, last, refs: refs.map((path) => describeReference(bible, path, images)), refPaths: refs });
+      const prompt = await makePrompt(project.id, { target: "video", mode, text: scene.description, duration: sceneSeconds(scene), hasAudio: mode === "s2v", first, last, refs: refs.map((path) => withRole(describeReference(bible, path, images), roleOf(optData[scene.id], bible, path))), refPaths: refs });
       setOpt(scene.id, { prompt });
     } catch (e) {
       notify(e instanceof ApiError ? e.message : "프롬프트를 만들지 못했습니다.");
@@ -245,7 +247,7 @@ export default function ScenarioSection(props: SectionProps) {
     };
     const before = (parse(file.raw) as { scenes?: Scene[] }).scenes;
     if (!before || before.length === 0) return;
-    const { moves, clips } = pictureMoves(before, withProjectMode(parse(opts.raw) as SceneOpts, defaultMode(settings?.defaults)), scenes, optData);
+    const { moves, clips } = pictureMoves(before, projectOpts(parse(opts.raw) as SceneOpts, settings?.defaults), scenes, optData);
     const exists = (path: string | null) => path !== null && images.some((image) => image.path === path);
     if (!moves.some((move) => move.from !== move.to && (exists(move.from) || exists(move.to)))) return;
     const done = await arrangePictures(project.id, { moves, clips });
@@ -286,7 +288,7 @@ export default function ScenarioSection(props: SectionProps) {
         {plan && (
           <div className="row">
             <span className="muted">
-              {scenes.length}장면 · 총 {formatTime(total)} · 영상 방식 {MODE_LABELS[defaultMode(settings?.defaults)]}
+              {scenes.length}장면 · 총 {formatTime(total)} · 영상 방식 {isLipSyncDefaults(settings?.defaults) ? MODE_LABELS.lipsync : MODE_LABELS[defaultMode(settings?.defaults)]}
             </span>
             <button className="btn" type="button" disabled={running || working !== null || !settings || slotImageItems({ settings, scenes, opts: optData, bible, images, videos }).length === 0} title="시작·끝 이미지가 없는 장면의 이미지를 장면 글로 차례로 만듭니다." onClick={() => void makeMissingSlots()}>
               <ImageIcon size={15} /> {working === "slots" ? "준비 중..." : `없는 이미지 모두 만들기${settings ? ` (${slotImageItems({ settings, scenes, opts: optData, bible, images, videos }).length})` : ""}`}

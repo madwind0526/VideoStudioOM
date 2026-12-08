@@ -34,10 +34,11 @@ interface PaneProps {
   onSection: (section: SectionId) => void;
   onChanged: () => void;
   notify: (text: string) => void;
+  onUpdateSettings: SectionProps["onUpdateSettings"];
 }
 
 /** One project: its parts as a row of tabs on top and the chosen part below, to read and edit. */
-function ProjectPane({ project, section, view, jobTick, refreshKey, onSection, onChanged, notify }: PaneProps) {
+function ProjectPane({ project, section, view, jobTick, refreshKey, onSection, onChanged, notify, onUpdateSettings }: PaneProps) {
   const { detail, reload: reloadDetail } = useProjectDetail(project.id, refreshKey, jobTick);
   const jobs = useJobs(jobTick);
 
@@ -73,6 +74,7 @@ function ProjectPane({ project, section, view, jobTick, refreshKey, onSection, o
     },
     onChanged,
     notify,
+    onUpdateSettings,
   };
 
   const body = {
@@ -126,10 +128,11 @@ interface Props {
   onDelete: (id: string) => void;
   onChanged: () => void;
   notify: (text: string) => void;
+  onUpdateSettings: SectionProps["onUpdateSettings"];
 }
 
 /** The project screen: a scrolling list of project cards in the middle, the chosen project's parts on the right. */
-export default function ProjectsScreen({ projects, projectsLoaded, selectedId, section, view, jobTick, refreshKey, onSelect, onSection, onNew, onFavorite, onDelete, onChanged, notify }: Props) {
+export default function ProjectsScreen({ projects, projectsLoaded, selectedId, section, view, jobTick, refreshKey, onSelect, onSection, onNew, onFavorite, onDelete, onChanged, notify, onUpdateSettings }: Props) {
   const project = projects.find((item) => item.id === selectedId);
   return (
     <div className="proj-layout">
@@ -144,7 +147,7 @@ export default function ProjectsScreen({ projects, projectsLoaded, selectedId, s
             <span>왼쪽 목록에서 카드를 누르면 줄거리, 시나리오, 대본, 이미지, 오디오, 동영상을 확인하고 고칠 수 있어요.</span>
           </div>
         ) : project ? (
-          <ProjectPane key={project.id} project={project} section={section} view={view} jobTick={jobTick} refreshKey={refreshKey} onSection={onSection} onChanged={onChanged} notify={notify} />
+          <ProjectPane key={project.id} project={project} section={section} view={view} jobTick={jobTick} refreshKey={refreshKey} onSection={onSection} onChanged={onChanged} notify={notify} onUpdateSettings={onUpdateSettings} />
         ) : (
           <p className="muted" style={{ padding: 40 }}>
             {projectsLoaded ? "이 프로젝트를 찾을 수 없습니다. 폴더가 지워졌거나 옮겨졌을 수 있어요." : "불러오는 중..."}

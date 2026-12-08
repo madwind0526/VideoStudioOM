@@ -11,6 +11,8 @@ interface Props {
   prompt: string;
   /** The input prompt was changed after the final prompt was written. */
   stale: boolean;
+  /** A line under the final prompt (e.g. the sentence that is always added). */
+  note?: string;
   /** The names the prompt can use for the inputs of this clip (<Picture 1> ...), with what each one is. */
   tags: { tag: string; label: string; name: string; src: string | null }[];
   /** The prompt maker is working. */
@@ -24,7 +26,7 @@ interface Props {
  * Pop-up of the prompt of one clip: the input prompt (the only thing edited here) above the final prompt that the prompt maker
  * (LLM, with the guide of the video model) wrote from it. "프롬프트 만들기" saves the input and writes the final prompt again.
  */
-export default function ClipPromptDialog({ title, scene, idea, prompt, stale, tags, busy, onSaveIdea, onWrite, onClose }: Props) {
+export default function ClipPromptDialog({ title, scene, idea, prompt, stale, note, tags, busy, onSaveIdea, onWrite, onClose }: Props) {
   const [text, setText] = useState(idea || scene);
   useEffect(() => setText(idea || scene), [idea, scene]);
   useEffect(() => {
@@ -78,6 +80,7 @@ export default function ClipPromptDialog({ title, scene, idea, prompt, stale, ta
             {stale && <span className="chip warn">입력이 바뀌어 다시 만들어야 합니다</span>}
           </div>
           <textarea rows={9} value={prompt} readOnly placeholder="아직 만들지 않았습니다. 영상을 만들 때 자동으로 만들거나, 아래 버튼으로 지금 만들 수 있습니다." style={{ width: "100%" }} />
+          {note && <p className="hint">{note}</p>}
         </div>
         <div className="modal-foot">
           <button className="btn" type="button" disabled={busy || !changed} onClick={() => onSaveIdea(text.trim() === scene.trim() ? "" : text.trim())}>

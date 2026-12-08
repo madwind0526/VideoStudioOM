@@ -468,6 +468,7 @@ export default function App() {
             onDelete={deleteProject}
             onChanged={reload}
             notify={setMessage}
+            onUpdateSettings={updateProject}
           />
         )}
         {route.page === "tools" && <ToolsPage key={`${route.tool}-${resets}`} tool={route.tool} jobTick={jobTick} notify={setMessage} onReset={resetPage} />}

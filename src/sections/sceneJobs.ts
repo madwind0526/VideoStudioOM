@@ -1,6 +1,7 @@
-import { clipPathOf, continuesPrevious, firstImagePath, lastImagePath, modeOf, needsFirstPicture, slotImages, songRange, usesSong } from "../../shared/scenes.mjs";
+import { clipPathOf, continuesPrevious, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, safeName, slotImages, songRange, usesSong } from "../../shared/scenes.mjs";
 import type { MediaFile, Settings } from "../api";
 import { charactersIn, referencesFor, type Bible } from "../bible";
+import { roleOf } from "./refRoles";
 import { makeItem, recipeOf, stamp, type MakeItem, type Recipe, type SceneOpts } from "./mediaJobs";
 
 export interface SceneInput {
@@ -8,6 +9,8 @@ export interface SceneInput {
   description?: string;
   start_seconds?: number;
   end_seconds?: number;
+  /** The script section that is spoken in this scene (its voice file is the audio of an S2V clip). */
+  script_section_id?: string;
 }
 
 interface Context {
@@ -17,6 +20,14 @@ interface Context {
   bible: Bible | null | undefined;
   images: MediaFile[];
   videos: MediaFile[];
+  /** The project's audio files (S2V looks for the spoken audio of each scene here). */
+  audio?: MediaFile[];
+}
+
+/** The spoken audio of a scene for an S2V clip: the one chosen for it, else the voice of its script section (assets/audio/<section>.wav). */
+export function dialogueOf(opts: SceneOpts | null | undefined, scene: SceneInput, audio: { path: string }[] | undefined): string | undefined {
+  const has = (path: string | undefined) => (path && (audio ?? []).some((file) => file.path === path) ? path : undefined);
+  return has(opts?.[scene.id]?.audio) ?? has(scene.script_section_id ? `assets/audio/${safeName(scene.script_section_id)}.wav` : undefined);
 }
 
 /** Camera movements to pick from; the English phrase is added to the clip prompt (the video models read English). */
@@ -106,7 +117,7 @@ export function slotImageItems(ctx: Context): MakeItem[] {
  * The song of the project guides the mouth where it applies.
  */
 export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: number[]; asVersions?: boolean } = {}): MakeItem[] {
-  const { settings, scenes, opts, bible, images, videos } = ctx;
+  const { settings, scenes, opts, bible, images, videos, audio } = ctx;
   const has = (path: string) => videos.some((file) => file.path === path);
   const hasImage = (path: string) => images.some((file) => file.path === path);
   const items: MakeItem[] = [];
@@ -135,19 +146,28 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
       const refs = refsOfScene({ bible, images, opts }, scene);
       const before = scenes[index - 1];
       const previous = before ? (outputs.get(before.id) ?? (has(clipPathOf(before.id)) ? clipPathOf(before.id) : undefined)) : undefined;
-      if (refs.length > 0) recipe = { kind: "r2v", prompt, refs, duration: seconds, source: scene.id, loras, ...guide, ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
+      const refVideo = opts?.[scene.id]?.refVideo;
+      if (refs.length > 0 || refVideo) recipe = { kind: "r2v", prompt, refs, duration: seconds, source: scene.id, loras, ...(refVideo ? { refVideo } : {}), refRoles: refs.map((path) => roleOf(opts?.[scene.id], bible, path)), ...guide, ...(isLipSync(opts) ? { lipSync: true } : {}), ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
     } else if (modeOf(opts, scene) === "fl2v") {
       // FL2V: a connected clip shares its first picture with the end of the clip before (see lastImagePath in shared/scenes.mjs).
       const first = firstImagePath(index);
       const last = lastImagePath(scenes, opts, index);
       if (hasImage(first) && hasImage(last)) recipe = { kind: "fl2v", prompt, first, last, duration: seconds, source: scene.id, loras, ...guide };
+    } else if (modeOf(opts, scene) === "t2v") {
+      // T2V: no picture at all; a connected clip starts from the last frame of the clip before.
+      const before = scenes[index - 1];
+      const previous = before ? (outputs.get(before.id) ?? (has(clipPathOf(before.id)) ? clipPathOf(before.id) : undefined)) : undefined;
+      recipe = { kind: "t2v", prompt, duration: seconds, source: scene.id, loras, ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
     } else {
-      // T2V, I2V, S2V: a picture of its own where a chain starts, else the last frame of the clip before.
+      // I2V, S2V: a picture of its own where a chain starts, else the last frame of the clip before.
       const own = needsFirstPicture(opts, scene, index);
       const before = scenes[index - 1];
       const previous = before ? (outputs.get(before.id) ?? (has(clipPathOf(before.id)) ? clipPathOf(before.id) : undefined)) : undefined;
       const first = firstImagePath(index);
-      if (own ? hasImage(first) : previous) recipe = { kind: modeOf(opts, scene) === "s2v" ? "s2v" : "i2v", prompt, ...(own ? { first } : { continuedFrom: previous }), duration: seconds, source: scene.id, loras, ...guide };
+      const sound = modeOf(opts, scene) === "s2v";
+      // S2V: the spoken audio of the scene (the whole file; no spoken audio, no clip). The music is not used.
+      const speech = sound ? dialogueOf(opts, scene, audio) : undefined;
+      if ((own ? hasImage(first) : previous) && (!sound || speech)) recipe = { kind: sound ? "s2v" : "i2v", prompt, ...(own ? { first } : { continuedFrom: previous }), duration: seconds, source: scene.id, loras, ...(sound ? { audio: speech } : guide) };
     }
     if (!recipe) return;
     const item = makeItem(settings, recipe, output);

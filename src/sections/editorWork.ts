@@ -5,6 +5,7 @@ import { ApiError, type MediaFile } from "../api";
 import { describeReference, type Bible } from "../bible";
 import { deleteMedia, importPicture, makeItem, makePrompt, refineItem, startItems, stamp, type MakeItem, type SceneOpt, type SceneOpts } from "./mediaJobs";
 import { lacksReference, refsOfScene, sceneItems, sceneSeconds, slotImageItems, slotRecipe, slotText, type SceneInput } from "./sceneJobs";
+import { roleOf, withRole } from "./refRoles";
 import type { SectionProps } from "./types";
 
 interface Args {
@@ -31,7 +32,7 @@ export function useEditorWork({ props, scenes, opts, setOpt, bible, images, vide
   const running = props.jobs.current !== null;
   const imageSize = settings ? (resolveSize(settings).image as [number, number]) : null;
   const describe = (path: string) => describeReference(bible, path, images);
-  const ctx = settings ? { settings, scenes, opts, bible, images, videos } : null;
+  const ctx = settings ? { settings, scenes, opts, bible, images, videos, audio: props.detail?.media.audio } : null;
 
   async function guard(name: string, fallback: string, run: () => Promise<void>) {
     setWorking(name);
@@ -82,7 +83,7 @@ export function useEditorWork({ props, scenes, opts, setOpt, bible, images, vide
       const own = mode !== "r2v" && needsFirstPicture(opts, scene, at) ? firstImagePath(at) : "";
       const first = own && images.some((file) => file.path === own) ? own : mode !== "r2v" && before && videos.some((file) => file.path === before) ? before : undefined;
       const last = mode === "fl2v" ? lastImagePath(scenes, opts, at) : undefined;
-      const prompt = await makePrompt(project.id, { target: "video", mode, text: idea.trim() || scene.description || "", duration: sceneSeconds(scene), hasAudio: mode === "s2v", first, last, refs: refs.map(describe), refPaths: refs });
+      const prompt = await makePrompt(project.id, { target: "video", mode, text: idea.trim() || scene.description || "", duration: sceneSeconds(scene), hasAudio: mode === "s2v", first, last, refs: refs.map((path) => withRole(describe(path), roleOf(opts[scene.id], bible, path))), refPaths: refs });
       setOpt(scene.id, { prompt, idea: idea.trim() || undefined, promptFrom: idea.trim() || undefined });
     });
 

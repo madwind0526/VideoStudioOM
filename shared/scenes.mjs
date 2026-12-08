@@ -18,18 +18,30 @@ export const MODES = ["fl2v", "t2v", "i2v", "s2v", "r2v"];
 export const modeOf = (opts, scene) => [opts?.[scene.id]?.mode, opts?.["*"]?.mode].find((mode) => MODES.includes(mode)) ?? "fl2v";
 
 /** The way clips are made unless a scene says otherwise: the project's video mode from the start page (S2V when its audio source is S2V). */
-export const defaultMode = (defaults) => (defaults?.audioSource === "s2v" ? "s2v" : MODES.find((mode) => mode === String(defaults?.videoMode).toLowerCase()) ?? "r2v");
+export const defaultMode = (defaults) => {
+  if (defaults?.audioSource === "s2v") return "s2v";
+  const mode = String(defaults?.videoMode).toLowerCase();
+  // Lip sync makes reference clips (r2v) whose mouths follow the music; `isLipSync` tells them apart.
+  return mode === "lipsync" ? "r2v" : (MODES.find((item) => item === mode) ?? "r2v");
+};
+
+/** The project makes lip sync clips: reference pictures and the music of the project only (no spoken audio); the prompt always says so. */
+export const isLipSyncDefaults = (defaults) => defaults?.audioSource !== "s2v" && String(defaults?.videoMode).toLowerCase() === "lipsync";
+export const isLipSync = (opts) => opts?.["*"]?.lipSync === true;
 
 /** Scene options plus the default way, kept under the key "*" (never saved; scene ids cannot be "*"). */
-export const withProjectMode = (opts, mode) => ({ ...(opts ?? {}), "*": { mode } });
+export const withProjectMode = (opts, mode, lipSync = false) => ({ ...(opts ?? {}), "*": { mode, ...(lipSync ? { lipSync: true } : {}) } });
+/** The scene options with what the project settings say (mode, lip sync) put under the key `*` (never saved). */
+export const projectOpts = (opts, defaults) => withProjectMode(opts, defaultMode(defaults), isLipSyncDefaults(defaults));
 
 /** Clips that start from the last frame of the clip before when connected (every way but fl2v, which shares a picture instead). */
 export const isChain = (mode) => mode !== "fl2v";
 
-/** The scene has a first picture file: every fl2v clip (shared with the clip before when connected), and a chain clip that starts anew. */
+/** The scene has a first picture file: every fl2v clip (shared with the clip before when connected), and an i2v/s2v chain clip that starts anew. */
 export const needsFirstPicture = (opts, scene, index) => {
   const mode = modeOf(opts, scene);
-  return mode === "fl2v" || (mode !== "r2v" && (index === 0 || !continuesPrevious(opts, scene, index)));
+  // t2v and r2v make a clip without a first picture of their own.
+  return mode === "fl2v" || (mode !== "r2v" && mode !== "t2v" && (index === 0 || !continuesPrevious(opts, scene, index)));
 };
 
 /** First picture of clip number `index + 1`: "<clip number>-1". */
@@ -92,10 +104,14 @@ export function pictureMoves(before, beforeOpts, after, afterOpts) {
 /** A scene continues the one before it (its first frame is the last frame of that clip) unless it is switched off; the first scene never does. */
 export const continuesPrevious = (opts, scene, index) => index > 0 && opts?.[scene.id]?.continuePrevious !== false;
 
-/** The song is the guide of a scene when there is one and the scene shows people (or the user switched it on or off). */
+/**
+ * The music of the project is the guide of a scene's mouth when there is one and the scene shows people (or the user switched it on or
+ * off). A lip sync project uses it in every scene. A sound clip (s2v) is made with its own spoken audio, never with the music.
+ */
 export const usesSong = (opts, scene, songFile, hasPeople) => {
-  // A sound clip (s2v) is always made with the song.
-  return Boolean(songFile) && (modeOf(opts, scene) === "s2v" || (opts?.[scene.id]?.song ?? hasPeople));
+  if (!songFile || modeOf(opts, scene) === "s2v") return false;
+  if (isLipSync(opts)) return opts?.[scene.id]?.song !== false;
+  return Boolean(opts?.[scene.id]?.song ?? hasPeople);
 };
 
 /** [start, length] of the piece of the song a scene sounds with. */

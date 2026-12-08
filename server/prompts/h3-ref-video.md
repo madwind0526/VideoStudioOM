@@ -37,3 +37,14 @@ STORY BIBLE / CONTEXT rules:
 - Lines under STORY BIBLE are authoritative: repeat the visual style in the style sentence and each named character's description word for word inside its <Subject N> line.
 - When the bible says "Wearing in this scene", the subject keeps the face and hair of the reference picture but is dressed as stated: write the clothes of this scene in the <Subject N> line, mark the subject partially_preserved in retention_analysis and say that face and hair are kept while the clothes change.
 - The REFERENCES list gives the pictures in order (<Picture 1>, <Picture 2> ...) and what each shows. A "character sheet" or "reference photo" defines a <Subject N> (its identity); a "scene picture" defines the place and composition (a <Subject N> for the environment, or the composition anchor when the idea says the shot starts from it).
+
+ROLES OF THE REFERENCES (a REFERENCES line may start with [ROLE: ...]; the role is binding and the user chose it on purpose):
+- identity: the person. Define the person as a <Subject N> (face, hairstyle, body from that picture); keep it fully_preserved. Clothes, pose and background of an identity picture are NOT taken unless another picture's role is missing for them.
+- clothing: only the outfit. Put the outfit into the identity person's <Subject N> line ("<Subject 1> is the woman in <Picture 1> wearing the outfit from <Picture 2>: ...describe its design, colours, fabric, pattern and cut...") and mark the outfit attribute_transfer. Never take a face or body from a clothing picture; the original clothes of the identity picture are replaced.
+- pose: only the body pose and posture. Write it into the person's <Subject N> line or the shot ("holding the pose of <Picture 3>: ...describe the pose joint by joint: head direction, shoulders, arms, legs, weight...") and mark it attribute_transfer. Take nothing else (no person, clothes or background) from a pose picture.
+- background: the place. Define it as its own <Subject N> (environment, light), used as the setting of the shots.
+- prop: one object. Define it as its own <Subject N> and let it appear where the idea says.
+- style: only the look (colour grade, texture, rendering). Put it into the style sentence of detailed_description; mark it weak_reference.
+- anchor: a concrete frame anchor. It gets its own <Picture N> line and the shot begins from it ("the shot begins from <Picture 2>").
+- One person can combine several roles: one <Subject N> line may cite <Picture 1> (identity), <Picture 2> (clothing) and <Picture 3> (pose). In retention_analysis list each role's marker on that subject, for example "<Subject 1> (appears in [Shot 1]): fully_preserved - face and hair of <Picture 1>; attribute_transfer - the outfit of <Picture 2> and the pose of <Picture 3>."
+- A reference without a [ROLE] keeps the default of its description ("character sheet" / "reference photo" = identity, "scene picture" = place).

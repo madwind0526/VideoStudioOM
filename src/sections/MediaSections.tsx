@@ -1,6 +1,6 @@
 import { ClipboardCheck, Combine, FileText, Layers, Maximize2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { clipPathOf, defaultMode, withProjectMode } from "../../shared/scenes.mjs";
+import { clipPathOf, projectOpts } from "../../shared/scenes.mjs";
 import { ApiError, mediaUrl, posterUrl, type MediaFile } from "../api";
 import UpscaleDialog from "../components/UpscaleDialog";
 import VersionDialog from "../components/VersionDialog";
@@ -286,7 +286,7 @@ export function ImagesSection(props: SectionProps) {
   const bible = useJsonFile<Bible>(props.project.id, BIBLE_FILE, props.notify).data;
   const images = props.detail?.media.images ?? [];
   const settings = props.view?.effective;
-  const sceneOpts = withProjectMode(savedOpts, defaultMode(settings?.defaults)) as SceneOpts;
+  const sceneOpts = projectOpts(savedOpts, settings?.defaults) as SceneOpts;
   const versionDialog = useVersionDialog(props, "image", images);
 
   // The first and last picture of every clip (named clip number-1 and -2, see shared/scenes.mjs); a connected one is shared by two clips.
@@ -426,7 +426,7 @@ export function VideosSection(props: SectionProps) {
   const videos = props.detail?.media.videos ?? [];
   const images = props.detail?.media.images ?? [];
   const settings = props.view?.effective;
-  const sceneOpts = withProjectMode(savedOpts, defaultMode(settings?.defaults)) as SceneOpts;
+  const sceneOpts = projectOpts(savedOpts, settings?.defaults) as SceneOpts;
   // Clips in scene order (the join and the cards follow it); clips that belong to no scene come after, in name order.
   const scenes = plan.data?.scenes ?? [];
   const sceneOrder = new Map(scenes.map((scene, index) => [clipPathOf(scene.id), index]));
@@ -445,7 +445,7 @@ export function VideosSection(props: SectionProps) {
   // A scene with people uses their character sheets as references (R2V, one sheet per person, 8 at most) together with its
   // own picture; the clip is its own. Other scenes go from picture to picture (FL2V: 1-2, 2-3, ...); the last one is I2V.
   const items: MakeItem[] = [];
-  if (settings && scenes.length > 0) items.push(...sceneItems({ settings, scenes, opts: sceneOpts, bible, images, videos }));
+  if (settings && scenes.length > 0) items.push(...sceneItems({ settings, scenes, opts: sceneOpts, bible, images, videos, audio: props.detail?.media.audio }));
   else if (settings) {
     sceneImages.forEach(({ image: a, scene }, i) => {
       const next = sceneImages[i + 1]?.image;

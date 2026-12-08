@@ -1,5 +1,6 @@
 import { resolveSize } from "../../shared/settings.mjs";
 import { videoModelOf, videoToolFor } from "../../shared/videoModels.mjs";
+import { withRole } from "./refRoles";
 import { api, type Settings } from "../api";
 import { notifyTrash } from "../trash";
 
@@ -19,7 +20,15 @@ export interface SceneLora {
   name: string;
   strength: number;
 }
+/** Added to the prompt of every lip sync clip: the model has to be told that the mouth follows the music. */
+export const LIP_SYNC_PHRASE = "The character sings, lip-syncing to the music, and the mouth movements match the music closely.";
+export const withLipSync = (prompt: string): string => (prompt.includes(LIP_SYNC_PHRASE) ? prompt : `${prompt.trim().replace(/[.\s]+$/, "")}. ${LIP_SYNC_PHRASE}`);
+
 export interface SceneOpt {
+  /** Project-wide (the key `*` only): lip sync clips, made with the music and a prompt that says the mouth follows it. */
+  lipSync?: boolean;
+  /** S2V: the spoken audio (dialogue) of this scene, a project audio file; the voice of the scene's script section when unset. */
+  audio?: string;
   /** LoRAs that only this scene uses (a fight move, a look). */
   loras?: SceneLora[];
   /** How the clip is made: from a first and a last picture ("fl2v", the default), a first picture ("i2v"), a face and the song ("s2v") or reference pictures of the people ("r2v"). */
@@ -36,6 +45,10 @@ export interface SceneOpt {
   idea?: string;
   /** The input prompt `prompt` was written from: when `idea` differs, `prompt` is out of date. */
   promptFrom?: string;
+  /** What each reference picture is for in an R2V clip, by picture path (see refRoles.ts); a character sheet is a person, any other picture a place unless set. */
+  refRoles?: Record<string, string>;
+  /** Reference video of this scene (R2V): the new clip follows its motion and camera. */
+  refVideo?: string;
   /** Camera movement chosen for this scene (an id of CAMERAS in sceneJobs.ts); its phrase is added to the clip prompt. */
   camera?: string;
 }
@@ -64,6 +77,10 @@ export interface Recipe {
   /** Reference pictures of an R2V clip (character sheets, a scene picture), at most nine. */
   refs?: string[];
   /** Reference clip of an R2V clip: the new clip follows its motion and camera. */
+  /** The role of each picture of `refs` (same order), see refRoles.ts. */
+  refRoles?: string[];
+  /** Lip sync clip: the prompt always says that the mouth follows the music (added when the job is built). */
+  lipSync?: boolean;
   refVideo?: string;
   duration?: number;
   /** Scene or script section this file belongs to. */
@@ -186,8 +203,8 @@ function tiledItem(item: MakeItem, size: ReturnType<typeof resolveSize>): MakeIt
 
 function buildItem(settings: Settings, recipe: Recipe, output: string): MakeItem | string {
   const size = resolveSize(settings);
-  const text = recipe.prompt.trim();
-  if (!text) return recipe.kind === "voice" ? "읽을 대사를 입력하세요." : "내용을 입력하세요.";
+  if (!recipe.prompt.trim()) return recipe.kind === "voice" ? "읽을 대사를 입력하세요." : "내용을 입력하세요.";
+  const text = recipe.lipSync ? withLipSync(recipe.prompt.trim()) : recipe.prompt.trim();
   const sceneLoras = recipe.loras && recipe.loras.length > 0 ? { extra_loras: recipe.loras } : {};
   if (recipe.kind === "image" && recipe.editFrom && recipe.editFrom.length > 0 && (recipe.imageModel === "krea2-identity" || recipe.imageModel === "flux2-klein-edit")) {
     return { tool: "comfyui_edit_model", label: text, record: recipe, inputs: { model: recipe.imageModel === "krea2-identity" ? "krea2-identity" : "flux2-klein", prompt: text, reference_image_path: recipe.editFrom[0], reference_image_paths: recipe.editFrom.slice(1, 4), ...(recipe.sampling ?? {}), output_path: output } };
@@ -276,8 +293,14 @@ function buildItem(settings: Settings, recipe: Recipe, output: string): MakeItem
     if (recipe.continuedFrom) inputs.first_frame_video_path = recipe.continuedFrom;
     return { tool: "h3_reference_video", label: text, record: recipe, inputs };
   }
-  // Text only: no first picture, the clip is drawn from the prompt.
-  if (recipe.kind === "t2v") return { tool: "h3_local_video", label: text, record: recipe, inputs };
+  // Text only: no picture, the clip is drawn from the prompt; a connected clip starts from the last frame of the clip before.
+  if (recipe.kind === "t2v") {
+    if (recipe.continuedFrom) {
+      inputs.first_frame_video_path = recipe.continuedFrom;
+      if (settings.video.continueMode === "motion") inputs.continue_mode = "motion";
+    }
+    return { tool: "h3_local_video", label: text, record: recipe, inputs };
+  }
   // A clip that continues the one before starts from its last frame instead of a picture of its own (not fl2v: that one shares a picture).
   const motion = settings.video.continueMode === "motion" && recipe.kind !== "fl2v";
   if (!recipe.first && !(recipe.continuedFrom && recipe.kind !== "fl2v")) return "첫 이미지를 고르세요. 이미지가 없으면 이미지 화면에서 먼저 만드세요.";
@@ -385,7 +408,7 @@ export async function refineItem(projectId: string, settings: Settings, item: Ma
   const recipe = item.record;
   const target = recipe.kind === "image" ? "image" : recipe.kind === "t2v" || recipe.kind === "fl2v" || recipe.kind === "i2v" || recipe.kind === "s2v" || recipe.kind === "r2v" ? "video" : recipe.kind === "sfx" && /[^\x00-\x7F]/.test(recipe.prompt) ? "sfx" : null;
   if (!target) return item;
-  const prompt = await makePrompt(projectId, { target, mode: recipe.kind, text: recipe.prompt, duration: recipe.duration, first: recipe.first ?? recipe.continuedFrom, last: recipe.last, refs: recipe.refs && describeRef ? recipe.refs.map(describeRef) : undefined, refPaths: recipe.refs, refVideo: recipe.refVideo });
+  const prompt = await makePrompt(projectId, { target, mode: recipe.kind, text: recipe.prompt, duration: recipe.duration, first: recipe.first ?? recipe.continuedFrom, last: recipe.last, refs: recipe.refs && describeRef ? recipe.refs.map((path, i) => withRole(describeRef(path), recipe.refRoles?.[i])) : undefined, refPaths: recipe.refs, refVideo: recipe.refVideo });
   const next = makeItem(settings, { ...recipe, prompt, idea: recipe.prompt }, String(item.inputs.output_path));
   return typeof next === "string" ? item : next;
 }

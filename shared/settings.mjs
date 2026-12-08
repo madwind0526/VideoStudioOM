@@ -20,7 +20,8 @@ export const ASPECTS = [
 // A ratio is written wide (16:9); "portrait" turns it around (9:16).
 export const ORIENTATIONS = ["landscape", "portrait"];
 export const CUSTOM_SIZE_ID = "custom";
-export const VIDEO_MODES = ["T2V", "I2V", "FL2V", "R2V"];
+// LIPSYNC makes R2V-style clips whose mouths follow the music of the project (the prompt always says so).
+export const VIDEO_MODES = ["T2V", "I2V", "FL2V", "R2V", "LIPSYNC"];
 export const AUDIO_SOURCES = ["input", "songyue", "h3", "s2v"];
 // "h3-still" (the first frame of a 5-frame H3 clip) was replaced by MiniMax H3 Image; the old name is still accepted from old files and means the new one.
 export const IMAGE_MODELS = ["krea2-turbo", "zimage-turbo", "qwen-image-2512", "flux2-klein", "minimax-h3-image"];

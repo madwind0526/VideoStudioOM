@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { chainFrom, clipPathOf, clipStatus, continuesPrevious, defaultMode, firstImagePath, lastImagePath, modeOf, pictureMoves, safeName, slotImages, songRange, usesSong, withProjectMode } from "../shared/scenes.mjs";
+import { chainFrom, clipPathOf, clipStatus, continuesPrevious, defaultMode, isLipSyncDefaults, projectOpts, firstImagePath, lastImagePath, modeOf, pictureMoves, safeName, slotImages, songRange, usesSong, withProjectMode } from "../shared/scenes.mjs";
 
 const scenes = [
   { id: "scene-1", start_seconds: 0, end_seconds: 6 },
@@ -109,8 +109,8 @@ test("chain clips (T2V, I2V, S2V) have a picture only where a chain starts; S2V 
   assert.deepEqual(slotImages(scenes, opts).map((slot) => slot.path), ["assets/images/1-1.png", "assets/images/2-1.png"]);
   assert.deepEqual(chainFrom(scenes, opts, 0), [0]);
   assert.deepEqual(chainFrom(scenes, opts, 1), [1, 2, 3]);
-  assert.equal(usesSong({ "*": { mode: "s2v" } }, scenes[1], "song.wav", false), true);
-  assert.equal(usesSong({ "*": { mode: "s2v" } }, scenes[1], "", false), false);
+  // a sound clip (s2v) is made with its own spoken audio, never with the music
+  assert.equal(usesSong({ "*": { mode: "s2v" } }, scenes[1], "song.wav", true), false);
   assert.equal(usesSong({ "*": { mode: "i2v" } }, scenes[1], "song.wav", false), false);
   assert.equal(modeOf({ "scene-1": { mode: "nonsense" } }, scenes[0]), "fl2v");
   // an unchanged list moves nothing: the pictures stay where they are
@@ -118,6 +118,19 @@ test("chain clips (T2V, I2V, S2V) have a picture only where a chain starts; S2V 
   assert.ok(moves.every((move) => move.from === move.to));
   // fl2v keeps its pairs: only the clips from two pictures do not depend on each other
   assert.deepEqual(chainFrom(scenes, {}, 1), [1]);
+});
+
+test("T2V clips have no picture at all; lip sync is reference clips that always use the music", () => {
+  assert.deepEqual(slotImages(scenes, { "*": { mode: "t2v" } }), []);
+  const defaults = { videoMode: "LIPSYNC", audioSource: "input" };
+  assert.equal(defaultMode(defaults), "r2v");
+  assert.equal(isLipSyncDefaults(defaults), true);
+  assert.equal(isLipSyncDefaults({ videoMode: "LIPSYNC", audioSource: "s2v" }), false, "the spoken-audio source wins");
+  const opts = projectOpts({}, defaults);
+  assert.equal(usesSong(opts, scenes[0], "song.wav", false), true, "every scene, with or without people");
+  assert.equal(usesSong({ ...opts, "scene-1": { song: false } }, scenes[0], "song.wav", true), false);
+  assert.equal(usesSong(opts, scenes[0], "", true), false, "no music, no guide");
+  assert.equal(usesSong(projectOpts({}, { videoMode: "R2V" }), scenes[0], "song.wav", false), false, "plain r2v keeps the old rule (people)");
 });
 
 test("the project's video mode is the way every clip is made unless a scene says otherwise", () => {
