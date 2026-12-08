@@ -57,7 +57,7 @@ export default function ExportPanel({ projectId, hasFinal, hasSound, hasMusic = 
           <input type="checkbox" checked={sound && hasSound} disabled={!hasSound} onChange={(event) => setSound(event.target.checked)} /> 합친 소리(narration.wav) 넣기
         </label>
         {hasMusic && !lipSync && (
-          <label title="영상을 만들 때는 노래를 쓰지 않았으므로, 내보낼 때 프로젝트의 노래를 영상의 소리 아래에 깝니다. '합친 소리'를 쓰면 그 소리가 우선합니다.">
+          <label title="영상을 만들 때는 노래를 쓰지 않았으므로, 내보낼 때 프로젝트의 노래를 영상의 소리 아래에 깝니다(절반 크기, 대사가 나올 때는 더 작아집니다). '합친 소리'를 쓰면 그 소리가 우선합니다.">
             <input type="checkbox" checked={music && !(sound && hasSound)} disabled={sound && hasSound} onChange={(event) => setMusic(event.target.checked)} /> 프로젝트 노래 합치기
           </label>
         )}

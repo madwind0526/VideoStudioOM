@@ -187,8 +187,8 @@ export async function hasAudioStream(ffmpegPath, file) {
 }
 
 /**
- * `music`: the project's music, put under the sound of the video (both at full level) when no mixed sound track (`audio`) is given.
- * A video without sound gets the music alone. The music is cut or padded to the length of the picture.
+ * `music`: the project's music, put under the sound of the video when no mixed sound track (`audio`) is given: half the level, and it
+ * ducks (side-chain) while the video has speech or other sound. A video without sound gets the music alone at full level. The music is cut or padded to the length of the picture.
  */
 export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, codec = "h264", output }) {
   const choice = CODECS[codec];
@@ -213,7 +213,7 @@ export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, 
     // The sound track is padded with silence so a track shorter than the picture never cuts the end of the video.
     if (audio) args.push("-map", "1:a:0", "-af", "apad", "-shortest");
     else if (mixMusic && videoSound) {
-      args.push("-filter_complex", "[0:a:0]aresample=44100,aformat=channel_layouts=stereo[v];[1:a:0]aresample=44100,aformat=channel_layouts=stereo[m];[v][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95,apad[a]", "-map", "[a]", "-shortest");
+      args.push("-filter_complex", "[0:a:0]aresample=44100,aformat=channel_layouts=stereo,asplit=2[v][vkey];[1:a:0]aresample=44100,aformat=channel_layouts=stereo,volume=0.5[m];[m][vkey]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=500:makeup=1[md];[v][md]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95,apad[a]", "-map", "[a]", "-shortest");
     } else if (mixMusic) args.push("-map", "1:a:0", "-af", "apad", "-shortest");
     else args.push("-map", "0:a:0?");
     args.push("-c:v", choice.encoder, ...choice.args, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", temp);
