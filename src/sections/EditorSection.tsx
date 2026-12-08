@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Columns2, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Film, Image as ImageIcon, Music, Pause, Play, Plus, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Film, Image as ImageIcon, Music, Pause, Play, Plus, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
@@ -155,6 +155,7 @@ export default function EditorSection(props: SectionProps) {
   const [editingPrompt, setEditingPrompt] = useState(false);
   // Compare view: the reference video or another version beside the clip.
   const [comparing, setComparing] = useState(false);
+  const [compareMode, setCompareMode] = useState<"side" | "wipe">("side");
   const [versions, setVersions] = useState<{ path: string; entry: Awaited<ReturnType<typeof getVersions>> } | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -541,40 +542,50 @@ export default function EditorSection(props: SectionProps) {
           )}
         </aside>
 
-        <div className="ed-preview">
-          {clip.file && (
-            <button type="button" className={`ed-cmp-btn ${comparing ? "on" : ""}`} title="참조 영상이나 다른 버전과 나란히 비교합니다" onClick={() => { setPlaying(false); setComparing((now) => !now); }}>
-              <Columns2 size={14} /> 비교
-            </button>
-          )}
-          {comparing && compare ? (
-            compare.left ? (
-              <CompareView key={`${clip.file?.path}/${compare.list.length}`} sources={compare.list} initialLeft={compare.left} initialRight={compare.right} />
+        <div className="ed-center">
+          <div className="ed-preview">
+            {comparing && compare ? (
+              compare.left ? (
+                <CompareView key={`${clip.file?.path}/${compare.list.length}`} sources={compare.list} initialLeft={compare.left} initialRight={compare.right} mode={compareMode} />
+              ) : (
+                <p className="muted ed-pad">비교할 영상이 없습니다. 참조 영상을 넣거나(R2V), 영상을 다시 만들어 다른 버전을 만드세요.</p>
+              )
+            ) : clip.file ? (
+              <video
+                ref={video}
+                key={clip.file.path + clip.file.mtimeMs}
+                src={mediaUrl(project.id, clip.file.path, clip.file.mtimeMs)}
+                controls
+                onLoadedMetadata={(e) => {
+                  const el = e.currentTarget;
+                  const job = pending.current;
+                  pending.current = null;
+                  if (job) {
+                    el.currentTime = job.at;
+                    if (job.play) void el.play();
+                  }
+                }}
+                onPlay={() => setPlaying(true)}
+                onPause={() => !video.current?.ended && setPlaying(false)}
+                onSeeked={(e) => setTime(clip.start + e.currentTarget.currentTime)}
+                onEnded={ended}
+              />
             ) : (
-              <p className="muted ed-pad">비교할 영상이 없습니다. 참조 영상을 넣거나(R2V), 영상을 다시 만들어 다른 버전을 만드세요.</p>
-            )
-          ) : clip.file ? (
-            <video
-              ref={video}
-              key={clip.file.path + clip.file.mtimeMs}
-              src={mediaUrl(project.id, clip.file.path, clip.file.mtimeMs)}
-              controls
-              onLoadedMetadata={(e) => {
-                const el = e.currentTarget;
-                const job = pending.current;
-                pending.current = null;
-                if (job) {
-                  el.currentTime = job.at;
-                  if (job.play) void el.play();
-                }
-              }}
-              onPlay={() => setPlaying(true)}
-              onPause={() => !video.current?.ended && setPlaying(false)}
-              onSeeked={(e) => setTime(clip.start + e.currentTarget.currentTime)}
-              onEnded={ended}
-            />
-          ) : (
-            <p className="muted">아직 영상이 없습니다. ({STATE_LABEL[clip.state]})</p>
+              <p className="muted">아직 영상이 없습니다. ({STATE_LABEL[clip.state]})</p>
+            )}
+          </div>
+          {clip.file && (
+            <div className="ed-opts" role="group" aria-label="비교 보기">
+              <label title="참조 영상이나 다른 버전과 나란히 비교합니다">
+                <input type="checkbox" checked={comparing} onChange={(e) => { setPlaying(false); setComparing(e.target.checked); }} /> 비교
+              </label>
+              <label className={comparing ? "" : "off"}>
+                <input type="checkbox" disabled={!comparing} checked={compareMode === "side"} onChange={() => setCompareMode("side")} /> 나란히
+              </label>
+              <label className={comparing ? "" : "off"}>
+                <input type="checkbox" disabled={!comparing} checked={compareMode === "wipe"} onChange={() => setCompareMode("wipe")} /> 겹쳐서
+              </label>
+            </div>
           )}
         </div>
 

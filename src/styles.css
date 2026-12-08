@@ -3753,15 +3753,12 @@ button.scene-slot:hover .slot-thumb {
 
 /* Compare view: two videos side by side or one over the other. */
 .ed-preview { position: relative; min-width: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
-.ed-cmp-btn { position: absolute; top: 8px; right: 8px; z-index: 5; display: flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 11px; cursor: pointer; }
-.ed-cmp-btn.on { border-color: var(--primary); color: var(--primary); }
 .ed-pad { padding: 24px; }
 .vcmp { width: 100%; min-width: 0; display: grid; gap: 8px; padding: 8px; box-sizing: border-box; color: #e8e8e8; }
-.vcmp-pick { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; font-size: 11px; padding-right: 70px; white-space: nowrap; }
+.vcmp-pick { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 10px; font-size: 11px; white-space: nowrap; }
 .vcmp-pick label { display: flex; align-items: center; gap: 5px; }
 .vcmp-pick select, .vcmp-pick input { font-size: 11px; max-width: 88px; min-width: 0; }
 .vcmp-pick input[type="number"] { width: 60px; }
-.vcmp-mode { display: flex; gap: 4px; margin-left: auto; flex: none; }
 .vcmp-stage { width: 100%; min-width: 0; max-height: 360px; position: relative; background: #000; overflow: hidden; }
 .vcmp-stage.vcmp-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; }
 .vcmp-stage figure { margin: 0; position: relative; min-width: 0; }
@@ -3773,3 +3770,7 @@ button.scene-slot:hover .slot-thumb {
 .vcmp-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--primary); pointer-events: none; }
 .vcmp-bar { display: flex; align-items: center; gap: 10px; }
 .vcmp-bar input[type="range"] { flex: 1; }
+.ed-center { min-width: 0; display: grid; gap: 6px; }
+.ed-opts { display: flex; justify-content: center; gap: 18px; font-size: 12px; }
+.ed-opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.ed-opts label.off { opacity: 0.45; cursor: default; }
