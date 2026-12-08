@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, mediaUrl, posterUrl } from "../api";
 import ExportPanel from "../components/ExportPanel";
 import VideoPlayer from "../components/VideoPlayer";
+import { isLipSyncDefaults } from "../../shared/scenes.mjs";
 import { makeSubtitles } from "./mediaJobs";
 import type { SectionProps } from "./types";
 
@@ -90,7 +91,7 @@ export default function FinalSection(props: SectionProps) {
         )}
       </section>
 
-      <ExportPanel projectId={project.id} hasFinal={Boolean(joined)} hasSound={Boolean(sound)} defaultCodec={props.view?.effective.video.codec} notify={notify} onExported={props.onJobsChanged} />
+      <ExportPanel projectId={project.id} hasFinal={Boolean(joined)} hasSound={Boolean(sound)} hasMusic={Boolean(props.view?.effective.defaults.songFile)} lipSync={isLipSyncDefaults(props.view?.effective.defaults)} defaultCodec={props.view?.effective.video.codec} notify={notify} onExported={props.onJobsChanged} />
 
       <h3 className="sub-head">완성된 영상 ({renders.length})</h3>
       {renders.length === 0 ? (

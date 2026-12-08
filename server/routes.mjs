@@ -178,15 +178,18 @@ export async function handleApi(req, res, url, { settings, projects, events, job
       throw new HttpError(400, "먼저 동영상 화면에서 구간 영상을 이어 붙여 완성본을 만드세요.");
     });
     const sound = body.sound !== false ? await projects.statMedia(id, "assets/audio/narration.wav").catch(() => null) : null;
+    // The project's music goes under the video's sound (not when a mixed sound track is used: that one already holds what the user mixed).
+    const songFile = resolveSettings(await settings.get(), await projects.getSettings(id)).value.defaults.songFile;
+    const music = body.music === true && !sound && songFile ? await projects.statMedia(id, songFile).catch(() => null) : null;
     const srt = body.burnSubtitles === true ? await subtitles() : "";
     if (body.burnSubtitles === true && !srt) throw new HttpError(400, "자막으로 만들 대화가 대본에 없습니다.");
     exporting.add(id);
     try {
-      await exportVideo({ ffmpegPath, video: video.target, audio: sound?.target, subtitles: srt, codec, output: await resolveInside(dir, "renders/export.mp4") });
+      await exportVideo({ ffmpegPath, video: video.target, audio: sound?.target, music: music?.target, subtitles: srt, codec, output: await resolveInside(dir, "renders/export.mp4") });
     } finally {
       exporting.delete(id);
     }
-    return { output: "renders/export.mp4", codec, sound: Boolean(sound), subtitles: Boolean(srt) };
+    return { output: "renders/export.mp4", codec, sound: Boolean(sound), music: Boolean(music), subtitles: Boolean(srt) };
   }
 
   /**

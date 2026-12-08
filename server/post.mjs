@@ -180,7 +180,17 @@ export async function availableCodecs(ffmpegPath) {
  * The finished video: the joined clips plus (optionally) the mixed sound track and burned-in subtitles, encoded with the
  * chosen codec. Subtitles are burned from a copy next to a temporary working folder, so the path needs no escaping.
  */
-export async function exportVideo({ ffmpegPath, video, audio, subtitles, codec = "h264", output }) {
+/** True when the file has an audio stream (a generated clip may come without sound). */
+export async function hasAudioStream(ffmpegPath, file) {
+  const { stdout } = await runCapture(ffprobeFor(ffmpegPath), ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", file], { timeoutMs: 30_000 });
+  return stdout.toString().trim().length > 0;
+}
+
+/**
+ * `music`: the project's music, put under the sound of the video (both at full level) when no mixed sound track (`audio`) is given.
+ * A video without sound gets the music alone. The music is cut or padded to the length of the picture.
+ */
+export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, codec = "h264", output }) {
   const choice = CODECS[codec];
   if (!choice) throw new HttpError(400, "지원하지 않는 코덱입니다.");
   if (!(await availableCodecs(ffmpegPath)).includes(codec)) throw new HttpError(400, `이 PC의 ffmpeg에서 ${choice.label}을(를) 쓸 수 없습니다.`);
@@ -190,6 +200,9 @@ export async function exportVideo({ ffmpegPath, video, audio, subtitles, codec =
   try {
     const args = ["-hide_banner", "-loglevel", "error", "-y", "-i", video];
     if (audio) args.push("-i", audio);
+    const mixMusic = Boolean(music) && !audio;
+    const videoSound = mixMusic ? await hasAudioStream(ffmpegPath, video) : false;
+    if (mixMusic) args.push("-i", music);
     const filters = [];
     if (subtitles) {
       await writeFile(path.join(work, "sub.srt"), subtitles, "utf8");
@@ -199,6 +212,9 @@ export async function exportVideo({ ffmpegPath, video, audio, subtitles, codec =
     args.push("-map", "0:v:0");
     // The sound track is padded with silence so a track shorter than the picture never cuts the end of the video.
     if (audio) args.push("-map", "1:a:0", "-af", "apad", "-shortest");
+    else if (mixMusic && videoSound) {
+      args.push("-filter_complex", "[0:a:0]aresample=44100,aformat=channel_layouts=stereo[v];[1:a:0]aresample=44100,aformat=channel_layouts=stereo[m];[v][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95,apad[a]", "-map", "[a]", "-shortest");
+    } else if (mixMusic) args.push("-map", "1:a:0", "-af", "apad", "-shortest");
     else args.push("-map", "0:a:0?");
     args.push("-c:v", choice.encoder, ...choice.args, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", temp);
     await mkdir(path.dirname(output), { recursive: true });

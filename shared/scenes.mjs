@@ -105,14 +105,11 @@ export function pictureMoves(before, beforeOpts, after, afterOpts) {
 export const continuesPrevious = (opts, scene, index) => index > 0 && opts?.[scene.id]?.continuePrevious !== false;
 
 /**
- * The music of the project is the guide of a scene's mouth when there is one and the scene shows people (or the user switched it on or
- * off). A lip sync project uses it in every scene. A sound clip (s2v) is made with its own spoken audio, never with the music.
+ * The music of the project guides the mouth of a scene only in a lip sync project (every scene, unless the scene switches it off).
+ * In every other way the music is not used to make clips: it is mixed into the finished video at the export. A sound clip (s2v)
+ * is made with its own spoken audio. `hasPeople` is kept for the callers; it no longer decides anything.
  */
-export const usesSong = (opts, scene, songFile, hasPeople) => {
-  if (!songFile || modeOf(opts, scene) === "s2v") return false;
-  if (isLipSync(opts)) return opts?.[scene.id]?.song !== false;
-  return Boolean(opts?.[scene.id]?.song ?? hasPeople);
-};
+export const usesSong = (opts, scene, songFile, hasPeople) => Boolean(songFile) && modeOf(opts, scene) !== "s2v" && isLipSync(opts) && opts?.[scene.id]?.song !== false;
 
 /** [start, length] of the piece of the song a scene sounds with. */
 export const songRange = (scene, seconds) => [Math.max(0, Number(scene.start_seconds) || 0), seconds];

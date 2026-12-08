@@ -399,8 +399,8 @@ export interface ClipCheck {
 export const checkClips = (projectId: string) => api<{ results: ClipCheck[] }>("POST", projectUrl(projectId, "qa"), {}).then((data) => data.results);
 /** SRT of the spoken lines of the script, saved as renders/subtitles.srt. */
 export const makeSubtitles = (projectId: string) => api<{ output: string }>("POST", projectUrl(projectId, "subtitles"), {});
-export const exportFinal = (projectId: string, options: { codec: string; burnSubtitles: boolean; sound: boolean }) =>
-  api<{ output: string; codec: string; sound: boolean; subtitles: boolean }>("POST", projectUrl(projectId, "export"), options);
+export const exportFinal = (projectId: string, options: { codec: string; burnSubtitles: boolean; sound: boolean; music?: boolean }) =>
+  api<{ output: string; codec: string; sound: boolean; music: boolean; subtitles: boolean }>("POST", projectUrl(projectId, "export"), options);
 export const listCodecs = () => api<{ codecs: { id: string; label: string }[] }>("GET", "/api/export/codecs").then((data) => data.codecs);
 
 /** Rewrites an item's prompt with the prompt maker (images, video clips, non-English sound effects). Items it cannot improve come back unchanged. */

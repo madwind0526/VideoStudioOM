@@ -30,10 +30,11 @@ test("scenes continue the one before by default; the first never does; a scene c
 });
 
 test("the song guides a scene with people unless switched; it needs a song file", () => {
-  assert.equal(usesSong({}, scenes[0], "assets/audio/song.wav", true), true);
-  assert.equal(usesSong({}, scenes[0], "assets/audio/song.wav", false), false);
-  assert.equal(usesSong({ "scene-1": { song: true } }, scenes[0], "assets/audio/song.wav", false), true);
-  assert.equal(usesSong({ "scene-1": { song: false } }, scenes[0], "assets/audio/song.wav", true), false);
+  const lip = { "*": { mode: "r2v", lipSync: true } };
+  assert.equal(usesSong(lip, scenes[0], "assets/audio/song.wav", false), true, "a lip sync project uses the music in every scene");
+  assert.equal(usesSong({}, scenes[0], "assets/audio/song.wav", true), false, "otherwise the music is only mixed in at the export, people or not");
+  assert.equal(usesSong({ "scene-1": { song: true } }, scenes[0], "assets/audio/song.wav", false), false);
+  assert.equal(usesSong({ ...lip, "scene-1": { song: false } }, scenes[0], "assets/audio/song.wav", true), false);
   assert.equal(usesSong({}, scenes[0], "", true), false);
   assert.deepEqual(songRange(scenes[1], 7), [6, 7]);
 });
@@ -130,7 +131,7 @@ test("T2V clips have no picture at all; lip sync is reference clips that always 
   assert.equal(usesSong(opts, scenes[0], "song.wav", false), true, "every scene, with or without people");
   assert.equal(usesSong({ ...opts, "scene-1": { song: false } }, scenes[0], "song.wav", true), false);
   assert.equal(usesSong(opts, scenes[0], "", true), false, "no music, no guide");
-  assert.equal(usesSong(projectOpts({}, { videoMode: "R2V" }), scenes[0], "song.wav", false), false, "plain r2v keeps the old rule (people)");
+  assert.equal(usesSong(projectOpts({}, { videoMode: "R2V" }), scenes[0], "song.wav", true), false, "plain r2v does not use the music");
 });
 
 test("the project's video mode is the way every clip is made unless a scene says otherwise", () => {

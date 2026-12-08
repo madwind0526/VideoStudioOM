@@ -104,6 +104,28 @@ test("export: a sound track shorter than the picture does not cut the end of the
   }
 });
 
+test("export: the project's music is mixed under the sound of the video, or used alone when the video has none", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "vsom-export3-"));
+  try {
+    const silent = path.join(root, "silent.mp4");
+    const loud = path.join(root, "loud.mp4");
+    const song = path.join(root, "song.wav");
+    ffmpeg("-f", "lavfi", "-i", "testsrc=s=160x96:d=2:r=24", "-pix_fmt", "yuv420p", silent);
+    ffmpeg("-f", "lavfi", "-i", "testsrc=s=160x96:d=2:r=24", "-f", "lavfi", "-i", "sine=frequency=220:duration=2", "-shortest", "-pix_fmt", "yuv420p", "-c:a", "aac", loud);
+    ffmpeg("-f", "lavfi", "-i", "sine=frequency=660:duration=5", song);
+    for (const [name, video] of [["silent", silent], ["loud", loud]]) {
+      const output = path.join(root, `${name}-out.mp4`);
+      await exportVideo({ ffmpegPath: "", video, music: song, codec: "h264", output });
+      const streams = execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", output]).toString();
+      assert.match(streams, /audio/, name);
+      // the music is longer than the picture: the video keeps its length
+      assert.ok(duration(output) > 1.8 && duration(output) < 2.4, `${name} ${duration(output)}`);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("seam gains make a clip start in the colour the previous clip ended in, within limits", () => {
   const gains = seamGains([[100, 100, 100], [100, 100, 100], null], [[90, 100, 110], [50, 100, 100], [1, 1, 1]]);
   assert.equal(gains[0], null);

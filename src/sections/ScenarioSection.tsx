@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clapperboard, GripVertical, Image as ImageIcon, Music, Plus, RefreshCw, RotateCcw, Save, Trash2, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { chainFrom, clipPathOf, clipStatus, continuesPrevious, firstImagePath, defaultMode, lastImagePath, modeOf, needsFirstPicture, pictureMoves, slotImages, usesSong, projectOpts, isLipSyncDefaults } from "../../shared/scenes.mjs";
+import { chainFrom, clipPathOf, clipStatus, continuesPrevious, firstImagePath, defaultMode, lastImagePath, modeOf, needsFirstPicture, pictureMoves, slotImages, usesSong, projectOpts, isLipSync, isLipSyncDefaults } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
 import { api, ApiError, mediaUrl } from "../api";
 import { BIBLE_FILE, charactersIn, describeReference, type Bible } from "../bible";
@@ -462,8 +462,8 @@ export default function ScenarioSection(props: SectionProps) {
                     <label title={modeOf(optData, scene) === "fl2v" ? "켜면 앞 장면의 끝 이미지와 이 장면의 시작 이미지가 같은 그림이라 장면 사이가 이어집니다. 끄면 서로 다른 그림입니다." : modeOf(optData, scene) === "r2v" ? "켜면 앞 장면 영상의 마지막 그림에서 이 장면이 시작해 장면 사이가 이어집니다. 끄면 새로 시작합니다." : "켜면 앞 장면 영상의 마지막 프레임에서 이 장면이 시작합니다. 끄면 이 장면 전용 시작 이미지가 필요합니다(장면이 크게 바뀔 때)."}>
                       <input type="checkbox" disabled={index === 0} checked={continuesPrevious(optData, scene, index)} onChange={(event) => setOpt(scene.id, { continuePrevious: event.target.checked })} /> 앞 장면과 연결
                     </label>
-                    <label title={modeOf(optData, scene) === "s2v" ? "S2V는 항상 노래의 이 장면 시간대를 씁니다." : modeOf(optData, scene) === "i2v" ? "I2V는 노래를 쓰지 않습니다. 노래에 입을 맞추려면 S2V를 고르세요." : songFile ? "프로젝트의 노래에서 이 장면 시간대의 소리를 입 모양 가이드로 씁니다." : "먼저 만들기 화면에서 노래를 고르세요."}>
-                      <input type="checkbox" disabled={!songFile || modeOf(optData, scene) === "s2v" || modeOf(optData, scene) === "i2v"} checked={usesSong(optData, scene, songFile, hasPeople(scene))} onChange={(event) => setOpt(scene.id, { song: event.target.checked })} /> 노래 사용
+                    <label title={!isLipSync(optData) ? "노래는 영상을 만들 때 쓰지 않고, 완성본을 내보낼 때 영상에 합칩니다. 노래에 입을 맞추려면 영상 방식을 '립싱크'로 고르세요(편집 탭)." : modeOf(optData, scene) === "s2v" ? "S2V는 장면의 대사 오디오를 쓰고 노래는 쓰지 않습니다." : songFile ? "립싱크: 프로젝트의 노래에서 이 장면 시간대의 소리를 입 모양 가이드로 씁니다. 끄면 이 장면만 노래 없이 만듭니다." : "먼저 만들기 화면에서 노래를 고르세요."}>
+                      <input type="checkbox" disabled={!songFile || !isLipSync(optData) || modeOf(optData, scene) === "s2v"} checked={usesSong(optData, scene, songFile, hasPeople(scene))} onChange={(event) => setOpt(scene.id, { song: event.target.checked })} /> 노래 사용
                     </label>
                     <button className="btn" type="button" disabled={running || working !== null || !videos.some((video) => video.path === clipPathOf(scene.id))} title="이 장면의 영상 클립을 새 버전으로 다시 만듭니다(이미지는 그대로 씁니다). 인물 참조(R2V)는 이어받는 뒤 장면의 영상도 함께 만듭니다." onClick={() => void remakeFrom(index)}>
                       <RefreshCw size={14} /> {working === scene.id ? "준비 중..." : chainFrom(scenes, optData, index).length > 1 ? "영상부터 다시 만들기" : "영상 다시 만들기"}
