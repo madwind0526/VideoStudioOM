@@ -2,8 +2,9 @@ import { Dices, FileText, Images, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, mediaUrl, type MediaFile, type ProjectSettingsView, type ProjectSummary } from "../api";
 import JobList from "../components/JobList";
+import ResetTitle from "../components/ResetTitle";
 import LibraryBrowser, { LibraryCard, SortButtons, sortImages, useFavorites, type SortOrder } from "../components/LibraryBrowser";
-import Lightbox from "../components/Lightbox";
+import Lightbox, { stepIn } from "../components/Lightbox";
 import PromptLog from "../components/PromptLog";
 import SizePicker from "../components/SizePicker";
 import UpscaleDialog from "../components/UpscaleDialog";
@@ -34,10 +35,11 @@ interface Props {
   tab: Tab;
   jobTick: number;
   notify: (text: string) => void;
+  onReset: () => void;
 }
 
 /** The image menu: pictures that belong to no project, made N at a time (more ways to make them follow, see todo.md). */
-export default function ImagesPage({ tab, jobTick, notify }: Props) {
+export default function ImagesPage({ tab, jobTick, notify, onReset }: Props) {
   const [project, setProject] = useState<ProjectSummary | null>(null);
   const [view, setView] = useState<ProjectSettingsView | null>(null);
   const [error, setError] = useState("");
@@ -60,10 +62,10 @@ export default function ImagesPage({ tab, jobTick, notify }: Props) {
 
   if (error) return <p className="error" style={{ padding: 24 }}>{error}</p>;
   if (!project) return <p className="muted" style={{ padding: 24 }}>이미지 보관함을 여는 중입니다...</p>;
-  return <Library tab={tab} project={project} view={view} jobTick={jobTick} notify={notify} />;
+  return <Library tab={tab} project={project} view={view} jobTick={jobTick} notify={notify} onReset={onReset} />;
 }
 
-function Library({ tab, project, view, jobTick, notify }: { tab: Tab; project: ProjectSummary; view: ProjectSettingsView | null; jobTick: number; notify: (text: string) => void }) {
+function Library({ tab, project, view, jobTick, notify, onReset }: { tab: Tab; project: ProjectSummary; view: ProjectSettingsView | null; jobTick: number; notify: (text: string) => void; onReset: () => void }) {
   const { detail, reload } = useProjectDetail(project.id, jobTick);
   const jobs = useJobs(jobTick);
   const [open, setOpen] = useState<string | null>(null);
@@ -159,9 +161,19 @@ function Library({ tab, project, view, jobTick, notify }: { tab: Tab; project: P
   return (
     <div className="page">
       <div className="section">
-      <h2>
+      <ResetTitle
+        onReset={() => {
+          try {
+            // The random prompts saved for "만들기" are remembered in the browser: they are input too.
+            localStorage.removeItem(MIX_KEY);
+          } catch {
+            // Only forgotten when the browser lets it.
+          }
+          onReset();
+        }}
+      >
         {TITLES[tab]}
-      </h2>
+      </ResetTitle>
       <span className="hint">프로젝트와 상관없이 만든 그림입니다. 마음에 드는 그림은 나중에 프로젝트의 장면 그림으로 보낼 수 있습니다.</span>
       <div style={{ height: 14 }} />
       {tab === "make" ? (
@@ -207,7 +219,7 @@ function Library({ tab, project, view, jobTick, notify }: { tab: Tab; project: P
         </div>
       )}
       {browsing && <LibraryBrowser projectId={project.id} images={images} favorites={favorites} order={order} onOrder={setOrder} title="Lib 보기" onClose={() => setBrowsing(false)} onOpen={(path) => openFile(images.find((file) => file.path === path)!)} tools={tools} />}
-      {open && <Lightbox src={mediaUrl(project.id, open, images.find((file) => file.path === open)?.mtimeMs)} alt={open} onClose={() => setOpen(null)} />}
+      {open && <Lightbox src={mediaUrl(project.id, open, images.find((file) => file.path === open)?.mtimeMs)} alt={open} onClose={() => setOpen(null)} onStep={stepIn(sorted.map((file) => file.path), open, setOpen)} />}
       {versionDialog.dialog}
       {choosingUpscale && <UpscaleDialog initial={upscale} onChoose={setUpscale} onClose={() => setChoosingUpscale(false)} />}
       {enlarging && images.find((file) => file.path === enlarging) && (
@@ -235,7 +247,18 @@ function Maker({ initial, props, loras, upscale, size, count, options }: { initi
   const [randomOpen, setRandomOpen] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
   // The prompts saved from the random pop-up wait here (remembered in this browser) until "만들기".
-  const [mix, setMixState] = useState<string[]>(savedMix);
+  // A prompt sent from the library starts clean: the random prompts saved earlier would otherwise be made instead of it.
+  const [mix, setMixState] = useState<string[]>(() => (initial ? [] : savedMix()));
+  useEffect(() => {
+    if (initial) {
+      try {
+        localStorage.removeItem(MIX_KEY);
+      } catch {
+        // Only forgotten when the browser lets it.
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const setMix = (next: string[]) => {
     setMixState(next);
     try {
@@ -254,7 +277,10 @@ function Maker({ initial, props, loras, upscale, size, count, options }: { initi
     if (!prompt.trim()) return setError("만들고 싶은 그림을 간단히 적은 뒤 눌러 주세요.");
     setDrafting(true);
     try {
-      setPrompt(await makePrompt(project.id, { target: "image", imageModel: model.id, text: prompt }));
+      const made = await makePrompt(project.id, { target: "image", imageModel: model.id, text: prompt });
+      // An already detailed prompt can come back unchanged; say so instead of looking like nothing happened.
+      if (made.replace(/\s+/g, " ").trim() === prompt.replace(/\s+/g, " ").trim()) notify("이미 충분히 자세한 프롬프트라 바뀐 내용이 없습니다.");
+      setPrompt(made);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "프롬프트를 만들지 못했습니다.");
     } finally {
@@ -355,6 +381,7 @@ function Maker({ initial, props, loras, upscale, size, count, options }: { initi
         <ImageRandom
           props={props}
           count={count}
+          base={prompt}
           onSave={(prompts) => {
             setMix(prompts);
             setRandomOpen(false);

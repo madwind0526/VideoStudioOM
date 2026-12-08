@@ -118,5 +118,8 @@ export async function api<T>(method: string, url: string, body?: unknown): Promi
 }
 
 /** `version` (the file's modified time) makes the browser load a file again after it was made over. */
+/** The first scene of a video file as a small JPEG (made once by the server); a picture comes back as it is. */
+export const posterUrl = (id: string, rel: string) => `/api/projects/${encodeURIComponent(id)}/poster?path=${encodeURIComponent(rel)}`;
+
 export const mediaUrl = (id: string, rel: string, version?: number) =>
   `/api/projects/${encodeURIComponent(id)}/media?path=${encodeURIComponent(rel)}${version ? `&v=${Math.round(version)}` : ""}`;

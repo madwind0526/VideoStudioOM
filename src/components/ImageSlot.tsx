@@ -1,7 +1,8 @@
 import { FolderOpen, Images, X } from "lucide-react";
 import { useState } from "react";
 import { ApiError, mediaUrl, type MediaFile } from "../api";
-import Lightbox from "./Lightbox";
+import { useDragOrder } from "../dragOrder";
+import Lightbox, { stepIn } from "./Lightbox";
 import type { SectionProps } from "../sections/types";
 import { importImage } from "../sections/mediaJobs";
 import FileNavigator from "./FileNavigator";
@@ -10,10 +11,10 @@ import LibraryBrowser, { type Favorites, type SortOrder } from "./LibraryBrowser
 const sizeLabel = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
 
 /** One chosen picture: a small picture (click: big view), its file name and size beside it, and X to take it out. */
-function Chosen({ projectId, path, file, number, onOpen, onRemove }: { projectId: string; path: string; file?: MediaFile; number?: number; onOpen: () => void; onRemove: () => void }) {
+function Chosen({ projectId, path, file, number, onOpen, onRemove, drag }: { projectId: string; path: string; file?: MediaFile; number?: number; onOpen: () => void; onRemove: () => void; drag?: object }) {
   const [pixels, setPixels] = useState("");
   return (
-    <div className="slot-item">
+    <div className="slot-item" title={drag && (drag as { draggable?: boolean }).draggable ? "끌어서 순서를 바꿉니다" : undefined} {...drag}>
       <button type="button" className="slot-thumb" title="크게 보기" onClick={onOpen}>
         <img src={mediaUrl(projectId, path, file?.mtimeMs)} alt={path} onLoad={(event) => setPixels(`${event.currentTarget.naturalWidth}×${event.currentTarget.naturalHeight}`)} />
       </button>
@@ -40,15 +41,18 @@ interface Props {
   max: number;
   /** Show "그림1", "그림2", ... in front of the names (the prompt points at the pictures by these numbers). */
   numbered?: boolean;
+  /** Offer GIFs in the library too (the TOOLS menu only). */
+  gif?: boolean;
   onChange: (paths: string[]) => void;
 }
 
 /** Pictures chosen from a file on disk (explorer) or from the library (pop-up with cards); the chosen ones are shown small. */
-export default function ImageSlot({ props, images, favorites, order, onOrder, label, value, max, numbered, onChange }: Props) {
+export default function ImageSlot({ props, images, favorites, order, onOrder, label, value, max, numbered, gif, onChange }: Props) {
   const { project, notify, onJobsChanged } = props;
   const [files, setFiles] = useState(false);
   const [library, setLibrary] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
+  const dragItem = useDragOrder(value, onChange);
   const add = (path: string) => onChange(max === 1 ? [path] : value.includes(path) || value.length >= max ? value : [...value, path]);
 
   return (
@@ -57,7 +61,7 @@ export default function ImageSlot({ props, images, favorites, order, onOrder, la
       {value.length > 0 && (
         <div className="slot-list">
           {value.map((path, index) => (
-            <Chosen key={path} projectId={project.id} path={path} number={numbered ? index + 1 : undefined} file={images.find((item) => item.path === path)} onOpen={() => setViewing(path)} onRemove={() => onChange(value.filter((item) => item !== path))} />
+            <Chosen key={path} projectId={project.id} path={path} number={numbered ? index + 1 : undefined} file={images.find((item) => item.path === path)} onOpen={() => setViewing(path)} onRemove={() => onChange(value.filter((item) => item !== path))} drag={dragItem(index)} />
           ))}
         </div>
       )}
@@ -69,7 +73,7 @@ export default function ImageSlot({ props, images, favorites, order, onOrder, la
           <Images size={15} /> Lib에서 가져오기
         </button>
       </div>
-      {viewing && <Lightbox src={mediaUrl(project.id, viewing, images.find((item) => item.path === viewing)?.mtimeMs)} alt={viewing} onClose={() => setViewing(null)} />}
+      {viewing && <Lightbox src={mediaUrl(project.id, viewing, images.find((item) => item.path === viewing)?.mtimeMs)} alt={viewing} onClose={() => setViewing(null)} onStep={stepIn(value, viewing, setViewing)} />}
       {library && (
         <LibraryBrowser
           projectId={project.id}
@@ -79,7 +83,7 @@ export default function ImageSlot({ props, images, favorites, order, onOrder, la
           onOrder={onOrder}
           title="Lib에서 가져오기"
           onClose={() => setLibrary(false)}
-          pick={{ selected: value, max, onPick: onChange }}
+          pick={{ selected: value, max, onPick: onChange, gif }}
         />
       )}
       {files && (

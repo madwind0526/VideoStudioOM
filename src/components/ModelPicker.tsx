@@ -13,7 +13,7 @@ export interface ModelChoice {
   tool: string;
   /** How many pictures the model takes at most, and how the instruction names them ("tokens" <image1>, "plain" the first picture). */
   maxPictures: number;
-  naming: "tokens" | "plain";
+  naming: "tokens" | "plain" | "picture";
   /** Fixed tool inputs of the model (the model name of the shared T2I tool). */
   inputs: Record<string, string>;
   /** Sampling values that differ from the model's defaults (nothing when all are default), to put in the tool inputs. */
@@ -74,7 +74,7 @@ export function useModelChoice(kind: Kind, accept?: (model: { tool: string; inpu
       {open && <AdvancedDialog model={model} values={values} onChange={(next) => save({ ...state, values: { ...state.values, [model.id]: next } })} onClose={() => setOpen(false)} />}
     </div>
   );
-  return { id: model.id, label: model.label, tool: model.tool, inputs: (model as { input?: Record<string, string> }).input ?? {}, maxPictures: (model as { maxPictures?: number }).maxPictures ?? 10, naming: (model as { naming?: "tokens" | "plain" }).naming ?? "tokens", sampling, seed, picker };
+  return { id: model.id, label: model.label, tool: model.tool, inputs: (model as { input?: Record<string, string> }).input ?? {}, maxPictures: (model as { maxPictures?: number }).maxPictures ?? 10, naming: (model as { naming?: "tokens" | "plain" | "picture" }).naming ?? "tokens", sampling, seed, picker };
 }
 
 function AdvancedDialog({ model, values, onChange, onClose }: { model: (typeof IMAGE_MODELS)[number]; values: Values; onChange: (values: Values) => void; onClose: () => void }) {

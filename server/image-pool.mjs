@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { writeFileAtomic } from "./fs-util.mjs";
+import { fitsGender as fits } from "../shared/poolRules.mjs";
 import { HttpError } from "./http.mjs";
 
 /** The categories of the built-in pool: the id (used by the screen and the file) and its name on the screen. */
@@ -18,7 +19,7 @@ export const POOL_CATEGORIES = [
   { id: "prop", label: "소품" },
 ];
 const MAX_CATEGORIES = 30;
-const MAX_PHRASES = 300;
+const MAX_PHRASES = 500;
 const MAX_LENGTH = 1000;
 
 /** Used while the user has no data/image-pools.json; a saved file replaces it whole. */
@@ -209,9 +210,6 @@ export async function writePool(file, input) {
   await writeFileAtomic(file, `${JSON.stringify(pool, null, 2)}\n`);
   return pool;
 }
-
-/** Whether a phrase may be used with this gender ("" = no gender known: every phrase fits). */
-const fits = (phrase, gender) => !gender || !phrase.for || phrase.for === gender;
 
 /** One phrase by weight (a weight of 0 is never drawn); null when nothing can be drawn. */
 function draw(phrases, random) {

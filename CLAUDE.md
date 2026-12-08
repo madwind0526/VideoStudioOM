@@ -10,8 +10,8 @@ ComfyUI(이미지·영상)와 SongYUE2(음악·효과음·음성) 위에 얹는 
 - 엔진: ComfyUI는 **8188 하나(Rev0)**로 통일(Krea 2 Turbo, Qwen 편집, MiniMax H3, 참조 영상, RTX 확대, SongYUE2의 YuE2 음악도 여기서 돌린다; 2026-11-06). 8190(SongYUE2 내장)은 더 이상 쓰지 않는다(설정에서 `connections.comfyUrl`을 되돌리면 다시 쓸 수 있다), Qwen3-TTS(SongYUE2 audio.cpp). 프로젝트 데이터는 앱 폴더의 `projects/<id>/` (설정에서 바꿈, git 제외). OpenMontage는 더 이상 쓰지 않는다
 - 음악: SongYUE2 백엔드 `http://127.0.0.1:4311`
 - 설계: `docs/design.md`, 구현 계획: `docs/plan.md`
-- UI 참고: `C:\Claude\SongYUE2\app` (미니멀, 아이콘 중심, 좌측 메뉴 / 상단 메뉴 / 하단 시스템 메시지), LLM 선택 참고: `C:\Claude\MusicAutomation\server\services\llm.mjs`, `llm-cli.mjs`, 자동 주제: `auto-song.mjs`
-- 포트(`C:\Claude\PORTS.md`): 백엔드 4314, Vite dev 5184
+- UI 참고: `E:\Claude\SongYUE2\app` (미니멀, 아이콘 중심, 좌측 메뉴 / 상단 메뉴 / 하단 시스템 메시지), LLM 선택 참고: `E:\Claude\MusicAutomation\server\services\llm.mjs`, `llm-cli.mjs`, 자동 주제: `auto-song.mjs`
+- 포트(`E:\Claude\PORTS.md`): 백엔드 4314, Vite dev 5184
 
 ## Project Structure
 
@@ -44,7 +44,7 @@ npm run build      # typecheck + production build
 ## Rules
 
 - 코드 주석은 영어만, UI 텍스트는 한국어 (전역 규칙 G-01, G-02).
-- 새 포트는 `C:\Claude\PORTS.md`에서만 배정한다.
+- 새 포트는 `E:\Claude\PORTS.md`에서만 배정한다.
 
 ## Memory Bank
 

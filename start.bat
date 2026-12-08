@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
-rem Ports are allocated centrally in C:\Claude\PORTS.md (VideoStudioOM: backend 4314, dev UI 5184).
+rem Ports are allocated centrally in E:\Claude\PORTS.md (VideoStudioOM: backend 4314, dev UI 5184).
 rem Default: build the app and serve it from the API port (this is what Tailscale should point at).
 rem "start.bat dev": run the API with auto-restart and the Vite dev server with hot reload.
 set "API_PORT=4314"
@@ -44,7 +44,7 @@ if /i "%MODE%"=="dev" (
     echo Starting VideoStudioOM in dev mode ^(API :%API_PORT%, UI :%WEB_PORT%^)...
     start "VideoStudioOM" /min cmd /c "npm run dev"
     echo Done. Open http://127.0.0.1:%WEB_PORT%
-    start "" /min C:\Claude\open-url.bat http://127.0.0.1:%WEB_PORT%
+    start "" /min E:\Claude\open-url.bat http://127.0.0.1:%WEB_PORT%
 ) else (
     echo Building VideoStudioOM...
     call npm run build
@@ -56,7 +56,7 @@ if /i "%MODE%"=="dev" (
     echo Starting VideoStudioOM ^(http://127.0.0.1:%API_PORT%^)...
     start "VideoStudioOM" /min cmd /c "npm start"
     echo Done. Open http://127.0.0.1:%API_PORT%
-    start "" /min C:\Claude\open-url.bat http://127.0.0.1:%API_PORT%
+    start "" /min E:\Claude\open-url.bat http://127.0.0.1:%API_PORT%
 )
 
 if /i not "%NOPAUSE%"=="nopause" pause

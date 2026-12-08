@@ -1,11 +1,13 @@
-import { FolderOpen, Images, RefreshCw, Sparkles, Star, Trash2, Wand2 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { FolderOpen, Images, Maximize2, RefreshCw, Sparkles, Star, Trash2, Wand2 } from "lucide-react";
+import UpscaleDialog from "../components/UpscaleDialog";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { api, ApiError, mediaUrl, type MediaFile, type ProjectSettingsView, type ProjectSummary } from "../api";
 import { ascending } from "../sortOptions";
 import FileNavigator from "../components/FileNavigator";
 import VideoLibraryDialog from "../components/VideoLibraryDialog";
 import ImageSlot from "../components/ImageSlot";
 import JobList from "../components/JobList";
+import ResetTitle from "../components/ResetTitle";
 import { useFavorites, type SortOrder } from "../components/LibraryBrowser";
 import PromptLog from "../components/PromptLog";
 import ClipSize, { useClipSize } from "../components/ClipSize";
@@ -29,7 +31,7 @@ const TITLES: Record<ClipKind, { title: string; sub: string }> = {
 };
 
 /** The short-clip menu: one small maker per kind, the clips made so far below. */
-export default function ClipsPage({ kind, jobTick, notify }: { kind: ClipKind; jobTick: number; notify: (text: string) => void }) {
+export default function ClipsPage({ kind, jobTick, notify, onReset }: { kind: ClipKind; jobTick: number; notify: (text: string) => void; onReset: () => void }) {
   const [project, setProject] = useState<ProjectSummary | null>(null);
   const [view, setView] = useState<ProjectSettingsView | null>(null);
   const [error, setError] = useState("");
@@ -52,14 +54,15 @@ export default function ClipsPage({ kind, jobTick, notify }: { kind: ClipKind; j
 
   if (error) return <p className="error" style={{ padding: 24 }}>{error}</p>;
   if (!project) return <p className="muted" style={{ padding: 24 }}>보관함을 여는 중입니다...</p>;
-  return <Clips kind={kind} project={project} view={view} jobTick={jobTick} notify={notify} />;
+  return <Clips kind={kind} project={project} view={view} jobTick={jobTick} notify={notify} onReset={onReset} />;
 }
 
-function Clips({ kind, project, view, jobTick, notify }: { kind: ClipKind; project: ProjectSummary; view: ProjectSettingsView | null; jobTick: number; notify: (text: string) => void }) {
+function Clips({ kind, project, view, jobTick, notify, onReset }: { kind: ClipKind; project: ProjectSummary; view: ProjectSettingsView | null; jobTick: number; notify: (text: string) => void; onReset: () => void }) {
   const { detail, reload } = useProjectDetail(project.id, jobTick);
   const jobs = useJobs(jobTick);
   const favorites = useFavorites(project.id);
   const [order, setOrder] = useState<SortOrder>("time");
+  const [enlarging, setEnlarging] = useState<MediaFile | null>(null);
   const images = detail?.media.images ?? [];
   const sources = (detail?.media.videos ?? []).filter((file) => file.path.includes("/source-"));
   const clips = (detail?.media.videos ?? []).filter((file) => !file.path.includes("/source-")).sort((a, b) => b.mtimeMs - a.mtimeMs);
@@ -97,7 +100,7 @@ function Clips({ kind, project, view, jobTick, notify }: { kind: ClipKind; proje
   return (
     <div className="page">
       <div className="section">
-        <h2>{title}</h2>
+        <ResetTitle onReset={onReset}>{title}</ResetTitle>
         <span className="hint">{sub}</span>
         <div style={{ marginTop: 14 }}>
           {kind === "t2v" && <Text2Video props={props} />}
@@ -105,6 +108,7 @@ function Clips({ kind, project, view, jobTick, notify }: { kind: ClipKind; proje
           {kind === "swap" && <FaceSwap props={props} images={images} sources={sources} favorites={favorites} order={order} onOrder={setOrder} />}
           {kind === "animate" && <Animate props={props} images={images} sources={sources} favorites={favorites} order={order} onOrder={setOrder} />}
         </div>
+        {enlarging && <UpscaleDialog projectId={project.id} file={enlarging} kind="video" jobs={jobs} notify={notify} onJobsChanged={props.onJobsChanged} onClose={() => setEnlarging(null)} />}
         <JobList projectId={project.id} jobs={jobs.history} outputs={["assets/video/"]} pending={jobs.pending} paused={jobs.paused} onChanged={props.onJobsChanged} />
         <h3 style={{ margin: "14px 0 8px" }}>
           만든 영상 <span className="count">{clips.length}</span>
@@ -125,12 +129,15 @@ function Clips({ kind, project, view, jobTick, notify }: { kind: ClipKind; proje
                   <button type="button" disabled={!recipeOf(file.record)} title={recipeOf(file.record) ? "같은 설정으로 새 영상을 만듭니다 (새 영상이 추가됩니다)." : "만든 기록이 없어 다시 만들 수 없습니다."} aria-label="다시 만들기" onClick={() => again(file)}>
                     <RefreshCw size={14} />
                   </button>
+                  <button type="button" title="영상 확대 (방법을 고릅니다)" aria-label="영상 확대" onClick={() => setEnlarging(file)}>
+                    <Maximize2 size={14} />
+                  </button>
                   <button
                     type="button"
                     title="삭제"
                     aria-label="삭제"
                     onClick={() => {
-                      if (window.confirm("이 영상을 지울까요?")) deleteMedia(project.id, file.path).then(() => reload()).catch((e) => notify(e instanceof ApiError ? e.message : "지우지 못했습니다."));
+                      if (window.confirm("이 영상을 휴지통으로 보낼까요?")) deleteMedia(project.id, file.path).then(() => reload()).catch((e) => notify(e instanceof ApiError ? e.message : "지우지 못했습니다."));
                     }}
                   >
                     <Trash2 size={14} />
@@ -312,7 +319,11 @@ function First2Last({ props, images, favorites, order, onOrder }: MakerProps) {
 const formatBytes = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 /** The picked video with its basic facts (name, size in pixels, length, file size) on its right. */
-function VideoInfo({ projectId, path, size }: { projectId: string; path: string; size?: number }) {
+/** `player`: the caller reads the playing time (the TOOLS scene picker keeps its time box in step with the seek bar). */
+type Player = { ref: RefObject<HTMLVideoElement | null>; onTime: () => void };
+
+/** `infoOnly`: no visible player, only the facts (a screen that has its own players). */
+function VideoInfo({ projectId, path, size, player, infoOnly }: { projectId: string; path: string; size?: number; player?: Player; infoOnly?: boolean }) {
   const [meta, setMeta] = useState<{ width: number; height: number; seconds: number } | null>(null);
   const [bytes, setBytes] = useState<number | undefined>(size);
   useEffect(() => {
@@ -331,12 +342,18 @@ function VideoInfo({ projectId, path, size }: { projectId: string; path: string;
     ["파일 크기", bytes !== undefined ? formatBytes(bytes) : "확인 중..."],
   ];
   return (
-    <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap", marginTop: 8 }}>
+    <div style={{ display: "flex", gap: 16, alignItems: infoOnly ? "center" : "flex-start", flexWrap: "wrap", marginTop: 8 }}>
       <video
-        src={mediaUrl(projectId, path)}
-        controls
+        ref={player?.ref}
+        // infoOnly: a small still of the first frame beside the facts (the compare screen has its own players).
+        src={infoOnly ? `${mediaUrl(projectId, path)}#t=0.1` : mediaUrl(projectId, path)}
+        controls={!infoOnly}
+        muted={infoOnly}
         preload="metadata"
-        style={{ maxWidth: 360, borderRadius: 8, background: "#000" }}
+        onSeeking={player?.onTime}
+        onSeeked={player?.onTime}
+        onTimeUpdate={player?.onTime}
+        style={infoOnly ? { width: 96, height: 72, objectFit: "cover", borderRadius: 6, background: "#000", pointerEvents: "none" } : { maxWidth: 360, borderRadius: 8, background: "#000" }}
         onLoadedMetadata={(event) => setMeta({ width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight, seconds: event.currentTarget.duration })}
       />
       <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "auto 1fr", gap: "4px 12px", fontSize: 13 }}>
@@ -352,7 +369,7 @@ function VideoInfo({ projectId, path, size }: { projectId: string; path: string;
 }
 
 /** A source clip: one of the videos taken into the library, or a new one from a file on this PC. */
-export function VideoSlot({ props, sources, value, onChange, label = "1. 바꿀 영상" }: { props: SectionProps; sources: MediaFile[]; value: string; onChange: (path: string) => void; label?: string }) {
+export function VideoSlot({ props, sources, value, onChange, label = "1. 바꿀 영상", player, infoOnly }: { props: SectionProps; sources: MediaFile[]; value: string; onChange: (path: string) => void; label?: string; player?: Player; infoOnly?: boolean }) {
   const { project, notify, onJobsChanged } = props;
   const [files, setFiles] = useState(false);
   const [library, setLibrary] = useState(false);
@@ -367,7 +384,7 @@ export function VideoSlot({ props, sources, value, onChange, label = "1. 바꿀 
           <Images size={15} /> Lib에서 가져오기
         </button>
       </div>
-      {value && <VideoInfo projectId={project.id} path={value} size={sources.find((file) => file.path === value)?.size} />}
+      {value && <VideoInfo projectId={project.id} path={value} size={sources.find((file) => file.path === value)?.size} player={player} infoOnly={infoOnly} />}
       {library && (
         <VideoLibraryDialog
           ownId={project.id}

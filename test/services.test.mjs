@@ -3,20 +3,20 @@ import test from "node:test";
 import { DEFAULTS } from "../shared/settings.mjs";
 import { serviceSpecs } from "../server/engine/services.mjs";
 
-test("one ComfyUI by default: the main generator is the Rev0 server, which also does the RTX upscale", () => {
+test("one ComfyUI: the Rev0 server makes everything (pictures, clips, the RTX upscale)", () => {
   const specs = serviceSpecs(DEFAULTS.connections);
-  assert.deepEqual(Object.keys(specs).sort(), ["comfy", "ref", "songyue"]);
-  assert.equal(specs.ref.url, "http://127.0.0.1:8188/system_stats");
-  assert.equal(specs.ref.cwd, DEFAULTS.connections.refDir);
-  assert.equal(specs.comfy, specs.ref);
+  assert.deepEqual(Object.keys(specs).sort(), ["comfy", "songyue"]);
+  assert.equal(specs.comfy.url, "http://127.0.0.1:8188/system_stats");
+  assert.equal(specs.comfy.cwd, DEFAULTS.connections.comfyDir);
+  assert.ok(specs.comfy.args.includes("8188"));
 });
 
-test("two ComfyUI servers when the addresses differ: the main one is SongYUE2's", () => {
-  const specs = serviceSpecs({ ...DEFAULTS.connections, comfyUrl: "http://127.0.0.1:8190" });
-  assert.equal(specs.comfy.url, "http://127.0.0.1:8190/system_stats");
-  assert.notEqual(specs.comfy.cwd, specs.ref.cwd);
+test("the port of the ComfyUI address is the port it is started on", () => {
+  const specs = serviceSpecs({ ...DEFAULTS.connections, comfyUrl: "http://127.0.0.1:8200" });
+  assert.equal(specs.comfy.url, "http://127.0.0.1:8200/system_stats");
+  assert.ok(specs.comfy.args.includes("8200"));
 });
 
-test("the default Rev0 folder keeps its backslashes", () => {
-  assert.equal(DEFAULTS.connections.refDir, "C:\\ComfyUI-Portable\\ComfyUI-Rev0");
+test("the default ComfyUI folder keeps its backslashes", () => {
+  assert.equal(DEFAULTS.connections.comfyDir, "E:\\ComfyUI-Portable\\ComfyUI-Rev0");
 });

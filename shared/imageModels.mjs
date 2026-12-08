@@ -46,6 +46,15 @@ export const IMAGE_MODELS = [
     note: "20스텝, CFG 5, euler가 기본입니다(ComfyUI의 Flux2 klein 워크플로 값). 스케줄러는 Flux.2 전용으로 고정되어 있습니다.",
   },
   {
+    id: "minimax-h3-t2i",
+    label: "MiniMax H3 Image",
+    kinds: ["t2i"],
+    tool: "h3_image",
+    defaults: { steps: 6, cfg: 1, sampler_name: "euler", scheduler: "simple" },
+    fields: ALL_FIELDS,
+    note: "6스텝, CFG 1, euler/simple이 기본입니다(ComfyUI의 MiniMax H3 Image 워크플로 값). 2048x2048(약 4메가픽셀)에 맞춰진 모델이라 크기를 크게 줄이면 품질이 떨어집니다. 영어 프롬프트가 잘 맞습니다.",
+  },
+  {
     id: "qwen-edit-2.1",
     label: "Qwen Image Edit 2.1",
     kinds: ["i2i", "r2i"],
@@ -92,6 +101,17 @@ export const IMAGE_MODELS = [
     defaults: { steps: 4, cfg: 1.3, sampler_name: "euler" },
     fields: ["steps", "cfg", "sampler_name"],
     note: "그림 4장까지 참조로 받아 첫 그림을 편집합니다. 4스텝, CFG 1.3이 기본입니다(ComfyUI의 Flux2 klein I2I 워크플로 값). 스케줄러는 고정입니다.",
+  },
+  {
+    id: "minimax-h3-edit",
+    label: "MiniMax H3 Image",
+    kinds: ["i2i", "r2i"],
+    maxPictures: 16,
+    naming: "picture",
+    tool: "h3_image",
+    defaults: { steps: 6, cfg: 1, sampler_name: "euler", scheduler: "simple" },
+    fields: ALL_FIELDS,
+    note: "그림을 16장까지 받고 첫 그림이 편집됩니다(나머지는 참조, 지시문에서는 <Picture 1>, <Picture 2>로 부릅니다). 6스텝, CFG 1이 기본입니다. 편집 결과는 첫 그림 비율의 약 4메가픽셀 크기입니다.",
   },
   {
     id: "krea2-pose",

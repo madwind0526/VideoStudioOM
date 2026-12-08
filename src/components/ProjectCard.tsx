@@ -1,6 +1,6 @@
-import { ArrowRight, Film, Heart, MoreVertical, Play, Trash2 } from "lucide-react";
+import { ArrowRight, Film, Heart, Maximize2, MoreVertical, Play, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { mediaUrl, type ProjectSummary } from "../api";
+import { mediaUrl, posterUrl, type ProjectSummary } from "../api";
 import { formatDate, formatTime, stagesDone, stateOf } from "../format";
 
 interface Props {
@@ -16,10 +16,12 @@ interface Props {
   onDelete?: (id: string) => void;
   /** Opens the pop-up player instead of playing in the card (library pages). */
   onPlayPopup?: (id: string) => void;
+  /** Shows the enlarge icon (library pages): opens the pop-up for the video of the card. */
+  onUpscale?: (id: string) => void;
 }
 
 /** SongYUE2-style card: thumbnail (click = play, click again = stop), title and info (click = details), actions, play time. */
-export default function ProjectCard({ project, isCurrent, playing, onPlay, onOpenDetail, onWork, onFavorite, onSelect, onDelete, onPlayPopup }: Props) {
+export default function ProjectCard({ project, isCurrent, playing, onPlay, onOpenDetail, onWork, onFavorite, onSelect, onDelete, onPlayPopup, onUpscale }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const state = stateOf(project);
@@ -43,7 +45,7 @@ export default function ProjectCard({ project, isCurrent, playing, onPlay, onOpe
   const poster = project.poster ? mediaUrl(project.id, project.poster) : undefined;
 
   function remove() {
-    if (window.confirm(`"${project.title}" 프로젝트를 지울까요?\n파일은 projects/.trash 폴더로 옮겨지며, 목록에서만 사라집니다.`)) onDelete?.(project.id);
+    if (window.confirm(`"${project.title}" 프로젝트를 휴지통으로 보낼까요?\n파일은 projects/.trash 폴더로 옮겨지며, 목록에서만 사라집니다.`)) onDelete?.(project.id);
   }
 
   return (
@@ -60,8 +62,8 @@ export default function ProjectCard({ project, isCurrent, playing, onPlay, onOpe
           ) : poster ? (
             <img src={poster} alt="" loading="lazy" />
           ) : videoUrl ? (
-            // No picture: the first frame of the video stands in as the thumbnail.
-            <video src={`${videoUrl}#t=0.1`} preload="metadata" muted playsInline />
+            // No picture: the first scene of the video stands in as the thumbnail (a small JPEG made by the server).
+            <img src={posterUrl(project.id, project.video!)} alt="" loading="lazy" />
           ) : (
             <Film size={30} />
           )}
@@ -86,6 +88,11 @@ export default function ProjectCard({ project, isCurrent, playing, onPlay, onOpe
         <button className={project.favorite ? "act-btn on" : "act-btn"} type="button" title={project.favorite ? "즐겨찾기 해제" : "즐겨찾기"} aria-pressed={project.favorite} onClick={() => onFavorite(project.id, !project.favorite)}>
           <Heart size={15} fill={project.favorite ? "currentColor" : "none"} />
         </button>
+        {onUpscale && project.video && (
+          <button className="act-btn" type="button" title="영상 확대 (방법을 고릅니다)" aria-label="영상 확대" onClick={() => onUpscale(project.id)}>
+            <Maximize2 size={15} />
+          </button>
+        )}
         <button className="act-btn" type="button" title="프로젝트 열기" aria-label="프로젝트 열기" onClick={() => onWork(project.id)}>
           <ArrowRight size={15} />
         </button>

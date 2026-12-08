@@ -1,7 +1,8 @@
-import { Check, Film, FolderCog, Image as ImageIcon, Mic, Save, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
+import { Check, Database, Film, FolderCog, Image as ImageIcon, Mic, Save, SlidersHorizontal, Sparkles, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, type FolderInfo, type LlmProviderStatus, type Settings } from "../api";
 import EngineSettings, { ENGINE_PATHS } from "../components/EngineSettings";
+import { SyncPanel } from "../components/SyncDialog";
 import SettingField from "../components/SettingField";
 import SizePicker from "../components/SizePicker";
 import { changedPaths, FIELDS, getIn, setIn } from "../fields";
@@ -25,11 +26,10 @@ const SIZE_PATHS = ["defaults.sizeMegapixels", "defaults.aspect", "defaults.orie
 const VIDEO_PATHS = [...SIZE_PATHS, "defaults.durationSeconds", "defaults.videoMode", "video.model", "video.upscale", "video.finalFps", "video.codec", "video.freeVramWhenIdle", "video.seamRampSeconds", "video.continueMode", "video.tiled"];
 const IMAGE_PATHS = ["defaults.imageModel"];
 const AUDIO_PATHS = ["defaults.audioSource", "audio.musicFormat", "audio.voice.tool", "audio.voice.name", "audio.voice.language"];
-// Settings of the local engines, grouped by the program they belong to (two ComfyUI servers: see docs/engine.md).
+// Settings of the local engines, grouped by the program they belong to (one ComfyUI: see docs/engine.md).
 const LOCAL_GROUPS = [
   { title: "SongYUE2 (음악·효과음·음성)", paths: ["connections.songyueUrl", "connections.songyueDir"] },
-  { title: "ComfyUI ① 이미지·영상 생성 (②와 같은 주소면 한 서버를 함께 씁니다)", paths: ["connections.comfyUrl"] },
-  { title: "ComfyUI ② Rev0 (참조 영상 · RTX 확대)", paths: ["connections.refUrl", "connections.refDir"] },
+  { title: "ComfyUI (이미지 · 영상 · 확대)", paths: ["connections.comfyUrl", "connections.comfyDir"] },
   { title: "도구와 폴더", paths: ["connections.ffmpegPath", "storage.projectsDir", "storage.inputDir", "storage.outputDir"] },
 ];
 const LOCAL_PATHS = LOCAL_GROUPS.flatMap((group) => group.paths);
@@ -300,7 +300,11 @@ export default function SettingsPage({ notify, onSaved }: Props) {
       </Section>
 
       <Section icon={Mic} title="오디오" subtitle="노래와 음성의 기본값입니다." {...section(AUDIO_PATHS)}>
-        <div className="fields">{AUDIO_PATHS.map(renderField)}</div>
+        <div className="fields">
+          {AUDIO_PATHS.slice(0, 2).map(renderField)}
+          {/* The three settings of the voice sit in one row. */}
+          <div className="voice-row">{AUDIO_PATHS.slice(2).map(renderField)}</div>
+        </div>
       </Section>
 
       <Section
@@ -312,6 +316,19 @@ export default function SettingsPage({ notify, onSaved }: Props) {
       >
         <EngineSettings get={(path) => getIn(draft, path)} set={change} errors={errors} />
       </Section>
+
+      <section className="scard">
+        <div className="scard-head">
+          <div className="icon-tile">
+            <Database size={20} />
+          </div>
+          <div className="titles">
+            <h2>DataBase 자동 업데이트</h2>
+            <p>사이트에서 새로 생긴 이미지와 동영상(프롬프트 포함)을 받아 DataBase에 넣습니다. 이 칸의 변경은 바로 저장됩니다.</p>
+          </div>
+        </div>
+        <SyncPanel notify={notify} />
+      </section>
 
       <Section icon={FolderCog} title="로컬 실행 환경" subtitle="엔진 연결과 작업 폴더 위치입니다. 비워 둔 칸은 연한 글씨의 기본값을 씁니다." note="상대 경로는 이 앱 폴더 기준입니다. 폴더를 바꿔도 기존 파일은 옮기지 않습니다." {...section(LOCAL_PATHS)}>
         {LOCAL_GROUPS.map((group) => (

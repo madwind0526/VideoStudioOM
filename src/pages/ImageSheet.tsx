@@ -8,6 +8,7 @@ import { samplingInputs, useModelChoice } from "../components/ModelPicker";
 import SizePicker from "../components/SizePicker";
 import { CUSTOM_SIZE_ID, resolveSize } from "../../shared/settings.mjs";
 import { SHEET_TYPES } from "../../shared/sheetPrompts.mjs";
+import { H3_SHEET_OPTIONS, H3_SHEET_PRESETS } from "../../shared/h3Sheet.mjs";
 import type { ImageSize } from "../imageSizes";
 import { startItems, stamp, type MakeItem } from "../sections/mediaJobs";
 import type { SectionProps } from "../sections/types";
@@ -18,7 +19,7 @@ type Way = "model" | "h3";
 const REF = "the attached reference photo";
 
 /** Models that can draw a sheet from a reference picture: the edit models (Qwen Image Edit, Krea 2 Identity, Flux.2 klein), not the ControlNets. */
-const CAN_DRAW_SHEET = (model: { tool: string; input?: unknown }) => (model.tool === "comfyui_edit_model" || model.tool === "comfyui_image_edit") && !(model.input as { control?: string } | undefined)?.control;
+const CAN_DRAW_SHEET = (model: { tool: string; input?: unknown }) => (model.tool === "comfyui_edit_model" || model.tool === "comfyui_image_edit" || model.tool === "h3_image") && !(model.input as { control?: string } | undefined)?.control;
 
 /** The size a sheet type starts with: the shape its layout was written for, as typed-in numbers (the lists still work). */
 const sheetSize = (type: { size: number[] }): ImageSize => ({ megapixels: 1, aspect: CUSTOM_SIZE_ID, orientation: "landscape", custom: { generate: type.size } });
@@ -30,7 +31,8 @@ export default function ImageSheet({ props, images, favorites, order, onOrder }:
   const [way, setWay] = useState<Way>("model");
   const [type, setType] = useState(SHEET_TYPES[0].id);
   const [source, setSource] = useState<string[]>([]);
-  const [style, setStyle] = useState("");
+  // Options of the H3 character sheet designer (ids of shared/h3Sheet.mjs).
+  const [h3, setH3] = useState({ preset: H3_SHEET_PRESETS[0].id, resolution: "high", hand: "reference", footwear: "reference", clothing: "reference", style: "none", layout: false });
   const [count, setCount] = useState("1");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -54,16 +56,16 @@ export default function ImageSheet({ props, images, favorites, order, onOrder }:
     if (way === "h3") {
       items = Array.from({ length: number }, (_, index) => ({
         tool: "h3_character_sheet",
-        label: "캐릭터 시트 (H3 컷 전환)",
-        record: { kind: "image", prompt: style.trim() || "캐릭터 시트 (H3 컷 전환)", sheetFrom: source[0] } as never,
-        inputs: { reference_image_path: source[0], style: style.trim(), output_path: file(index) },
+        label: "캐릭터 시트 (H3)",
+        record: { kind: "image", prompt: `캐릭터 시트 (H3 · ${H3_SHEET_PRESETS.find((item) => item.id === h3.preset)?.label ?? h3.preset})`, sheetFrom: source[0] } as never,
+        inputs: { reference_image_path: source[0], preset: h3.preset, resolution: h3.resolution, hand: h3.hand, footwear: h3.footwear, clothing: h3.clothing, style: h3.style, use_layout: h3.layout, output_path: file(index) },
       }));
     } else {
       if (!Array.isArray(chosen) || chosen.length !== 2 || !chosen.every((value) => Number.isFinite(value) && value >= 256)) return setError("이미지 크기를 확인하세요 (가로·세로 256 이상).");
       const [width, height] = chosen as [number, number];
       const blankCanvas = model.tool === "comfyui_image_edit";
       // Qwen Image Edit draws a new picture on an empty canvas (<image1>) with the reference as <image2>; the other models edit the first picture.
-      const prompt = blankCanvas ? `Fill <image1> with a completely new picture. ${text.replaceAll(REF, "<image2>")}` : text.replaceAll(REF, "the first picture");
+      const prompt = blankCanvas ? `Fill <image1> with a completely new picture. ${text.replaceAll(REF, "<image2>")}` : text.replaceAll(REF, model.tool === "h3_image" ? "<Picture 1>" : "the first picture");
       items = Array.from({ length: number }, (_, index) => ({
         tool: model.tool,
         label: sheet.title,
@@ -94,8 +96,8 @@ export default function ImageSheet({ props, images, favorites, order, onOrder }:
         <button className={`btn${way === "model" ? " primary" : ""}`} type="button" aria-pressed={way === "model"} onClick={() => setWay("model")} title="이미지 모델이 시트 한 장을 한 번에 그립니다 (얼굴 + 좌·정·후, 카메라 뷰, 머리 모양, 감정, 프로필).">
           이미지 모델로 시트 그리기
         </button>
-        <button className={`btn${way === "h3" ? " primary" : ""}`} type="button" aria-pressed={way === "h3"} onClick={() => setWay("h3")} title="MiniMax H3 영상으로 여러 각도를 만들고 장면을 뽑아 시트로 모읍니다.">
-          다각도 사진 (H3 컷 전환)
+        <button className={`btn${way === "h3" ? " primary" : ""}`} type="button" aria-pressed={way === "h3"} onClick={() => setWay("h3")} title="MiniMax H3 Image와 Character Sheet Designer로 고른 뷰(얼굴, 전신, 손, 발, 의상)를 한 장의 시트로 그립니다.">
+          H3 캐릭터 시트 (프리셋)
         </button>
       </div>
       {way === "model" ? (
@@ -122,17 +124,49 @@ export default function ImageSheet({ props, images, favorites, order, onOrder }:
           </div>
         </>
       ) : (
-        <span className="hint">8컷(뒷모습, 좌우 옆모습, 3/4 3컷, 얼굴 정면과 옆모습)과 원본을 3열 시트로 만듭니다. 한 장에 1~2분 걸립니다.</span>
-      )}
-      <ImageSlot props={props} images={images} favorites={favorites} order={order} onOrder={onOrder} label={way === "model" ? "3. 입력 그림 (얼굴이 잘 보이는 캐릭터 그림)" : "1. 캐릭터 그림 (얼굴이 잘 보이는 그림)"} value={source} max={1} onChange={setSource} />
-      <div className="fields" style={{ marginTop: 14 }}>
-        {way === "h3" && (
-          <div className="field wide">
-            <label htmlFor="sheet-style">2. 화풍 (선택, 영어)</label>
-            <input id="sheet-style" type="text" value={style} maxLength={400} onChange={(event) => setStyle(event.target.value)} placeholder="예: flat 2D anime, crisp lineart, cel shading" />
-            <span className="hint">비워 두면 그림의 화풍을 그대로 따릅니다.</span>
+        <>
+          <div className="field" style={{ marginTop: 6 }}>
+            <label htmlFor="h3-preset">1. 시트 프리셋 (어떤 뷰를 넣을지)</label>
+            <select id="h3-preset" value={h3.preset} onChange={(event) => setH3({ ...h3, preset: event.target.value })}>
+              {H3_SHEET_PRESETS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+            <span className="hint">MiniMax H3 Image가 고른 뷰를 한 장에 그립니다. 뷰가 많을수록 시트가 커지고 오래 걸립니다.</span>
           </div>
-        )}
+          <div className="fields" style={{ marginTop: 10 }}>
+            {([
+              ["h3-resolution", "해상도", "resolution", H3_SHEET_OPTIONS.resolution],
+              ["h3-hand", "손", "hand", H3_SHEET_OPTIONS.hand],
+              ["h3-footwear", "신발", "footwear", H3_SHEET_OPTIONS.footwear],
+              ["h3-clothing", "옷", "clothing", H3_SHEET_OPTIONS.clothing],
+              ["h3-style", "화풍", "style", H3_SHEET_OPTIONS.style],
+            ] as const).map(([id, label, key, list]) => (
+              <div className="field" key={id}>
+                <label htmlFor={id}>{label}</label>
+                <select id={id} value={h3[key]} onChange={(event) => setH3({ ...h3, [key]: event.target.value })}>
+                  {list.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+            <div className="field">
+              <label htmlFor="h3-layout">배치 가이드 그림</label>
+              <label className="row" style={{ gap: 6 }}>
+                <input id="h3-layout" type="checkbox" checked={h3.layout} onChange={(event) => setH3({ ...h3, layout: event.target.checked })} /> 가이드도 함께 보내기
+              </label>
+              <span className="hint">켜면 가이드의 체형이 남을 수 있습니다.</span>
+            </div>
+          </div>
+        </>
+      )}
+      <ImageSlot props={props} images={images} favorites={favorites} order={order} onOrder={onOrder} label={way === "model" ? "3. 입력 그림 (얼굴이 잘 보이는 캐릭터 그림)" : "2. 캐릭터 그림 (얼굴이 잘 보이는 그림)"} value={source} max={1} onChange={setSource} />
+      <div className="fields" style={{ marginTop: 14 }}>
         {way === "model" ? (
           <div className="field wide">
             <SizePicker

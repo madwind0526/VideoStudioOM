@@ -13,7 +13,7 @@
 | 하지 않는 일 | 도구 권한을 가진 에이전트에게 제작을 맡기는 것. LLM은 텍스트만 만들고, 이미지·영상·음악은 ComfyUI와 SongYUE2를 직접 호출해 만든다 |
 | 비용 | 유료 API 없음. 로컬 모델(Krea, H3, RTX 확대, Qwen3-TTS, SongYUE2)과 CLI 구독만 사용 |
 | 사용자 | 본인 1명, PC에서 실행하고 폰은 Tailscale로 접속 |
-| 포트 | 백엔드 `4314`, Vite dev `5184` (`C:\Claude\PORTS.md`에서만 배정) |
+| 포트 | 백엔드 `4314`, Vite dev `5184` (`E:\Claude\PORTS.md`에서만 배정) |
 
 ## 핵심 원칙
 
@@ -124,8 +124,8 @@ npm run build      # 타입 검사 + 프로덕션 빌드
 
 | 프로젝트 | 가져오는 것 |
 |---|---|
-| MusicAutomation (`C:\Claude\MusicAutomation`) | LLM 텍스트 호출 계층(`llm.mjs`, `llm-cli.mjs`)과 폴백 체인, 주제 풀(`direction-pool.mjs`). 코드는 복사하고 경로 import는 하지 않는다 |
-| SongYUE2 (`C:\Claude\SongYUE2`) | 노래 생성 `POST /api/external/generate`, 가사 싱크 `/api/projects/:id/lyrics-sync`, 보컬 분리 `/stems`, 상태 `/api/generate/status`, `/api/system/stats`, UI 레이아웃 |
+| MusicAutomation (`E:\Claude\MusicAutomation`) | LLM 텍스트 호출 계층(`llm.mjs`, `llm-cli.mjs`)과 폴백 체인, 주제 풀(`direction-pool.mjs`). 코드는 복사하고 경로 import는 하지 않는다 |
+| SongYUE2 (`E:\Claude\SongYUE2`) | 노래 생성 `POST /api/external/generate`, 가사 싱크 `/api/projects/:id/lyrics-sync`, 보컬 분리 `/stems`, 상태 `/api/generate/status`, `/api/system/stats`, UI 레이아웃 |
 
 ## 문서
 
@@ -139,5 +139,5 @@ npm run build      # 타입 검사 + 프로덕션 빌드
 ## 규칙
 
 - 코드 주석은 영어, UI 문구는 한국어.
-- 새 포트는 `C:\Claude\PORTS.md`에서만 배정한다. Vite는 `strictPort: true`.
+- 새 포트는 `E:\Claude\PORTS.md`에서만 배정한다. Vite는 `strictPort: true`.
 - Node가 Python을 실행할 때는 `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`.

@@ -8,7 +8,7 @@
 |---|---|
 | 프로젝트 | `E:\Claude\VideoStudioOM` (백엔드 4314, Vite dev 5184) |
 | 엔진 | `E:\Claude\OpenMontage` (venv: `.venv`, 도구: `tools/`, 프로젝트 데이터: `projects/<id>/`). 도구로만 쓰며 파이프라인/에이전트는 쓰지 않는다 |
-| 음악 | SongYUE2 `http://127.0.0.1:4311` (`C:\Claude\SongYUE2`). GPU 작업은 한 번에 하나, 진행 중이면 409 |
+| 음악 | SongYUE2 `http://127.0.0.1:4311` (`E:\Claude\SongYUE2`). GPU 작업은 한 번에 하나, 진행 중이면 409 |
 | 이미지/영상 | ComfyUI 8190(SongYUE2 내장), Rev0 ComfyUI 8188(참조 영상·RTX 확대). OpenMontage 도구가 필요할 때 자동으로 켠다 |
 | LLM | MusicAutomation 방식의 텍스트 호출: claude-cli(기본) → codex-cli → opencode-cli → ollama (`RULES.md` P-01, P-02) |
 | 원칙 | 줄거리/시나리오/대본은 LLM 텍스트 호출, 단계마다 사람이 검토/수정/승인. OpenMontage는 제작 도구 |
@@ -120,7 +120,7 @@
 
 ## 공통 규칙과 품질 기준
 
-- 코드 주석은 영어, UI는 한국어. 포트는 `C:\Claude\PORTS.md`. Node 백엔드는 dev에서 `node --watch`.
+- 코드 주석은 영어, UI는 한국어. 포트는 `E:\Claude\PORTS.md`. Node 백엔드는 dev에서 `node --watch`.
 - 서버는 loopback(127.0.0.1)만 연다. 쓰기/실행 요청은 토큰을 요구하고 `Origin`/`Host`를 검사한다. 파일 API는 프로젝트 루트 밖 경로를 거부한다.
 - 새 로직에는 `node --test` 테스트. 외부 호출(LLM, 도구, SongYUE2)은 가짜 실행기로 테스트하고, 실제 호출은 각 Wave 끝의 수동 확인 목록에 둔다.
 - 각 Wave 끝에서 `memory-bank/CACHE.md`를 `knowledge/`로 flush하고 `STATE.md`를 갱신한다.

@@ -1,6 +1,8 @@
 import { ArrowDownAZ, Check, Clock, Star, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Layers } from "lucide-react";
 import { api, mediaUrl, type MediaFile } from "../api";
+import VersionChooser from "./VersionChooser";
 
 const FAVORITES_FILE = "studio/favorites.json";
 const fileUrl = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/file`;
@@ -90,6 +92,11 @@ export function LibraryCard({ projectId, file, favorites, picked, onClick, onDou
           <Check size={14} />
         </span>
       )}
+      {(file.versions ?? 0) > 1 && !tools && (
+        <span className="chip-btn" title="이 그림에는 여러 버전(확대한 것 등)이 있습니다" style={{ position: "absolute", left: 6, bottom: 6, pointerEvents: "none" }}>
+          <Layers size={13} /> {file.versions}
+        </span>
+      )}
       {tools}
     </div>
   );
@@ -107,13 +114,18 @@ interface Props {
   onOpen?: (path: string) => void;
   tools?: (file: MediaFile) => ReactNode;
   /** Picking: cards are chosen (`max` of them) and handed over with the button. */
-  pick?: { selected: string[]; max: number; onPick: (paths: string[]) => void };
+  pick?: { selected: string[]; max: number; onPick: (paths: string[]) => void; /** GIFs are listed only where they make sense (the TOOLS menu); a reference picture cannot be one. */ gif?: boolean };
 }
 
 /** The library as cards in a pop-up: starred first, sortable, either to look at (and work on) or to pick pictures from. */
 export default function LibraryBrowser({ projectId, images, favorites, order, onOrder, title, onClose, onOpen, tools, pick }: Props) {
   const [chosen, setChosen] = useState<string[]>(pick?.selected ?? []);
-  const sorted = useMemo(() => sortImages(images, favorites, order), [images, favorites, order]);
+  // Cards with several versions ask which one; the chosen version's file is what is handed over (by the card's path).
+  const [alias, setAlias] = useState<Record<string, string>>({});
+  const [asking, setAsking] = useState<{ path: string; now: boolean } | null>(null);
+  const handOver = (paths: string[]) => paths.map((path) => alias[path] ?? path);
+  const several = (path: string) => (images.find((file) => file.path === path)?.versions ?? 0) > 1;
+  const sorted = useMemo(() => sortImages(pick && !pick.gif ? images.filter((file) => !/\.gif$/i.test(file.path)) : images, favorites, order), [images, favorites, order, pick]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -147,12 +159,13 @@ export default function LibraryBrowser({ projectId, images, favorites, order, on
                   file={file}
                   favorites={favorites}
                   picked={pick ? chosen.includes(file.path) : undefined}
-                  onClick={() => (pick ? toggle(file.path) : onOpen?.(file.path))}
+                  onClick={() => (pick ? (several(file.path) && !chosen.includes(file.path) ? setAsking({ path: file.path, now: false }) : toggle(file.path)) : onOpen?.(file.path))}
                   onDoubleClick={
                     pick
                       ? () => {
+                          if (several(file.path)) return setAsking({ path: file.path, now: true });
                           // Double click takes this picture alone (plus the ones already chosen when several are allowed).
-                          pick.onPick(pick.max === 1 ? [file.path] : [...new Set([...chosen, file.path])].slice(0, pick.max));
+                          pick.onPick(handOver(pick.max === 1 ? [file.path] : [...new Set([...chosen, file.path])].slice(0, pick.max)));
                           onClose();
                         }
                       : undefined
@@ -163,6 +176,22 @@ export default function LibraryBrowser({ projectId, images, favorites, order, on
             </div>
           )}
         </div>
+        {asking && (
+          <VersionChooser
+            projectId={projectId}
+            path={asking.path}
+            onClose={() => setAsking(null)}
+            onChoose={(file) => {
+              const chosenAlias = { ...alias, [asking.path]: file };
+              setAlias(chosenAlias);
+              setAsking(null);
+              if (pick && asking.now) {
+                pick.onPick((pick.max === 1 ? [asking.path] : [...new Set([...chosen, asking.path])].slice(0, pick.max)).map((path) => chosenAlias[path] ?? path));
+                onClose();
+              } else toggle(asking.path);
+            }}
+          />
+        )}
         <div className="modal-foot">
           {pick && <span className="muted">{pick.max > 1 ? `${chosen.length}/${pick.max}장 선택` : chosen.length ? "1장 선택" : "그림을 고르세요"}</span>}
           <button className="btn" type="button" onClick={onClose}>
@@ -174,7 +203,7 @@ export default function LibraryBrowser({ projectId, images, favorites, order, on
               type="button"
               disabled={chosen.length === 0}
               onClick={() => {
-                pick.onPick(chosen);
+                pick.onPick(handOver(chosen));
                 onClose();
               }}
             >

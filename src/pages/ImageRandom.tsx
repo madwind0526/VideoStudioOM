@@ -1,6 +1,7 @@
 import { Dices, Download, Plus, Save, Shuffle, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
+import { fitsGender, NO_PERSON } from "../../shared/poolRules.mjs";
 import FileNavigator from "../components/FileNavigator";
 import PromptLog from "../components/PromptLog";
 import type { SectionProps } from "../sections/types";
@@ -34,7 +35,7 @@ const startChoice = (categories: Category[]): Record<string, string> => (categor
  * file the user edits). The number of prompts is the number of pictures of the make screen. "저장" hands the prompts to the make
  * screen, where the LoRAs and the upscale are chosen and the pictures are made.
  */
-export default function ImageRandom({ props, count, onSave, onClose }: { props: SectionProps; count: string; onSave: (prompts: string[]) => void; onClose: () => void }) {
+export default function ImageRandom({ props, count, base = "", onSave, onClose }: { props: SectionProps; count: string; /** The written description of the make screen: kept in every prompt, the random parts only fill in the rest. */ base?: string; onSave: (prompts: string[]) => void; onClose: () => void }) {
   const { project, notify } = props;
   const [categories, setCategories] = useState<Category[]>([]);
   const [defaults, setDefaults] = useState<Category[]>([]);
@@ -55,8 +56,31 @@ export default function ImageRandom({ props, count, onSave, onClose }: { props: 
     return data.pool.categories;
   };
 
+  // What the written description already says, per category: shown as the chosen phrase of that category.
+  const [fromText, setFromText] = useState<Record<string, string>>({});
+  const [reading, setReading] = useState(false);
+
   useEffect(() => {
-    api<{ pool: { categories: Category[] }; defaults: { categories: Category[] } }>("GET", "/api/images/pool").then((data) => setChoice(startChoice(load(data)))).catch((e) => fail(e, "풀을 불러오지 못했습니다."));
+    api<{ pool: { categories: Category[] }; defaults: { categories: Category[] } }>("GET", "/api/images/pool")
+      .then(async (data) => {
+        const start = startChoice(load(data));
+        setChoice(start);
+        if (!base.trim()) return;
+        setReading(true);
+        try {
+          const { parts } = await api<{ parts: Record<string, string> }>("POST", "/api/images/compose", { split: base });
+          // "인물" stays off when gender, age and hair are there (they would contradict it).
+          const usable = Object.fromEntries(Object.entries(parts).filter(([id]) => start[id] !== SKIP));
+          setFromText(usable);
+          setChoice({ ...start, ...usable });
+        } catch {
+          // Without the reading every category stays random; the description is still kept in the prompts.
+        } finally {
+          setReading(false);
+        }
+      })
+      .catch((e) => fail(e, "풀을 불러오지 못했습니다."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const used = (id: string) => choice[id] !== SKIP;
@@ -95,11 +119,11 @@ export default function ImageRandom({ props, count, onSave, onClose }: { props: 
     if (combinations.length === 0) return setError("먼저 조합을 뽑으세요.");
     if (joinOnly) {
       // As they are: the chosen phrases of every category, in the order of the categories.
-      return setPrompts(combinations.map(clip).map((combination) => categories.map(({ id }) => combination[id]).filter(Boolean).join(", ")));
+      return setPrompts(combinations.map(clip).map((combination) => [base.trim(), ...categories.map(({ id }) => combination[id])].filter(Boolean).join(", ")));
     }
     setWorking("compose");
     try {
-      setPrompts((await api<{ prompts: string[] }>("POST", "/api/images/compose", { combinations: combinations.map(clip) })).prompts);
+      setPrompts((await api<{ prompts: string[] }>("POST", "/api/images/compose", { combinations: combinations.map(clip), base })).prompts);
     } catch (e) {
       fail(e, "프롬프트를 만들지 못했습니다.");
     } finally {
@@ -157,6 +181,7 @@ export default function ImageRandom({ props, count, onSave, onClose }: { props: 
       </button>
     </div>
     <div className="modal-body">
+      {base.trim() && <p className="hint"><strong>그림 설명이 있습니다.</strong> 그 내용은 모든 프롬프트에 그대로 유지하고, 설명에 없는 항목만 무작위로 채웁니다. 설명에서 읽은 항목은 아래 목록에 "설명에서: ..."로 들어가며, 바꾸거나 "무작위"로 되돌릴 수 있습니다. {reading && "설명을 읽는 중..."} 모두 무작위로 하려면 그림 설명을 비우고 다시 여세요.</p>}
       <span className="hint">인물, 의상, 표정, 동작, 배경, 구도, 조명 같은 항목을 무작위로 섞어 그림을 만듭니다. 항목마다 "무작위", "쓰지 않음", 또는 늘 같은 문구로 정할 수 있습니다. 장수와 크기는 만들기 화면의 값을 씁니다. 성별·나이·머리 항목이 있으면 "인물" 항목은 처음에 "쓰지 않음"으로 시작합니다(서로 어긋나지 않게).</span>
 
       <div className="fields" style={{ marginTop: 14 }}>
@@ -166,7 +191,12 @@ export default function ImageRandom({ props, count, onSave, onClose }: { props: 
             <select id={`mix-${id}`} value={choice[id] ?? RANDOM} onChange={(event) => setChoice((current) => ({ ...current, [id]: event.target.value }))}>
               <option value={RANDOM}>무작위</option>
               <option value={SKIP}>쓰지 않음</option>
-              {phrases.filter((phrase) => !lockedGender || !phrase.for || phrase.for === lockedGender).map((phrase) => (
+              {fromText[id] && !phrases.some((phrase) => phrase.text === fromText[id]) && (
+                <option value={fromText[id]} title={fromText[id]}>
+                  설명에서: {shorten(fromText[id], 40)}
+                </option>
+              )}
+              {phrases.filter((phrase) => fitsGender(phrase, lockedGender)).map((phrase) => (
                 <option key={phrase.text} value={phrase.text} title={phrase.text}>
                   {shorten(phrase.text, 40)}
                 </option>
@@ -237,6 +267,7 @@ export default function ImageRandom({ props, count, onSave, onClose }: { props: 
                   <option value="">공통</option>
                   <option value="woman">여성</option>
                   <option value="man">남성</option>
+                  <option value={NO_PERSON}>기타 (사람 없음)</option>
                 </select>
                 <input type="number" aria-label="가중치" title="가중치" min={0} max={100} step={0.5} value={phrase.weight} onChange={(event) => setPhrase(index, row, { weight: Number(event.target.value) })} />
                 <button className="icon-btn" type="button" aria-label="문구 지우기" onClick={() => setCategory(index, { phrases: category.phrases.filter((_, at) => at !== row) })}>

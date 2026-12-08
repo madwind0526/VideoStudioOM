@@ -11,7 +11,7 @@ import { isValidProjectId, resolveInside } from "./paths.mjs";
 const WRITABLE_DIRS = new Set(["studio", "artifacts", "assets"]);
 const WRITE_EXTENSIONS = new Set([".json", ".md", ".txt"]);
 const READ_EXTENSIONS = new Set([".json", ".md", ".txt", ".jsonl", ".log", ".srt"]);
-const IMAGE_PATTERN = /\.(png|jpe?g|webp)$/i;
+const IMAGE_PATTERN = /\.(png|jpe?g|webp|gif)$/i;
 const MEDIA_TYPES = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -397,8 +397,11 @@ export function createProjectStore({ getRoot, probeDuration = async () => null }
       return importFile(id, from, { exts: [".mp4", ".mov", ".webm", ".mkv"], dir: "assets/video", prefix: "source", fallback: "video", maxBytes: 2_000_000_000, what: "영상", allowed: "mp4, mov, webm, mkv" });
     },
 
-    /** Deletes one media file under assets/ together with its record. */
-    async deleteMedia(id, rel) {
+    /**
+     * Takes one media file under assets/ away together with its record. With `trash` the file goes to the trash (and can be put back with
+     * its record); without one (tests) it is erased.
+     */
+    async deleteMedia(id, rel, { trash } = {}) {
       checkAssetPath(rel);
       const dir = await projectDir(id);
       const file = await resolveInside(dir, rel);
@@ -406,9 +409,10 @@ export function createProjectStore({ getRoot, probeDuration = async () => null }
       if (!info?.isFile()) throw new HttpError(404, "파일을 찾을 수 없습니다.");
       const manifest = await resolveInside(dir, ASSETS_FILE);
       await mutex(manifest, async () => {
-        await rm(file);
         const records = await readAssets(dir);
         const key = String(rel).replace(/\\/g, "/");
+        if (trash) await trash.moveIn({ originalPath: file, trashDir: path.join(await getRoot(), ".trash", "_media"), label: `${id} · ${key}`, restore: { type: "project-media", project: id, rel: key, record: records[key] ?? null } });
+        else await rm(file);
         if (key in records) {
           delete records[key];
           await writeFileAtomic(manifest, `${JSON.stringify(records, null, 2)}\n`);

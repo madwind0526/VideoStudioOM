@@ -719,6 +719,32 @@ export function rtxGraph({ video, scale, prefix }) {
   };
 }
 
+/**
+ * Frame by frame enlarging of a piece of a video (`skip` frames in, `cap` frames long), saved as a silent mp4 (VHS_VideoCombine is "5").
+ * `workflow` "model": an upscale model (ESRGAN family) and a resize to the wanted factor; "seedvr2": the SeedVR2 video upscaler
+ * (`cap` should be 4n+1 and `resolution` is the short edge of the result). The sound is put back by the caller.
+ */
+export function videoPieceGraph({ video, workflow, model, scale, skip, cap, fps, resolution, seed, prefix }) {
+  const load = { class_type: "VHS_LoadVideo", inputs: { video, force_rate: 0, custom_width: 0, custom_height: 0, frame_load_cap: cap, skip_first_frames: skip, select_every_nth: 1, format: "None" } };
+  const save = (images) => ({ class_type: "VHS_VideoCombine", inputs: { images, frame_rate: fps, loop_count: 0, filename_prefix: prefix, format: "video/h264-mp4", pix_fmt: "yuv420p", crf: 15, save_metadata: false, trim_to_audio: false, pingpong: false, save_output: true } });
+  if (workflow === "seedvr2") {
+    return {
+      1: load,
+      2: { class_type: "SeedVR2LoadDiTModel", inputs: { model, device: "cuda:0", blocks_to_swap: 0, swap_io_components: false, offload_device: "cpu", cache_model: false, attention_mode: "sdpa" } },
+      3: { class_type: "SeedVR2LoadVAEModel", inputs: { model: "ema_vae_fp16.safetensors", device: "cuda:0", encode_tiled: true, encode_tile_size: 1024, encode_tile_overlap: 128, decode_tiled: true, decode_tile_size: 1024, decode_tile_overlap: 128, tile_debug: "false", offload_device: "cpu", cache_model: false } },
+      4: { class_type: "SeedVR2VideoUpscaler", inputs: { image: ["1", 0], dit: ["2", 0], vae: ["3", 0], seed, resolution, max_resolution: 0, batch_size: 5, uniform_batch_size: false, color_correction: "lab", temporal_overlap: 0, prepend_frames: 0, input_noise_scale: 0, latent_noise_scale: 0, offload_device: "cpu", enable_debug: false } },
+      5: save(["4", 0]),
+    };
+  }
+  return {
+    1: load,
+    2: { class_type: "UpscaleModelLoader", inputs: { model_name: model } },
+    3: { class_type: "ImageUpscaleWithModel", inputs: { upscale_model: ["2", 0], image: ["1", 0] } },
+    4: { class_type: "ImageScaleBy", inputs: { image: ["3", 0], upscale_method: "lanczos", scale_by: scale / upscaleFactor(model) } },
+    5: save(["4", 0]),
+  };
+}
+
 /** The model files of Wan Animate 2 (the Deno workflow; the paths are relative to the model folders of ComfyUI). */
 export const WAN_ANIMATE = {
   unet: "Wan2.2\\wan_animate_2_int8_convrot.safetensors",
@@ -768,4 +794,89 @@ export function wanAnimateGraph({ image, video, appearance, motion, seed, megapi
     21: { class_type: "CreateVideo", inputs: { images: ["20", 0], audio: ["7", 2], fps: ["8", 5] } },
     22: { class_type: "SaveVideo", inputs: { video: ["21", 0], filename_prefix: "video/vsom_wan_animate", format: "mp4", codec: "h264" } },
   };
+}
+
+// ---- MiniMax H3 Image (ComfyUI 0.45+: MiniMaxH3ImageConditioning). Built from the workflows "Minimax H3_image_t2i/edit" and the
+// MiniMax H3 Image Character Sheet Designer template; the API key names (images.image_1, resize_type.megapixels ...) were read from
+// the frontend's own workflow-to-API conversion.
+// ComfyUI lists models of a sub folder with a backslash.
+const SEP = String.fromCharCode(92);
+export const H3_IMAGE = {
+  unet: `MiniMaxH3${SEP}minimax_h3_image_pruned_int8_convrot.safetensors`,
+  clip: `MiniMaxH3${SEP}qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors`,
+  vae: `MiniMaxH3${SEP}minimax_h3_image_vae_fp16.safetensors`,
+  // The small language model that expands a short prompt into a long caption (optional step of both workflows).
+  expander: `MiniMaxH3${SEP}qwen3.5_9b_w4a8_gptq.safetensors`,
+};
+
+/** The shared tail: zero-out negative, KSampler (euler/simple, 6 steps, CFG 1 are the model's values), decode. The result is PreviewImage "99". */
+function h3ImageTail(wf, { cond, steps, cfg, sampler, scheduler, seed }) {
+  return {
+    ...wf,
+    29: { class_type: "UNETLoader", inputs: { unet_name: H3_IMAGE.unet, weight_dtype: "default" } },
+    30: { class_type: "CLIPLoader", inputs: { clip_name: H3_IMAGE.clip, type: "minimax", device: "default" } },
+    31: { class_type: "VAELoader", inputs: { vae_name: H3_IMAGE.vae } },
+    33: { class_type: "ConditioningZeroOut", inputs: { conditioning: ["32", 0] } },
+    38: { class_type: "KSampler", inputs: { seed, steps, cfg, sampler_name: sampler, scheduler, denoise: 1, model: ["29", 0], positive: ["32", 0], negative: ["33", 0], latent_image: ["32", 1] } },
+    42: { class_type: "VAEDecode", inputs: { samples: ["38", 0], vae: ["31", 0] } },
+    99: { class_type: "PreviewImage", inputs: { images: ["42", 0] } },
+    32: { class_type: "MiniMaxH3ImageConditioning", inputs: cond },
+  };
+}
+
+/**
+ * MiniMax H3 Image: text to image (no `images`) or edit (`images` = uploaded names; the first is the picture to edit and the prompt
+ * calls them <Picture 1>, <Picture 2> ...). With `expand` a 9B language model first rewrites the prompt into a long caption
+ * (`systemPrompt` and `taskPrompt` are the texts of the workflow; the task prompt has {input text}). An edit takes the size of the
+ * first picture scaled to `megapixels` (multiple of 32), unless width and height are given.
+ */
+export function h3ImageGraph({ prompt, images = [], width, height, megapixels = 4, steps = 6, cfg = 1, sampler = "euler", scheduler = "simple", seed, expand = false, systemPrompt = "", taskPrompt = "" }) {
+  const wf = {};
+  const cond = { clip: ["30", 0], vae: ["31", 0], prompt };
+  images.forEach((image, index) => {
+    wf[45 + index] = { class_type: "LoadImage", inputs: { image } };
+    cond[`images.image_${index + 1}`] = [String(45 + index), 0];
+  });
+  if (images.length > 0) {
+    wf[56] = { class_type: "ResizeImageMaskNode", inputs: { input: ["45", 0], resize_type: "scale total pixels", "resize_type.megapixels": megapixels, scale_method: "area" } };
+    wf[48] = { class_type: "ResizeImageMaskNode", inputs: { input: ["56", 0], resize_type: "scale to multiple", "resize_type.multiple": 32, scale_method: "area" } };
+    wf[50] = { class_type: "GetImageSize", inputs: { image: ["48", 0] } };
+    cond["images.image_1"] = ["48", 0];
+  }
+  const given = width && height;
+  cond.width = given ? Math.round(width / 32) * 32 : images.length > 0 ? ["50", 0] : 2048;
+  cond.height = given ? Math.round(height / 32) * 32 : images.length > 0 ? ["50", 1] : 2048;
+  if (expand) {
+    wf[35] = { class_type: "CLIPLoader", inputs: { clip_name: H3_IMAGE.expander, type: "minimax", device: "default" } };
+    wf[36] = { class_type: "PrimitiveStringMultiline", inputs: { value: systemPrompt } };
+    wf[39] = { class_type: "PrimitiveStringMultiline", inputs: { value: taskPrompt } };
+    wf[43] = { class_type: "PrimitiveStringMultiline", inputs: { value: prompt } };
+    wf[40] = { class_type: "StringReplace", inputs: { string: ["39", 0], find: "{input text}", replace: ["43", 0] } };
+    wf[34] = {
+      class_type: "TextGenerateV2",
+      inputs: {
+        prompt: ["40", 0], max_length: 8192, sampling_mode: "on", "sampling_mode.temperature": 1, "sampling_mode.top_k": 20, "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0,
+        "sampling_mode.repetition_penalty": 1, "sampling_mode.presence_penalty": 0, "sampling_mode.seed": seed, thinking: true, use_default_template: true, mtp: "auto",
+        clip: ["35", 0], system_prompt: ["36", 0], ...(images.length > 0 ? { "images.image1": ["48", 0] } : {}),
+      },
+    };
+    wf[44] = { class_type: "JsonExtractString", inputs: { json_string: ["34", 0], key: "expanded_caption" } };
+    cond.prompt = ["44", 0];
+  }
+  return h3ImageTail(wf, { cond, steps, cfg, sampler, scheduler, seed });
+}
+
+/**
+ * MiniMax H3 character sheet from one picture: the Character Sheet Designer node writes the prompt and the canvas size for the
+ * chosen views, H3 Image draws the sheet. `image` is the uploaded character picture, `state` the designer's state_json text.
+ * shortcut: no part references, no tiled VAE decode (the template has it off); add them when a sheet stalls at the decode.
+ */
+export function h3SheetGraph({ image, state, style = "none", useLayout = false, seed, steps = 6, cfg = 1, sampler = "euler", scheduler = "simple" }) {
+  const wf = {
+    4: { class_type: "LoadImage", inputs: { image } },
+    115: { class_type: "MiniMaxH3ImageCharacterSheetDesigner", inputs: { state_json: state, use_layout_image: useLayout, style, character_image: ["4", 0] } },
+  };
+  // Designer outputs: 0 prompt, 1 width, 2 height, 3 layout image (None when off), 4 character image.
+  const cond = { clip: ["30", 0], vae: ["31", 0], prompt: ["115", 0], width: ["115", 1], height: ["115", 2], "images.image_0": ["115", 4], ...(useLayout ? { "images.image_1": ["115", 3] } : {}) };
+  return h3ImageTail(wf, { cond, steps, cfg, sampler, scheduler, seed });
 }

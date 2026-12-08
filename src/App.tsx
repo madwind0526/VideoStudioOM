@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Clapperboard, FileText, Film, FolderOpen, Heart, Image as ImageIcon, Library, Moon, Plus, Settings as SettingsIcon, Sparkles, Sun, Wrench, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, Clapperboard, Database, FileText, Film, FolderOpen, Heart, Image as ImageIcon, Library, Moon, Plus, Settings as SettingsIcon, Sparkles, Sun, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, ApiError, mediaUrl, type ProjectSettingsView, type ProjectSummary } from "./api";
 import { BRAND } from "./brand";
@@ -7,9 +7,13 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import ProjectModal from "./components/ProjectModal";
 import VideoPlayer from "./components/VideoPlayer";
 import ResourceBar from "./components/ResourceBar";
+import TrashDialog from "./components/TrashDialog";
+import { notifyTrash, useTrashCount } from "./trash";
 import { setIn } from "./fields";
 import ImagesPage from "./pages/ImagesPage";
+import ClipShelf from "./components/ClipShelf";
 import LibraryImages from "./pages/LibraryImages";
+import DatabasePage, { DB_GROUP_LABELS, DB_SOURCES, type DbGroup, type DbSource } from "./pages/DatabasePage";
 import { LibraryPage, LikesPage } from "./pages/LibraryPage";
 import PromptLibrary from "./pages/PromptLibrary";
 import ProjectsScreen, { SECTIONS } from "./pages/ProjectWorkspace";
@@ -17,20 +21,22 @@ import SettingsPage from "./pages/SettingsPage";
 import { sendHandoff, type Handoff } from "./handoff";
 import ClipsPage, { type ClipKind } from "./pages/ClipsPage";
 import ToolsPage, { type ToolKind } from "./pages/ToolsPage";
+import UpscaleHost from "./components/UpscaleHost";
 import StartPage from "./pages/StartPage";
 import type { SectionId } from "./sections/types";
 import { useEvents } from "./useEvents";
 
-// #/create  #/projects  #/projects/<id>/<section>  #/images  #/clips/<t2v|fl2v|animate|swap>  #/library/<images|videos|prompts>[/<prompt group>]  #/likes  #/settings
-type Route = { page: "create" } | { page: "projects" } | { page: "project"; id: string; section: SectionId } | { page: "images"; tab: ImageTab } | { page: "clips"; kind: ClipKind } | { page: "tools"; tool: ToolKind } | { page: "library"; tab: LibraryTab; group: string } | { page: "likes" } | { page: "settings" };
+// #/create  #/projects  #/projects/<id>/<section>  #/images  #/clips/<t2v|fl2v|animate|swap>  #/library/<images|videos|clips|prompts>[/<prompt group>]  #/likes  #/settings
+type Route = { page: "create" } | { page: "projects" } | { page: "project"; id: string; section: SectionId } | { page: "images"; tab: ImageTab } | { page: "clips"; kind: ClipKind } | { page: "tools"; tool: ToolKind } | { page: "library"; tab: LibraryTab; group: string } | { page: "database"; src: DbSource } | { page: "likes" } | { page: "settings" };
 
 const SECTION_IDS = SECTIONS.map((section) => section.id);
 
 /** The shelves of the library menu: pictures, finished videos, and the prompt library in four groups (what is made x where). */
-type LibraryTab = "images" | "videos" | "prompts";
+type LibraryTab = "images" | "videos" | "clips" | "prompts";
 const LIBRARY_TABS: { tab: LibraryTab; label: string; icon: LucideIcon }[] = [
   { tab: "images", label: "이미지", icon: ImageIcon },
   { tab: "videos", label: "동영상", icon: Film },
+  { tab: "clips", label: "영상 clip", icon: Clapperboard },
   { tab: "prompts", label: "프롬프트", icon: FileText },
 ];
 /** The image menu: four ways to make a picture. */
@@ -50,16 +56,14 @@ const CLIP_KINDS: { kind: ClipKind; label: string }[] = [
 ];
 /** The TOOLS menu: file type changes and side by side comparisons. */
 const TOOL_KINDS: { tool: ToolKind; label: string }[] = [
-  { tool: "image-convert", label: "이미지 type 변경" },
-  { tool: "video-convert", label: "동영상 type 변경" },
+  { tool: "image-tools", label: "이미지 툴" },
+  { tool: "video-tools", label: "동영상 툴" },
   { tool: "image-compare", label: "이미지 비교" },
   { tool: "video-compare", label: "동영상 비교" },
 ];
 const PROMPT_GROUPS = [
-  { id: "image-local", label: "이미지-Local" },
-  { id: "video-local", label: "동영상-Local" },
-  { id: "image-api", label: "이미지-API" },
-  { id: "video-api", label: "동영상-API" },
+  { id: "image-local", label: "이미지" },
+  { id: "video-local", label: "동영상" },
 ];
 
 function parseRoute(): Route {
@@ -72,7 +76,8 @@ function parseRoute(): Route {
   const [head, id, section] = parts;
   if (head === "projects") return id ? { page: "project", id, section: SECTION_IDS.includes(section as SectionId) ? (section as SectionId) : "title" } : { page: "projects" };
   if (head === "library") return { page: "library", tab: LIBRARY_TABS.some((item) => item.tab === id) ? (id as LibraryTab) : "videos", group: PROMPT_GROUPS.some((item) => item.id === section) ? section : PROMPT_GROUPS[0].id };
-  if (head === "tools") return { page: "tools", tool: TOOL_KINDS.some((item) => item.tool === id) ? (id as ToolKind) : "image-convert" };
+  if (head === "database") return { page: "database", src: DB_SOURCES.some((item) => item.id === id) ? (id as DbSource) : DB_SOURCES[0].id };
+  if (head === "tools") return { page: "tools", tool: TOOL_KINDS.some((item) => item.tool === id) ? (id as ToolKind) : id === "video-convert" ? "video-tools" : "image-tools" };
   if (head === "clips") return { page: "clips", kind: CLIP_KINDS.some((item) => item.kind === id) ? (id as ClipKind) : "fl2v" };
   if (head === "images") return { page: "images", tab: IMAGE_TABS.some((item) => item.tab === id) ? (id as ImageTab) : "make" };
   if (head === "likes" || head === "settings") return { page: head };
@@ -84,11 +89,14 @@ function hashOf(route: Route): string {
   if (route.page === "clips") return `#/clips/${route.kind}`;
   if (route.page === "images") return `#/images/${route.tab}`;
   if (route.page === "tools") return `#/tools/${route.tool}`;
+  if (route.page === "database") return `#/database/${route.src}`;
   if (route.page === "library") return `#/library/${route.tab}${route.tab === "prompts" ? `/${route.group}` : ""}`;
   return `#/${route.page}`;
 }
 
-type NavKey = "create" | "projects" | "images" | "clips" | "library" | "tools" | "likes";
+type NavKey = "create" | "projects" | "images" | "clips" | "library" | "dbImage" | "dbVideo" | "tools" | "likes";
+/** The two DataBase menus and the group of shelves each one opens. */
+const DB_NAV: Partial<Record<NavKey, DbGroup>> = { dbImage: "image", dbVideo: "video" };
 const NAV: { key: NavKey; label: string; icon: LucideIcon }[] = [
   { key: "create", label: "만들기", icon: Sparkles },
   { key: "projects", label: "프로젝트", icon: FolderOpen },
@@ -96,10 +104,12 @@ const NAV: { key: NavKey; label: string; icon: LucideIcon }[] = [
   { key: "images", label: "이미지", icon: ImageIcon },
   { key: "clips", label: "영상 clip", icon: Clapperboard },
   { key: "library", label: "라이브러리", icon: Library },
+  { key: "dbImage", label: DB_GROUP_LABELS.image, icon: Database },
+  { key: "dbVideo", label: DB_GROUP_LABELS.video, icon: Database },
   { key: "tools", label: "TOOLS", icon: Wrench },
 ];
 
-const PAGE_LABELS: Record<Route["page"], string> = { create: "만들기", projects: "프로젝트", project: "프로젝트", images: "이미지", clips: "영상 clip", tools: "TOOLS", library: "라이브러리", likes: "좋아요", settings: "설정" };
+const PAGE_LABELS: Record<Route["page"], string> = { create: "만들기", projects: "프로젝트", project: "프로젝트", images: "이미지", clips: "영상 clip", tools: "TOOLS", library: "라이브러리", database: "DataBase", likes: "좋아요", settings: "설정" };
 const RECENT_LIMIT = 6;
 
 // localStorage can throw (private window, blocked site data); the app must work without it.
@@ -135,15 +145,22 @@ export default function App() {
   const [currentId, setCurrentId] = useState<string | null>(() => remembered("currentProject"));
   const [recentIds, setRecentIds] = useState<string[]>(() => rememberedList("recentProjects"));
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [upscaling, setUpscaling] = useState<{ id: string; path: string } | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [projectView, setProjectView] = useState<ProjectSettingsView | null>(null);
   const [message, setMessage] = useState("준비됨");
+  // Pressing the refresh icon beside a make screen's title remounts that screen (the counter is part of its key).
+  const [resets, setResets] = useState(0);
+  const resetPage = () => setResets((count) => count + 1);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [dbOpen, setDbOpen] = useState<Partial<Record<NavKey, boolean>>>({});
   const [clipsOpen, setClipsOpen] = useState(false);
   const [imagesOpen, setImagesOpen] = useState(false);
   const [promptsOpen, setPromptsOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const trashCount = useTrashCount();
   const [jobTick, setJobTick] = useState(0);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = remembered("theme");
@@ -223,12 +240,18 @@ export default function App() {
 
   const playerProject = projects.find((project) => project.id === playerId);
 
+  // The enlarge icon of a library card: the video of that project.
+  const upscaleOf = (id: string) => {
+    const video = projects.find((project) => project.id === id)?.video;
+    if (video) setUpscaling({ id, path: video });
+  };
   const openProject = (id: string, section: SectionId = "title") => go({ page: "project", id, section });
 
   async function deleteProject(id: string) {
     try {
       await api("DELETE", `/api/projects/${encodeURIComponent(id)}`);
-      setMessage("프로젝트를 지웠습니다. (projects/.trash로 옮겨짐)");
+      setMessage("프로젝트를 휴지통으로 보냈습니다.");
+      notifyTrash();
       // The project that was open is gone: back to the list.
       if (route.page === "project" && route.id === id) go({ page: "projects" });
       reload();
@@ -277,7 +300,8 @@ export default function App() {
     else return setMessage("먼저 프로젝트를 열어 주세요.");
     sendHandoff(handoff);
   };
-  const activeNav: NavKey | null = route.page === "project" ? "projects" : route.page === "settings" ? null : route.page;
+  const activeNav: NavKey | null =
+    route.page === "project" ? "projects" : route.page === "settings" ? null : route.page === "database" ? (DB_SOURCES.find((item) => item.id === route.src)?.group === "video" ? "dbVideo" : "dbImage") : route.page;
   const openedProject = route.page === "project" ? projects.find((project) => project.id === route.id) : undefined;
 
   return (
@@ -299,15 +323,24 @@ export default function App() {
               <button
                 className="nav-item"
                 type="button"
-                aria-current={key === activeNav && !(key === "library" && libraryOpen) && !(key === "images" && imagesOpen) && !(key === "clips" && clipsOpen) && !(key === "tools" && toolsOpen) ? "page" : undefined}
-                aria-expanded={key === "library" ? libraryOpen : key === "images" ? imagesOpen : key === "clips" ? clipsOpen : key === "tools" ? toolsOpen : undefined}
-                onClick={() => (key === "library" ? setLibraryOpen(!libraryOpen) : key === "images" ? setImagesOpen(!imagesOpen) : key === "clips" ? setClipsOpen(!clipsOpen) : key === "tools" ? setToolsOpen(!toolsOpen) : go({ page: key }))}
+                aria-current={key === activeNav && !(key === "library" && libraryOpen) && !(key === "images" && imagesOpen) && !(key === "clips" && clipsOpen) && !(key === "tools" && toolsOpen) && !(DB_NAV[key] && dbOpen[key]) ? "page" : undefined}
+                aria-expanded={DB_NAV[key] ? Boolean(dbOpen[key]) : key === "library" ? libraryOpen : key === "images" ? imagesOpen : key === "clips" ? clipsOpen : key === "tools" ? toolsOpen : undefined}
+                onClick={() => (DB_NAV[key] ? setDbOpen((current) => ({ ...current, [key]: !current[key] })) : key === "library" ? setLibraryOpen(!libraryOpen) : key === "images" ? setImagesOpen(!imagesOpen) : key === "clips" ? setClipsOpen(!clipsOpen) : key === "tools" ? setToolsOpen(!toolsOpen) : go({ page: key as "create" | "projects" | "likes" }))}
               >
                 <Icon size={18} />
                 <span className="nav-text">{label}</span>
                 {key === "create" && <Plus size={15} className="nav-plus" />}
-                {(key === "library" || key === "images" || key === "clips" || key === "tools") && ((key === "library" ? libraryOpen : key === "images" ? imagesOpen : key === "clips" ? clipsOpen : toolsOpen) ? <ChevronDown size={15} className="nav-plus" /> : <ChevronRight size={15} className="nav-plus" />)}
+                {(key === "library" || Boolean(DB_NAV[key]) || key === "images" || key === "clips" || key === "tools") && ((DB_NAV[key] ? Boolean(dbOpen[key]) : key === "library" ? libraryOpen : key === "images" ? imagesOpen : key === "clips" ? clipsOpen : toolsOpen) ? <ChevronDown size={15} className="nav-plus" /> : <ChevronRight size={15} className="nav-plus" />)}
               </button>
+              {DB_NAV[key] && dbOpen[key] && (
+                <div className="nav-sub">
+                  {DB_SOURCES.filter((item) => item.group === DB_NAV[key]).map((item) => (
+                    <button key={item.id} className="nav-sub-item" type="button" aria-current={route.page === "database" && route.src === item.id ? "page" : undefined} onClick={() => go({ page: "database", src: item.id })}>
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {key === "tools" && toolsOpen && (
                 <div className="nav-sub">
                   {TOOL_KINDS.map((item) => (
@@ -437,9 +470,9 @@ export default function App() {
             notify={setMessage}
           />
         )}
-        {route.page === "tools" && <ToolsPage key={route.tool} tool={route.tool} jobTick={jobTick} notify={setMessage} />}
-        {route.page === "clips" && <ClipsPage key={route.kind} kind={route.kind} jobTick={jobTick} notify={setMessage} />}
-        {route.page === "images" && <ImagesPage key={route.tab} tab={route.tab} jobTick={jobTick} notify={setMessage} />}
+        {route.page === "tools" && <ToolsPage key={`${route.tool}-${resets}`} tool={route.tool} jobTick={jobTick} notify={setMessage} onReset={resetPage} />}
+        {route.page === "clips" && <ClipsPage key={`${route.kind}-${resets}`} kind={route.kind} jobTick={jobTick} notify={setMessage} onReset={resetPage} />}
+        {route.page === "images" && <ImagesPage key={`${route.tab}-${resets}`} tab={route.tab} jobTick={jobTick} notify={setMessage} onReset={resetPage} />}
         {route.page === "library" && route.tab === "images" && <LibraryImages jobTick={jobTick} notify={setMessage} onSend={sendFromLibrary} />}
         {route.page === "library" && route.tab === "prompts" && <PromptLibrary
             key={route.group}
@@ -447,16 +480,28 @@ export default function App() {
             notify={setMessage}
             onSend={sendFromLibrary}
           />}
-        {route.page === "library" && route.tab === "videos" && <LibraryPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "videos")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onNew={() => go({ page: "create" })} />}
-        {route.page === "likes" && <LikesPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "videos")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} />}
+        {route.page === "library" && route.tab === "videos" && <LibraryPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "videos")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onNew={() => go({ page: "create" })} onUpscale={upscaleOf} />}
+        {route.page === "library" && route.tab === "clips" && (
+          <div className="page">
+            <ClipShelf jobTick={jobTick} notify={setMessage} />
+          </div>
+        )}
+        {route.page === "database" && <DatabasePage key={route.src} src={route.src} notify={setMessage} onSend={sendFromLibrary} jobTick={jobTick} />}
+        {route.page === "likes" && <LikesPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "videos")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onUpscale={upscaleOf} />}
         {route.page === "settings" && <SettingsPage notify={setMessage} onSaved={reload} />}
         </ErrorBoundary>
+        {upscaling && <UpscaleHost projectId={upscaling.id} path={upscaling.path} kind="video" jobTick={jobTick} notify={setMessage} onClose={() => setUpscaling(null)} />}
       </main>
 
       <footer className="status">
         <span className="msg">{connected ? message : "서버에 연결할 수 없습니다. 연결을 다시 시도합니다."}</span>
         <span>{projects.length}개 프로젝트</span>
+        <button className="trash-btn" type="button" title={trashCount > 0 ? `휴지통 (${trashCount}개)` : "휴지통 (비어 있음)"} aria-label={`휴지통 ${trashCount}개`} onClick={() => setTrashOpen(true)}>
+          <Trash2 size={15} />
+          {trashCount > 0 && <span className="trash-badge">{trashCount > 99 ? "99+" : trashCount}</span>}
+        </button>
       </footer>
+      {trashOpen && <TrashDialog notify={setMessage} onClose={() => setTrashOpen(false)} />}
 
       {playerProject?.video && <VideoPlayer src={mediaUrl(playerProject.id, playerProject.video)} poster={playerProject.poster ? mediaUrl(playerProject.id, playerProject.poster) : undefined} title={playerProject.title} onClose={() => setPlayerId(null)} />}
 

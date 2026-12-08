@@ -1,6 +1,6 @@
 import { Copy, FileText, Star, FolderInput, RefreshCw, Send, Sparkles, Image as ImageIcon, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, mediaUrl, type ProjectDetail, type ProjectSettingsView } from "../api";
+import { api, ApiError, mediaUrl, posterUrl, type ProjectDetail, type ProjectSettingsView } from "../api";
 import { ascending } from "../sortOptions";
 import { useModelChoice, samplingInputs, type ModelChoice } from "../components/ModelPicker";
 import { namesRatio, sizeFromPrompt, type ImageSize } from "../imageSizes";
@@ -21,6 +21,8 @@ export interface PromptItem {
   title: string;
   text: string;
   thumb?: string;
+  /** The thumbnail's file does not exist (its job was stopped): the prompt counts as having no picture. */
+  thumbMissing?: boolean;
   note?: string;
   createdAt?: string;
 }
@@ -34,10 +36,13 @@ interface LibraryData {
   defaultDir: string;
 }
 
+/** Whether the card has a picture (or clip) to show. */
+const hasPicture = (item: PromptItem) => Boolean(item.thumb) && !item.thumbMissing;
+
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 /** Pop-up that shows a picture (or a placeholder) with its prompt; `actions` are the buttons of the footer. */
-export function PromptViewer({ title, src, text, onClose, actions, children }: { title: ReactNode; src: string | null; text: string; onClose: () => void; actions?: ReactNode; children?: ReactNode }) {
+export function PromptViewer({ title, src, text, onClose, actions, children, video }: { title: ReactNode; src: string | null; text: string; onClose: () => void; actions?: ReactNode; children?: ReactNode; video?: boolean }) {
   const [zoom, setZoom] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && (zoom ? setZoom(false) : onClose());
@@ -55,8 +60,8 @@ export function PromptViewer({ title, src, text, onClose, actions, children }: {
           </button>
         </div>
         <div className="modal-body">
-          {src && isVideoFile(src.split("?")[0]) && <video src={src} controls preload="metadata" style={{ width: "100%", borderRadius: 8, background: "#000" }} />}
-          {src && !isVideoFile(src.split("?")[0]) && (
+          {src && (video || isVideoFile(src.split("?")[0])) && <video src={src} controls preload="metadata" style={{ width: "100%", borderRadius: 8, background: "#000" }} />}
+          {src && !(video || isVideoFile(src.split("?")[0])) && (
             <div className="picture-view">
               <img src={src} alt="" style={{ cursor: "zoom-in" }} title="누르면 원본 크기로 봅니다." onClick={() => setZoom(true)} />
             </div>
@@ -219,7 +224,7 @@ async function makeThumbs(items: PromptItem[], model: ModelChoice, options: { si
   return made.length;
 }
 
-/** The prompts of one shelf (image/video x Local/API) as cards with a thumbnail; a click shows the prompt. */
+/** The prompts of one shelf (이미지, 동영상) as cards with a thumbnail; a click shows the prompt. */
 export default function PromptLibrary({ group, notify, onSend }: { group: string; notify: (text: string) => void; onSend: (handoff: Handoff) => void }) {
   const [data, setData] = useState<LibraryData | null>(null);
   const [error, setError] = useState("");
@@ -241,6 +246,20 @@ export default function PromptLibrary({ group, notify, onSend }: { group: string
       .catch((e) => setError(errorText(e, "프롬프트 라이브러리를 열지 못했습니다.")));
   }, []);
   useEffect(load, [load]);
+  // Work that was stopped (a batch cut off by a restart) waits to be continued or dropped; the prompt library shows it like the make screens do.
+  const [paused, setPaused] = useState(0);
+  const loadPaused = useCallback(() => {
+    api<{ paused: number }>("GET", "/api/jobs").then((jobs) => setPaused(jobs.paused)).catch(() => undefined);
+  }, []);
+  useEffect(loadPaused, [loadPaused]);
+  const settle = (discard: boolean) =>
+    api("POST", discard ? "/api/jobs/discard" : "/api/jobs/resume")
+      .then(() => {
+        notify(discard ? "중단된 작업을 버렸습니다." : "중단된 작업을 이어서 만듭니다. 끝나면 카드에 나타납니다.");
+        loadPaused();
+        load();
+      })
+      .catch((e) => notify(errorText(e, "처리하지 못했습니다.")));
 
   const send = (item: PromptItem) => onSend(item.group.startsWith("image-") ? { kind: "image", tab: "make", prompt: item.text, image: item.thumb } : { kind: "clip", prompt: item.text });
   const remove = (item: PromptItem) => {
@@ -266,6 +285,22 @@ export default function PromptLibrary({ group, notify, onSend }: { group: string
 
   return (
     <div className="page">
+      {paused > 0 && (
+        <div className="jobs" style={{ marginBottom: 18 }}>
+          <article className="job interrupted">
+            <div className="job-head">
+              <strong>중단된 작업 {paused}개</strong>
+              <span className="job-label">이미지 만들기가 중간에 끊겼습니다. 멈춘 곳부터 이어서 만들 수 있어요.</span>
+              <button className="btn primary" type="button" onClick={() => void settle(false)}>
+                이어서 만들기
+              </button>
+              <button className="btn" type="button" onClick={() => void settle(true)}>
+                버리기
+              </button>
+            </div>
+          </article>
+        </div>
+      )}
       <div className="page-head tight">
         <div>
           <div className="kicker">프롬프트 라이브러리</div>
@@ -275,7 +310,7 @@ export default function PromptLibrary({ group, notify, onSend }: { group: string
           </h1>
         </div>
         <div className="pl-actions">
-          <button className="btn" type="button" disabled={inGroup.every((item) => item.thumb)} onClick={() => setBulk(true)} title={group.startsWith("image-") ? "썸네일이 없는 프롬프트를 T2I로 한 장씩 만들어 썸네일로 붙입니다." : "영상이 없는 프롬프트를 T2V로 한 편씩 만들어 카드에 붙입니다."}>
+          <button className="btn" type="button" disabled={inGroup.every(hasPicture)} onClick={() => setBulk(true)} title={group.startsWith("image-") ? "썸네일이 없는 프롬프트를 T2I로 한 장씩 만들어 썸네일로 붙입니다." : "영상이 없는 프롬프트를 T2V로 한 편씩 만들어 카드에 붙입니다."}>
             <Sparkles size={15} /> {group.startsWith("image-") ? "이미지 없는 것 만들기" : "동영상 없는 것 만들기"}
           </button>
           <button className="btn" type="button" onClick={() => setImporting(true)}>
@@ -301,7 +336,7 @@ export default function PromptLibrary({ group, notify, onSend }: { group: string
           {items.map((item) => (
             <div key={item.id} className="pl-card">
               <button className="pl-main" type="button" title={item.title} onClick={() => setOpen(item)}>
-                <span className="pl-thumb">{item.thumb ? isVideoFile(item.thumb) ? <video src={mediaUrl(IMAGE_LIBRARY, item.thumb)} muted preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Thumb src={mediaUrl(IMAGE_LIBRARY, item.thumb)} /> : <FileText size={28} />}</span>
+                <span className="pl-thumb">{hasPicture(item) && item.thumb ? isVideoFile(item.thumb) ? <Thumb src={posterUrl(IMAGE_LIBRARY, item.thumb)} /> : <Thumb src={mediaUrl(IMAGE_LIBRARY, item.thumb)} /> : <FileText size={28} />}</span>
                 <strong>{item.title}</strong>
                 <span className="pl-snippet">{item.text}</span>
               </button>
@@ -328,7 +363,7 @@ export default function PromptLibrary({ group, notify, onSend }: { group: string
 
       {open && <ItemDialog item={open} onSend={onSend} groups={data.groups} onClose={() => setOpen(null)} onChanged={load} notify={notify} />}
       {adding && <AddDialog group={group} label={label} onClose={() => setAdding(false)} onAdded={() => { setAdding(false); load(); }} />}
-      {bulk && <BulkDialog video={group.startsWith("video-")} items={inGroup.filter((item) => !item.thumb)} onClose={() => setBulk(false)} onDone={load} notify={notify} />}
+      {bulk && <BulkDialog video={group.startsWith("video-")} items={inGroup.filter((item) => !hasPicture(item))} onClose={() => setBulk(false)} onDone={load} notify={notify} />}
       {importing && <ImportDialog defaultDir={data.defaultDir} onClose={() => setImporting(false)} onDone={load} notify={notify} />}
     </div>
   );
@@ -364,7 +399,7 @@ function ItemDialog({ item, onSend, groups, onClose, onChanged, notify }: { item
       {!picking && (
       <PromptViewer
         title={item.title}
-        src={item.thumb ? mediaUrl(IMAGE_LIBRARY, item.thumb) : null}
+        src={hasPicture(item) && item.thumb ? mediaUrl(IMAGE_LIBRARY, item.thumb) : null}
         text={item.text}
         onClose={onClose}
         actions={
@@ -521,7 +556,7 @@ function ImportDialog({ defaultDir, onClose, onDone, notify }: { defaultDir: str
             <label htmlFor="pl-dir">폴더 (.txt, .md 파일)</label>
             <input id="pl-dir" value={dir} disabled={busy} onChange={(event) => setDir(event.target.value)} />
           </div>
-          <p className="hint">파일을 빈 줄 두 줄 이상으로 나눠 프롬프트로 읽고, LLM이 이미지/동영상, Local/API로 나눠 제목을 붙입니다. 프롬프트가 아닌 글(링크, 설치 메모 등)은 뺍니다. 이미 들어 있는 프롬프트는 다시 넣지 않습니다. 글이 많으면 몇 분 걸릴 수 있습니다.</p>
+          <p className="hint">파일을 빈 줄 두 줄 이상으로 나눠 프롬프트로 읽고, LLM이 이미지와 동영상으로 나눠 제목을 붙입니다. 프롬프트가 아닌 글(링크, 설치 메모 등)은 뺍니다. 이미 들어 있는 프롬프트는 다시 넣지 않습니다. 글이 많으면 몇 분 걸릴 수 있습니다.</p>
           {result && (
             <p className="hint">
               파일 {result.files}개, 글 덩어리 {result.blocks}개 중 {result.added}개를 넣었고 {result.skipped}개는 프롬프트가 아니라서 뺐습니다.

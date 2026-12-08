@@ -121,9 +121,9 @@ test("paths outside the allowed folders are found; speech is split in sentences 
 });
 
 const run = (tool, inputs, comfy, extra = {}) =>
-  runTool({ tool, inputs, connections: { comfyUrl: comfy.url, refUrl: comfy.url, refDir: "x", songyueUrl: "http://127.0.0.1:9", songyueDir: "x" }, deps: { ensure: async () => undefined, ...extra } });
+  runTool({ tool, inputs, connections: { comfyUrl: comfy.url, comfyDir: "x", songyueUrl: "http://127.0.0.1:9", songyueDir: "x" }, deps: { ensure: async () => undefined, ...extra } });
 
-test("describe_image: the picture is uploaded to Rev0 and the text of the QwenVL node comes back", async () => {
+test("describe_image: the picture is uploaded to ComfyUI and the text of the QwenVL node comes back", async () => {
   const comfy = await fakeComfy({ nodes: { AILab_QwenVL: loader("model_name", [QWENVL.model, "Qwen3-VL-2B-Instruct"]) }, outputs: { 6: { text: ["  A girl on a beach.  "] } } });
   const dir = await tmp();
   try {
@@ -482,7 +482,7 @@ test("motion continuation: with the latent of the clip before the clip continues
     const picture = path.join(dir, "a.png");
     ffmpeg("-f", "lavfi", "-i", "color=c=green:s=64x48", "-frames:v", "1", picture);
     const comfy = await fakeComfy({ nodes: { UNETLoader: loader("unet_name", [H3.refUnets.turbo]) }, outputs: { 15: { video: [{ filename: "r.mp4" }] } }, files: { "r.mp4": await readFile(clip) } });
-    const connections = { comfyUrl: comfy.url, refUrl: comfy.url, refDir: path.join(dir, "rev0"), songyueUrl: "http://127.0.0.1:9", songyueDir: "x" };
+    const connections = { comfyUrl: comfy.url, comfyDir: path.join(dir, "rev0"), songyueUrl: "http://127.0.0.1:9", songyueDir: "x" };
     const call = (output) => runTool({ tool: "h3_reference_video", inputs: { prompt: "go on", reference_image_paths: [picture], first_frame_video_path: before, continue_mode: "motion", duration_seconds: 3, width: 64, height: 48, upscale: false, model: "turbo", output_path: output }, connections, deps: { ensure: async () => undefined } });
     // No latent next to the clip before: falls back to its last picture.
     const plain = await call(path.join(dir, "assets", "video", "clip-2.mp4"));
@@ -524,7 +524,7 @@ test("motion continuation, image to video: a clip without pictures pins the clip
     await mkdir(path.dirname(before), { recursive: true });
     await copyFile(clip, before);
     const comfy = await fakeComfy({ nodes: { UNETLoader: loader("unet_name", [H3.unet]) }, outputs: { 15: { video: [{ filename: "r.mp4" }] } }, files: { "r.mp4": await readFile(clip) } });
-    const connections = { comfyUrl: "http://127.0.0.1:9", refUrl: comfy.url, refDir: path.join(dir, "rev0"), songyueUrl: "http://127.0.0.1:9", songyueDir: "x" };
+    const connections = { comfyUrl: comfy.url, comfyDir: path.join(dir, "rev0"), songyueUrl: "http://127.0.0.1:9", songyueDir: "x" };
     const call = (extra) => runTool({ tool: "h3_local_video", inputs: { prompt: "go on", first_frame_video_path: before, continue_mode: "motion", duration_seconds: 3, width: 64, height: 48, upscale: false, ...extra }, connections, deps: { ensure: async () => undefined } });
     await writeFile(path.join(dir, "assets", "video", "clip-1.latent"), "LATENT");
     const motion = await call({ output_path: path.join(dir, "assets", "video", "clip-2.mp4") });
@@ -536,8 +536,9 @@ test("motion continuation, image to video: a clip without pictures pins the clip
     const last = path.join(dir, "last.png");
     ffmpeg("-f", "lavfi", "-i", "color=c=blue:s=64x48", "-frames:v", "1", last);
     const fl2v = await call({ last_frame_path: last, output_path: path.join(dir, "assets", "video", "clip-3.mp4") });
+    assert.equal(fl2v.ok, true, JSON.stringify(fl2v));
+    assert.equal(comfy.seen.prompts.at(-1)[75], undefined, "with a last picture the motion nodes are not used");
     comfy.close();
-    assert.equal(fl2v.ok, false, "no ComfyUI on 8190 in this test: it must not have used Rev0");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

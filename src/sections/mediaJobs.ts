@@ -1,5 +1,7 @@
 import { resolveSize } from "../../shared/settings.mjs";
+import { videoModelOf, videoToolFor } from "../../shared/videoModels.mjs";
 import { api, type Settings } from "../api";
+import { notifyTrash } from "../trash";
 
 export type MakeKind = "image" | "sheet" | "voice" | "sfx" | "instrumental" | "vocal" | "t2v" | "i2v" | "fl2v" | "s2v" | "r2v";
 
@@ -40,6 +42,8 @@ export const audioKindOf = (kinds: Record<string, string> | null | undefined, id
 /** How a generated file was made. Saved next to the file so it can be made again. */
 export interface Recipe {
   kind: MakeKind;
+  /** The video model that made a clip (ids of shared/videoModels.mjs). */
+  videoModel?: string;
   /** Picture or motion description (image, video), the spoken line (voice), the sound description in English (sfx) or style tags (instrumental, vocal). */
   prompt: string;
   /** Words to sing (vocal). */
@@ -126,12 +130,25 @@ export const editPrompt = (text: string, count: number, mode: RefMode = "person"
   return `Fill <image1> with a completely new picture. ${keep}${posing} ${text}`;
 };
 
+/** The kinds of recipe that make a clip. */
+const isClip = (kind: MakeKind) => ["t2v", "i2v", "fl2v", "s2v", "r2v"].includes(kind);
+
 /** The project image models that the shared T2I tool makes (the ids of shared/imageModels.mjs). */
 const T2I_MODELS: string[] = ["zimage-turbo", "qwen-image-2512", "flux2-klein"];
+/** The ids that mean MiniMax H3 Image (the project setting, the model list of the image menu, and the old name). */
+const H3_IMAGE_MODELS: string[] = ["minimax-h3-image", "minimax-h3-t2i", "minimax-h3-edit", "h3-still"];
 
 /** The job for one recipe, built from the current settings. The result goes to `output` (a project-relative path). */
 export function makeItem(settings: Settings, recipe: Recipe, output: string): MakeItem | string {
   const item = buildItem(settings, recipe, output);
+  // The clip is made by the tool of the chosen video model for this kind of clip.
+  if (typeof item !== "string" && isClip(recipe.kind)) {
+    const model = videoModelOf(settings.video.model);
+    const tool = videoToolFor(model.id, recipe.kind);
+    if (!model.ready || !tool) return `${model.label}은(는) 아직 연결되지 않아 영상을 만들 수 없습니다. 설정에서 영상 모델을 MiniMax H3 Turbo로 바꾸세요.`;
+    item.tool = tool;
+    item.record = { ...item.record, videoModel: model.id };
+  }
   if (typeof item === "string" || (item.tool !== "h3_local_video" && item.tool !== "h3_reference_video")) return item;
   const method = recipe.video ?? {};
   const tiled = method.tiled ?? settings.video.tiled;
@@ -191,10 +208,10 @@ function buildItem(settings: Settings, recipe: Recipe, output: string): MakeItem
     return { tool: "comfyui_krea_control", label: text, record: recipe, inputs: { control: recipe.imageModel === "krea2-pose" ? "pose" : "depth", prompt: text, control_image_path: recipe.controlFrom, ...(recipe.sampling ?? {}), output_path: output } };
   }
   // A picture without a model of its own is made with the project's image model (Krea 2 Turbo has its own tool and LoRAs).
-  const imageModel = recipe.imageModel ?? (T2I_MODELS.includes(settings.defaults.imageModel) || settings.defaults.imageModel === "h3-still" ? settings.defaults.imageModel : undefined);
-  // H3 still: a 5-frame H3 clip of which the first frame is kept.
-  if (recipe.kind === "image" && imageModel === "h3-still") {
-    return { tool: "h3_still", label: text, record: { ...recipe, imageModel }, inputs: { prompt: text, width: size.image[0], height: size.image[1], ...sceneLoras, output_path: output } };
+  const imageModel = recipe.imageModel ?? (T2I_MODELS.includes(settings.defaults.imageModel) || H3_IMAGE_MODELS.includes(settings.defaults.imageModel) ? settings.defaults.imageModel : undefined);
+  // MiniMax H3 Image (its own tool; it takes no LoRAs). The old "h3-still" meant the first frame of an H3 clip; it now means this model.
+  if (recipe.kind === "image" && imageModel && H3_IMAGE_MODELS.includes(imageModel)) {
+    return { tool: "h3_image", label: text, record: { ...recipe, imageModel: "minimax-h3-image" }, inputs: { prompt: text, width: size.image[0], height: size.image[1], ...(recipe.sampling ?? {}), output_path: output } };
   }
   if (recipe.kind === "image" && imageModel && imageModel !== "krea2-turbo") {
     return { tool: "comfyui_t2i", label: text, record: { ...recipe, imageModel }, inputs: { model: imageModel, prompt: text, width: size.image[0], height: size.image[1], ...(recipe.sampling ?? {}), output_path: output } };
@@ -282,6 +299,12 @@ export function upscaleItem(file: string, record: Recipe, scale: number, how: { 
   return { tool: "image_upscale", label: `확대 ×${scale}`, record, final: true, candidateOf: file, inputs };
 }
 
+/** The job that enlarges a video (RTX 2-pass); the result is a new file next to the clip. */
+export function videoUpscaleItem(file: string, scale: number, how: { workflow?: string; model?: string; target?: number } = {}): MakeItem {
+  const name = file.slice(file.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "");
+  return { tool: "video_upscale", label: how.target ? `영상 확대 ${how.target}px` : `영상 확대 ×${scale}`, record: { kind: "video", prompt: "" } as never, inputs: { video_path: file, ...(how.target ? { target: how.target } : { scale }),...(how.workflow && how.workflow !== "rtx" ? { workflow: how.workflow, model: how.model } : {}), output_path: `assets/video/up-${name}-${stamp()}.mp4` } } as MakeItem;
+}
+
 /** How a picture is enlarged: the scale, and the workflow with its model (RTX when none). */
 export interface UpscaleHow {
   scale: number;
@@ -316,7 +339,12 @@ export const arrangePictures = (projectId: string, body: { moves: { from: string
   api<{ copied: number; aside: number }>("POST", `/api/projects/${encodeURIComponent(projectId)}/arrange`, body);
 export const importAudio = (projectId: string, from: string) => api<{ path: string }>("POST", `/api/projects/${encodeURIComponent(projectId)}/import`, { from, kind: "audio" }).then((data) => data.path);
 
-export const deleteMedia = (projectId: string, rel: string) => api("DELETE", `/api/projects/${encodeURIComponent(projectId)}/media?path=${encodeURIComponent(rel)}`);
+/** Sends a file of a project to the trash (it can be put back from there, with its record). */
+export const deleteMedia = (projectId: string, rel: string) =>
+  api("DELETE", `/api/projects/${encodeURIComponent(projectId)}/media?path=${encodeURIComponent(rel)}`).then((result) => {
+    notifyTrash();
+    return result;
+  });
 
 export interface JoinOptions {
   colorMatch?: boolean;

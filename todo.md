@@ -19,7 +19,7 @@
   - 모션 이어받기는 Rev0의 `MiniMaxH3MotionContext*` 노드. 이어지는 클립은 39프레임 더 만들고 잘라 낸다 (17프레임 격자로 올림). latent는 `<클립>.latent`로 클립 옆에 저장 (4~6MB).
   - netstat 출력이 한글이라 `start.bat`/`stop.bat`의 `findstr "LISTENING"`이 안 맞는 듯 (확인 필요, 아래 참고).
 - [ ] Rev0(8188)이 켜져 있다. 필요 없으면 끈다 (설정 화면의 "VRAM 비우기"는 모델만 내린다).
-- [ ] `start.bat` / `stop.bat`이 4314 서버를 못 찾아서 못 끈다 (어제 확인). 원인 조사 (한글 netstat로 추정). 고치면 `C:\Claude\memory-bank\`에도 적을 만하다.
+- [ ] `start.bat` / `stop.bat`이 4314 서버를 못 찾아서 못 끈다 (어제 확인). 원인 조사 (한글 netstat로 추정). 고치면 `E:\Claude\memory-bank\`에도 적을 만하다.
 - [ ] `codereview.md`는 내가 만든 것이 아님 (이전부터 untracked). 그대로 두거나 사용자가 정리.
 
 ## 1. 이미지 메뉴 (새 기능)
@@ -67,7 +67,7 @@
 ### 공통
 - [ ] 단계마다 시험을 같이 쓴다 (지금 149개 통과 상태를 유지).
 - [ ] 단계가 끝날 때마다 `memory-bank` flush, `docs/`에 짧게 정리.
-- [ ] 포트는 새로 필요 없음 (통합). 나중에 별도 앱으로 떼면 `C:\Claude\PORTS.md`에서 먼저 배정.
+- [ ] 포트는 새로 필요 없음 (통합). 나중에 별도 앱으로 떼면 `E:\Claude\PORTS.md`에서 먼저 배정.
 
 ## 2. 정해야 할 것
 - 이미지 보관함: 숨은 프로젝트 vs 별도 폴더 (스파이크 결과로 정한다)

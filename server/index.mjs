@@ -13,9 +13,12 @@ import { createDurationProbe, ffprobeFor } from "./probe.mjs";
 import { createProjectStore } from "./projects.mjs";
 import { handleApi } from "./routes.mjs";
 import { createSettingsStore } from "./settings-store.mjs";
+import { SOURCES, shelfRoots, warmUp } from "./database.mjs";
+import { createSync } from "./sync.mjs";
+import { createTrash } from "./trash.mjs";
 import { createSystemStats } from "./system-stats.mjs";
 
-// Ports are allocated in C:\Claude\PORTS.md (backend 4314, Vite dev 5184).
+// Ports are allocated in E:\Claude\PORTS.md (backend 4314, Vite dev 5184).
 export const API_PORT = 4314;
 const WEB_PORT = 5184;
 const ROOT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,13 +42,15 @@ async function serveStatic(url, res) {
   try {
     if (!inside) throw new Error("outside dist");
     const body = await readFile(target);
-    res.writeHead(200, { "content-type": MIME[path.extname(target)] ?? "application/octet-stream" });
+    // The page is always asked for again (a new build shows at once); the hashed files under /assets never change.
+    const cache = requested.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
+    res.writeHead(200, { "content-type": MIME[path.extname(target)] ?? "application/octet-stream", "cache-control": cache });
     res.end(body);
   } catch {
     // Single-page app: unknown paths fall back to index.html.
     try {
       const body = await readFile(path.join(DIST_DIR, "index.html"));
-      res.writeHead(200, { "content-type": MIME[".html"] });
+      res.writeHead(200, { "content-type": MIME[".html"], "cache-control": "no-cache" });
       res.end(body);
     } catch {
       sendJson(res, 404, { error: "빌드된 화면이 없습니다. npm run build를 먼저 실행하세요." });
@@ -58,7 +63,7 @@ async function serveStatic(url, res) {
  * because the allowed Host values depend on the real port.
  * `dataDir` holds settings.json; `projectsRoot` overrides the projects folder (tests).
  */
-export function startServer({ port = API_PORT, extraHosts = [], dataDir = path.join(ROOT_DIR, "data"), projectsRoot, runTool: runToolOverride, readGpu, appRoot = ROOT_DIR } = {}) {
+export function startServer({ port = API_PORT, extraHosts = [], dataDir = path.join(ROOT_DIR, "data"), projectsRoot, runTool: runToolOverride, readGpu, appRoot = ROOT_DIR, autoSync = false } = {}) {
   // Saving settings creates the input/output folders (SongYUE2 does the same for its folders).
   // Relative folder settings resolve against `appRoot` (tests pass a temp folder).
   const settings = createSettingsStore({ dir: dataDir, onSaved: (effective) => ensureWorkFolders(effective, appRoot) });
@@ -72,6 +77,16 @@ export function startServer({ port = API_PORT, extraHosts = [], dataDir = path.j
       return folderPaths(await settings.get(), appRoot).projects;
     },
   });
+
+  const trash = createTrash({
+    file: path.join(dataDir, "trash.json"),
+    getProjectsRoot: async () => (projectsRoot ? projectsRoot : folderPaths(await settings.get(), appRoot).projects),
+    shelfRoots,
+  });
+
+  // The DataBase shelves are brought up to date now and then while the server runs (only the real server, not the tests).
+  const sync = createSync({ dir: dataDir, roots: Object.fromEntries(Object.entries(SOURCES).map(([id, source]) => [id, source.root])) });
+  if (autoSync) sync.start();
 
   const jobs = createJobQueue({
     dir: path.join(dataDir, "runtime"),
@@ -88,7 +103,7 @@ export function startServer({ port = API_PORT, extraHosts = [], dataDir = path.j
     onIdle: async () => {
       const { connections, video } = await settings.get();
       if (!video.freeVramWhenIdle) return;
-      for (const url of [connections.comfyUrl, connections.refUrl]) await createComfy(url).free();
+      await createComfy(connections.comfyUrl).free();
     },
     // `runTool` replaces the tool runner (tests use a fake one that only writes a file).
     run: runToolOverride,
@@ -106,7 +121,7 @@ export function startServer({ port = API_PORT, extraHosts = [], dataDir = path.j
       const url = new URL(req.url ?? "/", "http://localhost");
       if (url.pathname === "/api/session") return sendJson(res, 200, { token: guard.token });
       if (url.pathname.startsWith("/api/")) {
-        if (await handleApi(req, res, url, { settings, projects, events, jobs, systemStats, appRoot, dataDir })) return;
+        if (await handleApi(req, res, url, { settings, projects, events, jobs, trash, sync, systemStats, appRoot, dataDir })) return;
         return sendJson(res, 404, { error: "없는 API입니다." });
       }
       if (req.method !== "GET" && req.method !== "HEAD") return sendJson(res, 405, { error: "허용되지 않은 메서드입니다." });
@@ -150,6 +165,7 @@ export function startServer({ port = API_PORT, extraHosts = [], dataDir = path.j
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // ALLOWED_HOSTS: extra Host values (e.g. a Tailscale name) separated by commas.
   const extraHosts = (process.env.ALLOWED_HOSTS ?? "").split(",").map((host) => host.trim()).filter(Boolean);
-  const { port } = await startServer({ extraHosts });
+  const { port } = await startServer({ extraHosts, autoSync: true });
   console.log(`VideoStudioOM API listening on http://127.0.0.1:${port}`);
+  warmUp();
 }

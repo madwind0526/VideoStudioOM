@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// Ports are allocated in C:\Claude\PORTS.md (frontend 5184, backend 4314).
+// Ports are allocated in E:\Claude\PORTS.md (frontend 5184, backend 4314).
 export default defineConfig({
   plugins: [react()],
   server: {

@@ -4,8 +4,8 @@ import { HttpError } from "./http.mjs";
 import { resolveInside } from "./paths.mjs";
 
 // Only the free local tools this app drives; the bridge would run any registered tool otherwise.
-export const ALLOWED_TOOLS = new Set(["comfyui_krea_image", "comfyui_t2i", "comfyui_krea_control", "comfyui_controlnet", "comfyui_edit_model", "comfyui_image_edit", "image_upscale", "h3_still", "media_convert", "h3_character_sheet", "wan_animate", "h3_local_video", "h3_reference_video", "character_sheet", "qwen3_tts", "songyue_music", "songyue_sfx"]);
-const OUTPUT_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm", ".mov", ".wav", ".mp3", ".flac"]);
+export const ALLOWED_TOOLS = new Set(["comfyui_krea_image", "comfyui_t2i", "comfyui_krea_control", "comfyui_controlnet", "comfyui_edit_model", "comfyui_image_edit", "image_upscale", "h3_still", "media_convert", "media_edit", "video_upscale", "h3_character_sheet", "h3_image", "wan_animate", "h3_local_video", "h3_reference_video", "character_sheet", "qwen3_tts", "songyue_music", "songyue_sfx"]);
+const OUTPUT_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".webm", ".mov", ".wav", ".mp3", ".flac"]);
 
 /**
  * Turns a browser request into tool inputs: every *_path value is a path relative to the project and
@@ -18,7 +18,7 @@ export async function prepareInputs(projectDir, inputs) {
     if (key.endsWith("_dir")) throw new HttpError(400, `지원하지 않는 입력입니다: ${key}`);
     if (key.endsWith("_paths")) {
       // A list of project-relative files (e.g. several reference images); each one is checked like a single path.
-      if (!Array.isArray(value) || value.length > 9 || value.some((item) => typeof item !== "string")) throw new HttpError(400, `${key}는 경로 문자열 목록이어야 합니다.`);
+      if (!Array.isArray(value) || value.length > 30 || value.some((item) => typeof item !== "string")) throw new HttpError(400, `${key}는 경로 문자열 목록이어야 합니다.`);
       prepared[key] = await Promise.all(value.map((item) => resolveInside(projectDir, item)));
       continue;
     }

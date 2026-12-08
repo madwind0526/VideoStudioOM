@@ -36,7 +36,7 @@
 
 ## P-04: 포트와 프로세스
 
-**규칙:** 포트는 `C:\Claude\PORTS.md`에서만 배정(백엔드 4314, 프론트엔드 5184). Vite는 `strictPort: true`. 백엔드는 dev에서 `node --watch`로 실행한다.
+**규칙:** 포트는 `E:\Claude\PORTS.md`에서만 배정(백엔드 4314, 프론트엔드 5184). Vite는 `strictPort: true`. 백엔드는 dev에서 `node --watch`로 실행한다.
 **이유:** 전역 KB `node-backend-no-hot-reload.md`, `windows-port-reclaim-so-reuseaddr.md`.
 
 ## ComfyUI workflow and generation contracts
@@ -57,7 +57,7 @@
 
 - The app's per-clip colour match worsens seams (a new clip starts ~5% darker than the previous end); use seam colour correction with a ramp instead
 - The CSS class `row` had no rule since P1, so every `className="row"` (button groups, option labels, LoRA rows) was a plain block and its `gap` did nothing; it is now a flex row (gap 10). Use `.opts` for option checkboxes/selects and `.btn-row` for button groups; project sections share one column (`.section` max 960px)
-- One ComfyUI by default since 2026-11-06: 8188 (Rev0) runs everything, `connections.comfyUrl` = `refUrl`, and `serviceSpecs` then starts the same server for both names. (Before: two servers, 8190 (SongYUE2, images/video) and 8188 (Rev0: Deno reference video and RTX 2-pass upscale, results from `<refDir>/ComfyUI/output`). The separate RTX server settings (rtxUrl, rtxRoot, rtxApp, rtxOutputDir) were removed on 2026-10-27
+- One ComfyUI since 2026-11-06 (Rev0, 8188). Since 2026-11-15 the settings have only `connections.comfyUrl` and `connections.comfyDir` (the Rev0 folder: where it is started from and where `ComfyUI/output` is read); `refUrl`/`refDir`, the "ref" service and `video.model` were removed. `serviceSpecs` has only `songyue` and `comfy`. (Before: two servers, 8190 SongYUE2 and 8188 Rev0.)
 - Video size = pixel budget (0.5/1/2/3/4 M) x aspect ratio; generate size is about 0.3 M pixels at the same ratio, every side a multiple of 32. Settings keys `defaults.sizeMegapixels` and `defaults.aspect` ("custom" uses customSize) replaced `defaults.sizeId`
 - Size settings: `defaults.sizeMegapixels` x one wide ratio (`defaults.aspect`: 16x9, 21x9, 4x3, 5x4, 1x1 or custom) x `defaults.orientation` (landscape/portrait, turns the ratio around)
 - Picture names follow the scene number (`<n>-1` first, `<n>-2` last), so adding, deleting or moving a scene renames them: on save the screen computes `pictureMoves` (shared/scenes.mjs) from the saved and the edited scene list and calls `POST /api/projects/:id/arrange` (`versions.arrange`). Copies keep the file time (clips are not marked out of date), whatever stood at a spot is put into `assets/versions` (nothing deleted), clip records get the new first/last names; a picture shared by two clips is copied for both

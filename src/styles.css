@@ -127,7 +127,7 @@ p {
 
 .app {
   display: grid;
-  grid-template-columns: 188px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
   grid-template-rows: 64px minmax(0, 1fr) 40px;
   grid-template-areas: "side top" "side main" "side status";
   height: 100%;
@@ -174,7 +174,7 @@ p {
 .nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   flex: 1;
   overflow-y: auto;
 }
@@ -183,7 +183,7 @@ p {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 44px;
+  height: 38px;
   padding: 0 13px;
   border: 0;
   border-radius: var(--radius);
@@ -1021,7 +1021,8 @@ p {
   background: #000;
 }
 
-.video-card video {
+.video-card video,
+.video-card .vthumb img {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -1070,10 +1071,42 @@ p {
   background: rgba(0, 0, 0, 0.88);
 }
 
+.lightbox {
+  overflow: hidden;
+}
+
 .lightbox img {
-  max-width: 100%;
-  max-height: 100%;
+  max-width: calc(100vw - 56px);
+  max-height: calc(100vh - 56px);
   border-radius: 8px;
+  user-select: none;
+}
+
+.lightbox-step {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 64px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  cursor: pointer;
+}
+
+.lightbox-step:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.lightbox-step.prev {
+  left: 14px;
+}
+
+.lightbox-step.next {
+  right: 14px;
 }
 
 /* ---------- forms ---------- */
@@ -2756,7 +2789,8 @@ details.prompt-log textarea {
   background: #000;
 }
 
-.join-tile video {
+.join-tile video,
+.join-tile .vthumb img {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -3234,8 +3268,8 @@ button.scene-slot:hover .slot-thumb {
 /* ---------- library menu: sub-items of the sidebar and the prompt library ---------- */
 .nav-sub {
   display: grid;
-  gap: 2px;
-  margin: 0 0 4px 22px;
+  gap: 0;
+  margin: 0 0 2px 22px;
   padding-left: 10px;
   border-left: 1px solid var(--border);
 }
@@ -3244,7 +3278,7 @@ button.scene-slot:hover .slot-thumb {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: 26px;
   padding: 0 10px;
   border: 0;
   border-radius: 8px;
@@ -3252,10 +3286,14 @@ button.scene-slot:hover .slot-thumb {
   color: var(--fg);
   font-size: 12.5px;
   text-align: left;
+  /* A long label stays on one line (the sidebar is wide enough for the longest one); too long: cut with "...". */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-sub-item.deep {
-  height: 28px;
+  height: 24px;
   margin-left: 22px;
   color: var(--muted-fg);
   font-size: 12px;
@@ -3395,4 +3433,224 @@ button.scene-slot:hover .slot-thumb {
 
 .pl-tools button.on {
   color: #facc15;
+}
+
+/* Full screen slide show of library pictures. */
+.slideshow {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+
+.slideshow img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.slideshow-close,
+.slideshow-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  cursor: pointer;
+}
+
+.slideshow-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 40px;
+  height: 40px;
+}
+
+.slideshow-bar {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 14px;
+  transform: translateX(-50%);
+}
+
+.slideshow-bar button {
+  width: 28px;
+  height: 28px;
+}
+
+.slideshow-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.slideshow-count {
+  margin-left: 6px;
+  opacity: 0.75;
+}
+
+/* Trash: the button in the status bar, its badge, the pop-up list. */
+.trash-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.trash-btn:hover {
+  background: rgba(128, 128, 128, 0.2);
+}
+
+.trash-badge {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--danger, #f87171);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+
+.trash-modal {
+  width: min(760px, 100%);
+}
+
+.trash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trash-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.trash-thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 84px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.22);
+}
+
+.trash-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.trash-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.trash-info strong,
+.trash-info .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slideshow-note {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 14px;
+  transform: translateX(-50%);
+}
+
+/* The other information kept with a DataBase prompt. */
+.info-table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.info-table th,
+.info-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.info-table th {
+  width: 28%;
+  color: var(--muted-fg);
+  font-weight: 600;
+}
+
+/* The update settings of the DataBase sites. */
+.sync-sites {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sync-site {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.sync-site code {
+  word-break: break-all;
+}
+
+/* Voice tool, name and language in one row. */
+.voice-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 18px;
 }

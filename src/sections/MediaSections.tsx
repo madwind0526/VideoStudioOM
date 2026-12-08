@@ -1,14 +1,15 @@
 import { ClipboardCheck, Combine, FileText, Layers, Maximize2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { clipPathOf, defaultMode, withProjectMode } from "../../shared/scenes.mjs";
-import { ApiError, mediaUrl, type MediaFile } from "../api";
+import { ApiError, mediaUrl, posterUrl, type MediaFile } from "../api";
+import UpscaleDialog from "../components/UpscaleDialog";
 import VersionDialog from "../components/VersionDialog";
 import VideoPlayer from "../components/VideoPlayer";
 import GenerateForm from "../components/GenerateForm";
 import { peekHandoff } from "../handoff";
 import JobList from "../components/JobList";
 import JoinDialog from "../components/JoinDialog";
-import Lightbox from "../components/Lightbox";
+import Lightbox, { stepIn } from "../components/Lightbox";
 import { useJsonFile } from "../useFile";
 import { BIBLE_FILE, charactersIn, describeReference, referencesFor, type Bible } from "../bible";
 import { type ClipCheck, type SceneOpts, SCENE_OPTS_FILE, AUDIO_KINDS_FILE, audioKindOf, baseName, checkClips, deleteMedia, joinMedia, type JoinOptions, makeItem, mixMedia, recipeOf, refineItem, sentOf, startItems, type MakeItem, type MakeKind, type Recipe } from "./mediaJobs";
@@ -94,19 +95,19 @@ export function ItemTools({ props, file, kind, onPrompt, onEnlarge }: { props: S
 
   return (
     <>
-      <div className="item-tools">
       {onPrompt && (file.versions ?? 0) > 1 && (
-        <button className="chip-btn" type="button" title="이전에 만든 버전과 비교하고 고르기" onClick={() => onPrompt("versions")}>
+        <button className="chip-btn" type="button" style={{ position: "absolute", left: 6, bottom: 6 }} title="이전에 만든 버전과 비교하고 고르기" onClick={() => onPrompt("versions")}>
           <Layers size={13} /> {file.versions}
         </button>
       )}
+      <div className="item-tools">
       {onPrompt && (
         <button className="icon-btn" type="button" aria-label="프롬프트" title="프롬프트 보기·고치기, 다시 만들기" onClick={() => onPrompt("prompt")}>
           <FileText size={15} />
         </button>
       )}
       {onEnlarge && (
-        <button className="icon-btn" type="button" aria-label="확대" title="그림 확대 (워크플로, 모델, 배율 고르기)" onClick={onEnlarge}>
+        <button className="icon-btn" type="button" aria-label="확대" title={kind === null && !file.path.startsWith("assets/images/") ? "영상 확대 (방법을 고릅니다)" : "그림 확대 (워크플로, 모델, 배율 고르기)"} onClick={onEnlarge}>
           <Maximize2 size={15} />
         </button>
       )}
@@ -312,7 +313,7 @@ export function ImagesSection(props: SectionProps) {
           ))}
         </div>
       )}
-      {open && <Lightbox src={mediaUrl(props.project.id, open, images.find((file) => file.path === open)?.mtimeMs)} alt={open} onClose={() => setOpen(null)} />}
+      {open && <Lightbox src={mediaUrl(props.project.id, open, images.find((file) => file.path === open)?.mtimeMs)} alt={open} onClose={() => setOpen(null)} onStep={stepIn(images.map((file) => file.path), open, setOpen)} />}
       {versionDialog.dialog}
     </div>
   );
@@ -415,6 +416,7 @@ export function VideosSection(props: SectionProps) {
   const [joining, setJoining] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
   const [playing, setPlaying] = useState<string | null>(null);
+  const [enlarging, setEnlarging] = useState<MediaFile | null>(null);
   const [checking, setChecking] = useState(false);
   const plan = useJsonFile<{ scenes?: Scene[] }>(props.project.id, "artifacts/scene_plan.json", props.notify);
   const [qa, setQa] = useState<ClipCheck[]>([]);
@@ -500,7 +502,7 @@ export function VideosSection(props: SectionProps) {
     <div key={file.path} className="vcard media-item">
       <button className="video-card" type="button" title={file.path} onClick={() => setPlaying(file.path)}>
         <span className="vthumb">
-          <video src={`${mediaUrl(props.project.id, file.path, file.mtimeMs)}#t=0.1`} preload="metadata" muted playsInline />
+          <img src={posterUrl(props.project.id, file.path)} alt="" loading="lazy" />
           <span className="play">
             <Play size={30} fill="currentColor" />
           </span>
@@ -519,7 +521,7 @@ export function VideosSection(props: SectionProps) {
           {issue.type === "black" ? "검은 화면" : "멈춘 화면"} {issue.seconds.toFixed(1)}초
         </span>
       ))}
-      <ItemTools props={props} file={file} kind={null} onPrompt={clips.includes(file) ? (tab) => versionDialog.open(file.path, tab) : undefined} />
+      <ItemTools props={props} file={file} kind={null} onPrompt={clips.includes(file) ? (tab) => versionDialog.open(file.path, tab) : undefined} onEnlarge={() => setEnlarging(file)} />
     </div>
   );
 
@@ -546,6 +548,7 @@ export function VideosSection(props: SectionProps) {
       ) : (
         <div className="video-cards">{clips.map(videoCard)}</div>
       )}
+      {enlarging && <UpscaleDialog projectId={props.project.id} file={enlarging} kind="video" jobs={props.jobs} notify={props.notify} onJobsChanged={props.onJobsChanged} onClose={() => setEnlarging(null)} />}
       {playing && <VideoPlayer src={mediaUrl(props.project.id, playing, videos.find((file) => file.path === playing)?.mtimeMs)} title={playing} onClose={() => setPlaying(null)} />}
       {joinOpen && <JoinDialog projectId={props.project.id} files={clips.filter((file) => selection.isOn(file.path))} busy={joining} onStart={(order, options) => void join(order, options)} onRemove={(path) => selection.isOn(path) && selection.toggle(path)} onClose={() => setJoinOpen(false)} />}
       {versionDialog.dialog}

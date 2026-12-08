@@ -1,6 +1,6 @@
 import { Check, Play, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { api, mediaUrl, type ProjectDetail } from "../api";
+import { api, mediaUrl, posterUrl, type ProjectDetail } from "../api";
 import { formatDate, formatTime, stagesDone } from "../format";
 import VideoPlayer from "./VideoPlayer";
 
@@ -218,8 +218,8 @@ export default function ProjectModal({ id, onClose, onWork }: Props) {
                 {videos.map((file) => (
                   <button key={file.path} className="video-card" type="button" title={file.path} onClick={() => setPlaying(file.path)}>
                     <span className="vthumb">
-                      {/* The first frame stands in as the thumbnail; a click opens the pop-up player. */}
-                      <video src={`${mediaUrl(id, file.path, file.mtimeMs)}#t=0.1`} preload="metadata" muted playsInline />
+                      {/* The first scene (a small JPEG made by the server) stands in as the thumbnail; a click opens the pop-up player. */}
+                      <img src={posterUrl(id, file.path)} alt="" loading="lazy" />
                       <span className="play">
                         <Play size={30} fill="currentColor" />
                       </span>

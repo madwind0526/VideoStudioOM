@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Combine, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { mediaUrl, type MediaFile } from "../api";
+import { posterUrl, type MediaFile } from "../api";
 import type { JoinOptions } from "../sections/mediaJobs";
 
 interface Props {
@@ -102,7 +102,7 @@ export default function JoinDialog({ projectId, files, busy, onStart, onRemove, 
                   }}
                 >
                   <span className="vthumb">
-                    <video src={`${mediaUrl(projectId, path, file?.mtimeMs)}#t=0.1`} preload="metadata" muted playsInline />
+                    <img src={posterUrl(projectId, path)} alt="" loading="lazy" />
                     <span className="join-no">{index + 1}</span>
                     <button className="join-remove" type="button" title="이어 붙이기에서 빼기, 체크 해제 (파일은 그대로 남습니다)" aria-label="이어 붙이기에서 빼기" disabled={busy} onClick={() => leave(path)}>
                       <X size={14} />

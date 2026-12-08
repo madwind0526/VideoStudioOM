@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ProjectSummary } from "../api";
 import ProjectBoard from "../components/ProjectBoard";
 
@@ -11,11 +12,14 @@ interface Props {
   onFavorite: (id: string, favorite: boolean) => void;
   onDelete: (id: string) => void;
   onPlay: (id: string) => void;
+  onUpscale?: (id: string) => void;
   onNew: () => void;
+  /** Shown under the finished videos (the clips). */
+  extra?: ReactNode;
 }
 
 /** Finished videos only. */
-export function LibraryPage({ projects, currentId, onOpen, onOpenDetail, onFavorite, onDelete, onPlay, onNew }: Props) {
+export function LibraryPage({ projects, currentId, onOpen, onOpenDetail, onFavorite, onDelete, onPlay, onNew, onUpscale, extra }: Props) {
   return (
     <div className="page">
       <ProjectBoard
@@ -35,13 +39,15 @@ export function LibraryPage({ projects, currentId, onOpen, onOpenDetail, onFavor
         onFavorite={onFavorite}
         onDelete={onDelete}
         onPlayPopup={onPlay}
+        onUpscale={onUpscale}
       />
+      {extra}
     </div>
   );
 }
 
 /** Finished videos marked as liked. */
-export function LikesPage({ projects, currentId, onOpen, onOpenDetail, onFavorite, onDelete, onPlay }: Omit<Props, "onNew">) {
+export function LikesPage({ projects, currentId, onOpen, onOpenDetail, onFavorite, onDelete, onPlay, onUpscale }: Omit<Props, "onNew">) {
   return (
     <div className="page">
       <ProjectBoard
@@ -56,6 +62,7 @@ export function LikesPage({ projects, currentId, onOpen, onOpenDetail, onFavorit
         onFavorite={onFavorite}
         onDelete={onDelete}
         onPlayPopup={onPlay}
+        onUpscale={onUpscale}
       />
     </div>
   );

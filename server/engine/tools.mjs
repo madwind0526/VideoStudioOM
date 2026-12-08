@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -8,9 +8,10 @@ import { runCapture } from "../post.mjs";
 import { UPSCALE_IDS, UPSCALE_WORKFLOWS, defaultUpscaleModel } from "../../shared/upscale.mjs";
 import { createComfy } from "./comfy.mjs";
 import { convertArgs } from "./convert.mjs";
+import { editArgs } from "./edit.mjs";
 import { describeWithOllama } from "./ollama-vision.mjs";
-import { characterSheetPrompt, sheetFilter, sheetFrameTimes, SHEET_SECONDS as TURNAROUND_SECONDS } from "./charsheet.mjs";
-import { h3Graph, h3Frames, wanAnimateGraph, WAN_ANIMATE, h3RefGraph, H3, kreaGraph, modelUpscaleGraph, controlnetGraph, flux2EditGraph, flux2Graph, kreaDepthGraph, kreaIdentityGraph, pickControlPatch, kreaPoseGraph, pickFlux2Models, pickKreaModels, pickQwenEditModels, pickQwenImageModels, pickZimageModels, qwenImageGraph, zimageGraph, qwenEditGraph, QWENVL, qwenVlGraph, qwenVlVideoGraph, rtxGraph, rtxImageGraph, seedvr2Graph, srfpGraph, upscaleFactor, zimageUpscaleGraph } from "./graphs.mjs";
+import { h3SheetState, h3SheetStyle } from "../../shared/h3Sheet.mjs";
+import { H3_IMAGE, h3ImageGraph, h3SheetGraph, h3Graph, h3Frames, wanAnimateGraph, WAN_ANIMATE, h3RefGraph, H3, kreaGraph, modelUpscaleGraph, controlnetGraph, flux2EditGraph, flux2Graph, kreaDepthGraph, kreaIdentityGraph, pickControlPatch, kreaPoseGraph, pickFlux2Models, pickKreaModels, pickQwenEditModels, pickQwenImageModels, pickZimageModels, qwenImageGraph, zimageGraph, qwenEditGraph, QWENVL, qwenVlGraph, qwenVlVideoGraph, rtxGraph, rtxImageGraph, seedvr2Graph, srfpGraph, upscaleFactor, videoPieceGraph, zimageUpscaleGraph } from "./graphs.mjs";
 import { composeSheet, extractFrame, SHEET_SECONDS, SHEET_SHOTS, sheetPrompt, sheetReferencePrompt } from "./sheet.mjs";
 import { ensureService } from "./services.mjs";
 import { applyOverrides, loadApiWorkflow, missingModels, missingNodes, outputNode, patchWorkflow, WorkflowError } from "./workflow-patch.mjs";
@@ -31,7 +32,10 @@ const REQUIRED = {
   comfyui_edit_model: ["prompt", "reference_image_path", "output_path"],
   comfyui_image_edit: ["prompt", "output_path"],
   media_convert: ["input_path", "output_path"],
+  media_edit: ["op", "output_path"],
+  video_upscale: ["video_path", "output_path"],
   h3_character_sheet: ["reference_image_path", "output_path"],
+  h3_image: ["prompt", "output_path"],
   wan_animate: ["reference_image_path", "video_path", "output_path"],
   h3_still: ["prompt", "output_path"],
   h3_local_video: ["prompt", "output_path"],
@@ -124,8 +128,6 @@ export async function runTool({ tool, inputs, connections, ffmpegPath = "", sign
     },
     ensure: deps.ensure ?? (async (name) => {
       await ensureService(name, connections, { signal });
-      // One 12 GB card serves both ComfyUI servers: release the other before this one loads its models.
-      for (const other of ["comfy", "ref"]) if (other !== name && connections[`${other}Url`] && connections[`${other}Url`] !== connections[`${name}Url`]) await createComfy(connections[`${other}Url`]).free();
     }),
     capture: deps.capture ?? runCapture,
     fetchImpl: deps.fetchImpl ?? fetch,
@@ -151,10 +153,10 @@ async function fitImage(context, source, width, height, dest) {
   return dest;
 }
 
-/** Uploads one picture to the Rev0 ComfyUI and returns the long description QwenVL writes for it. */
+/** Uploads one picture to ComfyUI and returns the long description QwenVL writes for it. */
 async function describePicture(file, inputs, context, makeGraph = qwenVlGraph) {
-  await context.ensure("ref");
-  const comfy = context.comfy(context.connections.refUrl);
+  await context.ensure("comfy");
+  const comfy = context.comfy(context.connections.comfyUrl);
   if (!(await comfy.options("AILab_QwenVL", "model_name")).includes(QWENVL.model)) throw new ToolError(`ComfyUI에 QwenVL 모델(${QWENVL.model})을 고를 수 없습니다. ComfyUI-QwenVL 노드를 확인하세요.`, "unavailable");
   const seed = inputs.seed ?? randomSeed();
   const image = await comfy.upload(file, path.basename(file));
@@ -189,6 +191,14 @@ async function frameCount(context, clip) {
   return Number.isFinite(frames) && frames > 0 ? frames : Math.round((seconds || 0) * 24);
 }
 
+/** Frames per second of a video file (24 when the file does not say). */
+async function videoFps(context, file) {
+  const { stdout } = await context.capture(ffprobeFor(context.ffmpegPath), ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", file]);
+  const [top, bottom] = stdout.toString().trim().split("/").map(Number);
+  const fps = top / (bottom || 1);
+  return Number.isFinite(fps) && fps > 0 ? Number(fps.toFixed(3)) : 24;
+}
+
 /** Width and height of a video file. */
 async function videoSize(context, file) {
   const { stdout } = await context.capture(ffprobeFor(context.ffmpegPath), ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file]);
@@ -217,18 +227,23 @@ async function finishVideo(context, source, dest, { keepAudio, audio, fit }) {
   }
 }
 
-/** The RTX 2-pass upscale on the second (Rev0) ComfyUI. The main server is busy while the node runs, so waiting is patient. */
+/** The RTX 2-pass upscale. ComfyUI is busy while the node runs, so waiting is patient. */
 async function rtxUpscale(context, source, dest, scale) {
-  await context.ensure("ref");
-  const rtx = context.comfy(context.connections.refUrl);
+  await context.ensure("comfy");
+  const rtx = context.comfy(context.connections.comfyUrl);
   const name = await rtx.upload(source, path.basename(source));
   const prefix = `RTXvsom_${path.basename(source, path.extname(source))}`;
-  const promptId = await rtx.submit(rtxGraph({ video: name, scale, prefix }));
-  const entry = await rtx.wait(promptId, { timeoutMs: 900_000, signal: context.signal, pollMs: 3000 });
-  const item = (entry.outputs?.["3"]?.gifs ?? [])[0];
-  if (!item) throw new ToolError("RTX 확대의 결과 파일이 없습니다.");
-  // The Rev0 ComfyUI writes into a known folder; copying is faster and does not depend on its web server being free.
-  const local = path.join(context.connections.refDir, "ComfyUI", "output", item.subfolder ?? "", item.filename);
+  await runVideoGraph(context, rtx, rtxGraph({ video: name, scale, prefix }), "3", dest);
+}
+
+/** Runs a graph that ends in a video combine node (`node`) and puts its file at `dest`. */
+async function runVideoGraph(context, rtx, graph, node, dest) {
+  const promptId = await rtx.submit(graph);
+  const entry = await rtx.wait(promptId, { timeoutMs: 1_800_000, signal: context.signal, pollMs: 3000 });
+  const item = (entry.outputs?.[node]?.gifs ?? [])[0];
+  if (!item) throw new ToolError("확대한 영상 파일이 없습니다.");
+  // ComfyUI writes into a known folder; copying is faster and does not depend on its web server being free.
+  const local = path.join(context.connections.comfyDir, "ComfyUI", "output", item.subfolder ?? "", item.filename);
   if (await exists(local)) await copyFile(local, dest);
   else await rtx.download(item, dest);
 }
@@ -248,6 +263,21 @@ async function h3Models(comfy, wanted) {
   const unets = await comfy.options("UNETLoader", "unet_name");
   const missing = wanted.filter((name) => !unets.includes(name));
   if (missing.length > 0) throw new ToolError(`ComfyUI에 H3 모델이 없습니다: ${missing.join(", ")}`, "unavailable");
+}
+
+/** The nodes and model files of MiniMax H3 Image must be on the ComfyUI server (it needs ComfyUI 0.45 or newer). */
+async function h3ImageModels(comfy, nodes, expander) {
+  for (const node of nodes) if (!(await comfy.nodeInfo(node))) throw new ToolError(`MiniMax H3 Image에 필요한 노드(${node})가 ComfyUI에 없습니다. ComfyUI를 0.45 이상으로 올리고 캐릭터 시트는 H3-Character-Sheet-Designer 노드를 설치하세요.`, "unavailable");
+  const have = { unet: await comfy.options("UNETLoader", "unet_name"), clip: await comfy.options("CLIPLoader", "clip_name"), vae: await comfy.options("VAELoader", "vae_name") };
+  const missing = [["unet", H3_IMAGE.unet], ["clip", H3_IMAGE.clip], ["vae", H3_IMAGE.vae], ...(expander ? [["clip", H3_IMAGE.expander]] : [])].filter(([kind, name]) => !have[kind].includes(name));
+  if (missing.length > 0) throw new ToolError(`ComfyUI에 MiniMax H3 Image 모델 파일이 없습니다: ${missing.map(([, name]) => name).join(", ")}`, "unavailable");
+}
+
+const promptDir = new URL("../prompts/", import.meta.url);
+/** The system and task prompts of the prompt expansion step (the texts of the ComfyUI workflows). */
+async function h3ImageTexts(edit) {
+  const [systemPrompt, taskPrompt] = await Promise.all(["h3-image-system.txt", edit ? "h3-image-edit-task.txt" : "h3-image-t2i-task.txt"].map((name) => readFile(new URL(name, promptDir), "utf8")));
+  return { systemPrompt, taskPrompt };
 }
 
 const HANDLERS = {
@@ -282,8 +312,8 @@ const HANDLERS = {
     const stem = path.basename(inputs.image_path, path.extname(inputs.image_path));
     const options = { timeoutMs: 900_000, signal: context.signal, onProgress: context.onProgress };
     if (workflow === "rtx") {
-      await context.ensure("ref");
-      const rtx = context.comfy(context.connections.refUrl);
+      await context.ensure("comfy");
+      const rtx = context.comfy(context.connections.comfyUrl);
       const name = await rtx.upload(inputs.image_path, path.basename(inputs.image_path));
       await rtx.generate(rtxImageGraph({ image: name, scale, prefix: `RTXvsom_${stem}` }), "3", output, options);
       return { artifacts: [output], model: "rtx-2pass", data: { provider: "comfyui-rtx", output, scale } };
@@ -501,29 +531,137 @@ const HANDLERS = {
     return { artifacts: [output], model: `ffmpeg-${inputs.format}`, data: { provider: "ffmpeg", output, format: inputs.format } };
   },
 
+  /** Enlarges a video with the RTX 2-pass node (the sound is kept). Inputs: `video_path`, `scale` (1-4, default 2). */
+  async video_upscale(inputs, context) {
+    if (!(await exists(inputs.video_path))) throw new ToolError(`원본 영상이 없습니다: ${inputs.video_path}`, "bad_input");
+    const workflow = inputs.workflow ?? "rtx";
+    if (!["rtx", "model", "seedvr2"].includes(workflow)) throw new ToolError(`영상은 rtx, model, seedvr2 방식만 확대할 수 있습니다: ${workflow}`, "bad_input");
+    const { width, height } = await videoSize(context, inputs.video_path);
+    // `target`: the wanted length of the longer side in pixels (instead of a factor).
+    const target = Number(inputs.target) || 0;
+    const wanted = target > 0 ? target / Math.max(width, height) : Number(inputs.scale ?? 2) || 2;
+    if (target > 0 && (wanted < 1 || wanted > 4)) throw new ToolError(`목표 해상도는 원본(긴 변 ${Math.max(width, height)}px)의 1~4배 사이여야 합니다.`, "bad_input");
+    const scale = Math.min(4, Math.max(1, wanted));
+    const output = await prepareOutput(inputs);
+    const temp = `${output}.rtx.mp4`;
+    const parts = [];
+    try {
+      if (workflow === "rtx") await rtxUpscale(context, inputs.video_path, temp, scale);
+      else {
+        // Piece by piece: a whole clip enlarged at once would not fit in memory (4x of every frame).
+        await context.ensure("comfy");
+        const comfy = context.comfy(context.connections.comfyUrl);
+        const entry = UPSCALE_WORKFLOWS.find((item) => item.id === workflow);
+        const names = await comfy.options(entry.node, entry.field);
+        if (names.length === 0) throw new ToolError(`${entry.label}에 필요한 노드나 모델이 ComfyUI에 보이지 않습니다.`, "unavailable");
+        const model = inputs.model || defaultUpscaleModel(workflow, names);
+        if (!names.includes(model)) throw new ToolError(`${entry.modelLabel}을(를) 찾을 수 없습니다: ${model}`, "bad_input");
+        const total = await frameCount(context, inputs.video_path);
+        const fps = await videoFps(context, inputs.video_path);
+        const piece = workflow === "seedvr2" ? 21 : 16;
+        const resolution = Math.max(64, Math.round((Math.min(width, height) * scale) / 2) * 2);
+        const name = await comfy.upload(inputs.video_path, path.basename(inputs.video_path));
+        const seed = inputs.seed ?? randomSeed();
+        const pieces = [];
+        for (let skip = 0, index = 0; skip < total; skip += piece, index += 1) {
+          const dest = `${output}.part${index}.mp4`;
+          parts.push(dest);
+          pieces.push(dest);
+          const graph = videoPieceGraph({ video: name, workflow, model, scale, skip, cap: Math.min(piece, total - skip), fps, resolution, seed, prefix: `UPvid_${path.basename(output, path.extname(output))}_${index}` });
+          await runVideoGraph(context, comfy, graph, "5", dest);
+          context.onProgress?.({ value: Math.min(total, skip + piece), max: total });
+        }
+        const list = `${output}.parts.txt`;
+        parts.push(list);
+        await writeFile(list, pieces.map((file) => `file '${file.split(String.fromCharCode(92)).join("/")}'`).join("\n"));
+        await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", temp]);
+      }
+      // The node drops the sound; it is taken from the original again.
+      await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-i", temp, "-i", inputs.video_path, "-map", "0:v:0", "-map", "1:a:0?", "-c:v", "copy", "-c:a", "copy", "-shortest", output]);
+    } finally {
+      await cleanup([temp, ...parts]);
+    }
+    return { artifacts: [output], model: workflow === "rtx" ? "rtx-2pass" : workflow, data: { provider: `comfyui-${workflow}`, output, scale } };
+  },
+
   /**
-   * A character sheet from one picture: an H3 reference clip of jump cuts (back, sides, three-quarter views, close-ups) of which the
-   * middle picture of every shot goes into a grid together with the reference picture (see charsheet.mjs). `style` is optional.
+   * The picture and video tools of the TOOLS menu (see edit.mjs): `op` is gif, stitch, adjust, join, trim, speed, audio or frame;
+   * the files are `input_path` (one) or `input_paths` (several, in order). The sizes and lengths ffmpeg needs are read here.
+   */
+  async media_edit(inputs, context) {
+    const files = (inputs.input_paths?.length ? inputs.input_paths : [inputs.input_path]).filter(Boolean);
+    if (files.length === 0) throw new ToolError("고른 파일이 없습니다.", "bad_input");
+    for (const file of files) if (!(await exists(file))) throw new ToolError(`원본 파일이 없습니다: ${file}`, "bad_input");
+    const info = [];
+    for (const file of files) {
+      const { stdout } = await context.capture(ffprobeFor(context.ffmpegPath), ["-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", file]);
+      const parsed = JSON.parse(stdout.toString() || "{}");
+      const video = (parsed.streams ?? []).find((stream) => stream.codec_type === "video");
+      info.push({ width: video?.width ?? 0, height: video?.height ?? 0, duration: Number(parsed.format?.duration) || 0, hasAudio: (parsed.streams ?? []).some((stream) => stream.codec_type === "audio") });
+    }
+    const output = await prepareOutput(inputs);
+    let args;
+    try {
+      args = editArgs(inputs.op, { ...inputs, inputs: files, output, info });
+    } catch (error) {
+      throw new ToolError(error.message, "bad_input");
+    }
+    await context.capture(ffmpegFor(context.ffmpegPath), args);
+    return { artifacts: [output], model: `ffmpeg-${inputs.op}`, data: { provider: "ffmpeg", output, op: inputs.op } };
+  },
+
+  /**
+   * A character sheet from one picture with MiniMax H3 Image and the Character Sheet Designer node: the node writes the prompt and the
+   * canvas size for the chosen views. Inputs: `preset` (views), `resolution`, `hand`, `footwear`, `clothing`, `style` (ids of shared/h3Sheet.mjs),
+   * `use_layout` (send the layout guide as a picture too; off by default, as the node's author recommends).
    */
   async h3_character_sheet(inputs, context) {
     const ref = inputs.reference_image_path;
     if (!(await exists(ref))) throw new ToolError(`참조 그림 파일이 없습니다: ${ref}`, "bad_input");
-    const output = await prepareOutput(inputs);
-    const stem = output.slice(0, -path.extname(output).length);
-    const clip = `${stem}.sheet.mp4`;
-    const times = sheetFrameTimes();
-    const frames = times.map((_, index) => `${stem}.shot${index + 1}.png`);
-    const seed = inputs.seed ?? randomSeed();
+    let state;
+    let style;
     try {
-      await HANDLERS.h3_reference_video({ prompt: characterSheetPrompt({ style: inputs.style ?? "" }), reference_image_paths: [ref], width: 544, height: 736, duration_seconds: TURNAROUND_SECONDS, seed, output_path: clip }, context);
-      for (const [index, time] of times.entries()) await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-ss", time.toFixed(3), "-i", clip, "-frames:v", "1", frames[index]]);
-      const { width, height } = await videoSize(context, clip);
-      const args = ["-loglevel", "error", "-y", "-i", ref, ...frames.flatMap((frame) => ["-i", frame]), "-filter_complex", sheetFilter(frames.length + 1, [width, height]), "-map", "[out]", "-frames:v", "1", output];
-      await context.capture(ffmpegFor(context.ffmpegPath), args);
-    } finally {
-      await Promise.all([clip, ...frames].map((file) => rm(file, { force: true })));
+      state = h3SheetState({ preset: inputs.preset, resolution: inputs.resolution, hand: inputs.hand, footwear: inputs.footwear, clothing: inputs.clothing });
+      style = h3SheetStyle(inputs.style);
+    } catch (error) {
+      throw new ToolError(error.message, "bad_input");
     }
-    return { artifacts: [output], seed, model: "minimax-h3-character-sheet", data: { provider: "minimax-h3-character-sheet", output, seed, shots: frames.length } };
+    await context.ensure("comfy");
+    const comfy = context.comfy(context.connections.comfyUrl);
+    await h3ImageModels(comfy, ["MiniMaxH3ImageConditioning", "MiniMaxH3ImageCharacterSheetDesigner"], false);
+    const seed = inputs.seed ?? randomSeed();
+    const dest = await prepareOutput(inputs);
+    const image = await comfy.upload(ref, path.basename(ref));
+    const graph = h3SheetGraph({ image, state, style, useLayout: Boolean(inputs.use_layout), seed, ...(await samplingOf(inputs, comfy)) });
+    await comfy.generate(graph, "99", dest, { timeoutMs: 1_800_000, signal: context.signal, onProgress: context.onProgress });
+    return { artifacts: [dest], seed, model: H3_IMAGE.unet, data: { provider: "minimax-h3-character-sheet", output: dest, seed, preset: inputs.preset ?? "five" } };
+  },
+
+  /**
+   * MiniMax H3 Image: a new picture from the prompt (text to image), or, with `reference_image_path` (the picture to edit) and optional
+   * `reference_image_paths` (more pictures; the prompt calls them <Picture 1>, <Picture 2> ...), an edit. `expand` lets the 9B language
+   * model rewrite the prompt into a long caption first (extra model load). Edit size: the first picture at `megapixels` (default 4)
+   * unless width and height are given; text to image defaults to 2048 x 2048.
+   */
+  async h3_image(inputs, context) {
+    const files = [inputs.reference_image_path, ...(inputs.reference_image_paths ?? [])].filter(Boolean);
+    for (const file of files) if (!(await exists(file))) throw new ToolError(`그림 파일이 없습니다: ${file}`, "bad_input");
+    if (files.length > 16) throw new ToolError("MiniMax H3 Image는 그림을 16장까지 받습니다.", "bad_input");
+    await context.ensure("comfy");
+    const comfy = context.comfy(context.connections.comfyUrl);
+    const expand = Boolean(inputs.expand);
+    await h3ImageModels(comfy, ["MiniMaxH3ImageConditioning", ...(expand ? ["TextGenerateV2", "JsonExtractString"] : [])], expand);
+    const seed = inputs.seed ?? randomSeed();
+    const names = [];
+    for (const file of files) names.push(await comfy.upload(file, path.basename(file)));
+    const texts = expand ? await h3ImageTexts(files.length > 0) : {};
+    const graph = h3ImageGraph({
+      prompt: inputs.prompt, images: names, width: Number(inputs.width) || undefined, height: Number(inputs.height) || undefined,
+      megapixels: Number(inputs.megapixels) || 4, seed, expand, ...texts, ...(await samplingOf(inputs, comfy)),
+    });
+    const dest = await prepareOutput(inputs);
+    await comfy.generate(graph, "99", dest, { timeoutMs: 1_800_000, signal: context.signal, onProgress: context.onProgress });
+    return { artifacts: [dest], seed, model: H3_IMAGE.unet, data: { provider: "comfyui-minimax-h3-image", output: dest, seed, pictures: files.length, expand } };
   },
 
   /**
@@ -609,16 +747,14 @@ const HANDLERS = {
     const previous = continued ? `${continued.slice(0, -path.extname(continued).length)}.latent` : null;
     const motionOn = wantsMotion && Boolean(continued) && !inputs.reference_image_path && (Boolean(audio) || (await exists(previous)));
     const tag = `${path.basename(stem).replace(/[^\w-]/g, "_").slice(0, 40)}_${Date.now().toString(36)}`;
-    const latentDir = path.join(context.connections.refDir, "ComfyUI", "output", "vsom_latents");
+    const latentDir = path.join(context.connections.comfyDir, "ComfyUI", "output", "vsom_latents");
     const latents = [path.join(latentDir, `prev_${tag}.safetensors`), path.join(latentDir, `${tag}_00001.safetensors`)];
     try {
       // With audio_range only that piece of the audio file is used (a scene's part of the song).
       if (audio && inputs.audio_range) audio = await sliceAudio(context, audio, inputs.audio_range, temps[4]);
       if (!image && continued && !motionOn) image = await lastFrame(context, continued, temps[5]);
-      // The motion nodes only exist on the Rev0 ComfyUI; the same models and the turbo LoRA are there.
-      const server = wantsMotion ? "ref" : "comfy";
-      await context.ensure(server);
-      const comfy = context.comfy(context.connections[`${server}Url`]);
+      await context.ensure("comfy");
+      const comfy = context.comfy(context.connections.comfyUrl);
       await h3Models(comfy, [H3.unet]);
       let [firstFile, lastFile] = [image, last];
       if (inputs.fit_images ?? true) {
@@ -692,15 +828,13 @@ const HANDLERS = {
     const previousLo = continued ? `${continued.slice(0, -path.extname(continued).length)}.latent-lo` : null;
     const motionOn = wantsMotion && Boolean(continued) && !first && (await exists(previous)) && (!tiled || (await exists(previousLo)));
     const tag = `${path.basename(stem).replace(/[^\w-]/g, "_").slice(0, 40)}_${Date.now().toString(36)}`;
-    const latentDir = path.join(context.connections.refDir, "ComfyUI", "output", "vsom_latents");
+    const latentDir = path.join(context.connections.comfyDir, "ComfyUI", "output", "vsom_latents");
     const latents = [path.join(latentDir, `prev_${tag}.safetensors`), path.join(latentDir, `${tag}_00001.safetensors`), path.join(latentDir, `prev_${tag}_lo.safetensors`), path.join(latentDir, `${tag}_lo_00001.safetensors`)];
     try {
       if (guide && inputs.audio_range) guide = await sliceAudio(context, guide, inputs.audio_range, temps[4]);
       if (continued && !first && !motionOn) first = await lastFrame(context, continued, temps[5]);
-      // The Deno profile runs on the Rev0 ComfyUI (it has the H3 latent upscaler, and the motion nodes); the other profiles stay on SongYUE2's.
-      const server = model === "deno" || wantsMotion ? "ref" : "comfy";
-      await context.ensure(server);
-      const comfy = context.comfy(context.connections[`${server}Url`]);
+      await context.ensure("comfy");
+      const comfy = context.comfy(context.connections.comfyUrl);
       await h3Models(comfy, [H3.refUnets[model]]);
       if (model === "deno") {
         const loras = await comfy.options("LoraLoaderModelOnly", "lora_name");

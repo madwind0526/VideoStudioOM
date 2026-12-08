@@ -57,13 +57,14 @@ export default function ImageRef({ initial, props, images, loras, upscale, size,
     if (!text) return setError("새로 그릴 그림을 설명해 주세요.");
     if (!Number.isInteger(number) || number < 1 || number > 24) return setError("장수는 1~24 사이로 입력하세요.");
     // Krea 2 + Identity Edit and Flux.2 klein take the references (and the pose picture) as the pictures of an edit: the first is edited.
-    const edits = model.tool === "comfyui_edit_model" ? [...refs, ...(pose[0] ? [pose[0]] : [])] : [];
+    const takesPictures = model.tool === "comfyui_edit_model" || model.tool === "h3_image";
+    const edits = takesPictures ? [...refs, ...(pose[0] ? [pose[0]] : [])] : [];
     if (edits.length > model.maxPictures) return setError(`${model.label}은(는) 그림을 ${model.maxPictures}장까지 받습니다 (참조 그림과 포즈 그림을 합쳐서).`);
     const id = stamp();
     const extra = loraFields(loras);
     // The pose picture follows the references: the prompt names it by its number.
     const items: MakeItem[] = Array.from({ length: number }, (_, index) =>
-      model.tool === "comfyui_edit_model"
+      takesPictures
         ? {
             tool: model.tool,
             label: text,

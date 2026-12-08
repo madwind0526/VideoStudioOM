@@ -6,12 +6,10 @@ import { writeFileAtomic } from "./fs-util.mjs";
 import { HttpError } from "./http.mjs";
 import { parseJson } from "./story.mjs";
 
-/** The four shelves of the prompt library: what is made (image, video) and where (Local = ComfyUI, API = an online service). */
+/** The two shelves of the prompt library: pictures and videos (the ids stay "image-local" and "video-local" for the prompts saved before). */
 export const PROMPT_GROUPS = [
-  { id: "image-local", label: "이미지-Local" },
-  { id: "video-local", label: "동영상-Local" },
-  { id: "image-api", label: "이미지-API" },
-  { id: "video-api", label: "동영상-API" },
+  { id: "image-local", label: "이미지" },
+  { id: "video-local", label: "동영상" },
 ];
 const GROUP_IDS = new Set(PROMPT_GROUPS.map((group) => group.id));
 const MAX_ITEMS = 2000;
@@ -27,7 +25,9 @@ const idOf = (text) => createHash("sha1").update(text.replace(/\s+/g, " ").trim(
 export async function readLibrary(file) {
   try {
     const { items } = JSON.parse(await readFile(file, "utf8"));
-    return { items: Array.isArray(items) ? items : [] };
+    // The API shelves were merged into the picture and video shelves.
+    const merged = { "image-api": "image-local", "video-api": "video-local" };
+    return { items: Array.isArray(items) ? items.map((item) => (merged[item?.group] ? { ...item, group: merged[item.group] } : item)) : [] };
   } catch {
     return { items: [] };
   }
@@ -43,7 +43,7 @@ export function checkItem(input, { partial = false } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new HttpError(400, "프롬프트 정보가 필요합니다.");
   const out = {};
   if (!partial || input.group !== undefined) {
-    if (!GROUP_IDS.has(input.group)) throw new HttpError(400, "분류는 이미지-Local, 동영상-Local, 이미지-API, 동영상-API 중 하나입니다.");
+    if (!GROUP_IDS.has(input.group)) throw new HttpError(400, "분류는 이미지, 동영상 중 하나입니다.");
     out.group = input.group;
   }
   if (!partial || input.text !== undefined) {
@@ -124,11 +124,9 @@ const SYSTEM = `You sort prompts that a user collected for AI picture and video 
 You get a numbered list of text blocks (each cut short). For every block decide:
 - "skip": true when it is NOT a prompt for making a picture or a video (links, setup notes, shell commands, music or lyrics instructions, chat instructions, node lists).
 - otherwise "group", one of:
-  "image-local"  a picture prompt that an open model run in ComfyUI can make (Qwen Image, Flux, Z-Image, SDXL, Krea, plain descriptions)
-  "video-local"  a video prompt for an open model run in ComfyUI (Wan, LTX, Hunyuan, MiniMax H3 local, image-to-video descriptions)
-  "image-api"    a picture prompt written for an online service (Nano Banana, Gemini, GPT Image, Midjourney, Ideogram...) or one that needs its strength (long layouts, infographics, text rendering, a person kept from a photo)
-  "video-api"    a video prompt written for an online service (Sora, Veo, Kling, Seedance, Runway, Hailuo...)
-  When the block names the service, follow it. When it does not, plain picture prompts are image-local and plain video prompts are video-local.
+  "image-local"  any picture prompt, whatever model or service it is written for (Qwen Image, Flux, Z-Image, SDXL, Krea, Nano Banana, Gemini, GPT Image, Midjourney, plain descriptions)
+  "video-local"  any video prompt, whatever model or service it is written for (Wan, LTX, Hunyuan, MiniMax H3, Sora, Veo, Kling, Seedance, Runway, Hailuo, image-to-video descriptions)
+  When the block names the service, follow it. Every picture prompt is image-local and every video prompt is video-local.
 - "title": a short Korean title (max 30 characters) that says what the prompt makes.
 
 Return JSON only: {"items": [{"i": 0, "skip": false, "group": "image-local", "title": "..."}, ...]} with one entry per block.`;

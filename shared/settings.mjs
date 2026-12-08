@@ -2,6 +2,8 @@
 // Global values live in data/settings.json (Settings screen, changed rarely). Per-project values live
 // in studio/settings.json (start page, changed often) and only hold the keys that differ.
 
+import { DEFAULT_VIDEO_MODEL, VIDEO_MODEL_IDS } from "./videoModels.mjs";
+
 // Video size = the size the video model renders (`generate`): a pixel budget x an aspect ratio, each side a multiple of 32.
 // Nothing is enlarged afterwards for now (the finished size is the generated size). "custom" in place of a ratio uses
 // `customSize.generate` as typed.
@@ -20,7 +22,8 @@ export const ORIENTATIONS = ["landscape", "portrait"];
 export const CUSTOM_SIZE_ID = "custom";
 export const VIDEO_MODES = ["T2V", "I2V", "FL2V", "R2V"];
 export const AUDIO_SOURCES = ["input", "songyue", "h3", "s2v"];
-export const IMAGE_MODELS = ["krea2-turbo", "zimage-turbo", "qwen-image-2512", "flux2-klein", "h3-still"];
+// "h3-still" (the first frame of a 5-frame H3 clip) was replaced by MiniMax H3 Image; the old name is still accepted from old files and means the new one.
+export const IMAGE_MODELS = ["krea2-turbo", "zimage-turbo", "qwen-image-2512", "flux2-klein", "minimax-h3-image"];
 export const UPSCALES = ["rtx-2pass", "none", "lanczos"];
 // Same ids as server/codecs.mjs (a test keeps them equal).
 export const VIDEO_CODECS = ["h264", "h265", "nvenc_h264", "nvenc_h265", "nvenc_av1"];
@@ -41,7 +44,7 @@ export const DEFAULTS = {
     songFile: "",
     imageModel: "krea2-turbo",
   },
-  video: { model: "minimax-h3-turbo", upscale: "rtx-2pass", finalFps: 24, seamRampSeconds: 3, codec: "h264", freeVramWhenIdle: true, continueMode: "frame", tiled: false },
+  video: { model: DEFAULT_VIDEO_MODEL, upscale: "rtx-2pass", finalFps: 24, seamRampSeconds: 3, codec: "h264", freeVramWhenIdle: true, continueMode: "frame", tiled: false },
   audio: { musicFormat: "flac", voice: { tool: "qwen3_tts", name: "Sohee", language: "ko" } },
   llm: {
     provider: "claude-cli",
@@ -55,12 +58,11 @@ export const DEFAULTS = {
   connections: {
     songyueUrl: "http://127.0.0.1:4311",
     comfyUrl: "http://127.0.0.1:8188",
-    // Where SongYUE2 lives (its backend and its speech engine). comfyUrl and refUrl may be the same server (one ComfyUI for everything).
-    songyueDir: "C:\\Claude\\SongYUE2",
-    // The second ComfyUI (Rev0 portable): the two-stage reference video (H3 latent upscaler, Deno nodes) and the RTX 2-pass upscale
-    // run here. Its results are read from <refDir>/ComfyUI/output.
-    refUrl: "http://127.0.0.1:8188",
-    refDir: "C:\\ComfyUI-Portable\\ComfyUI-Rev0",
+    // Where SongYUE2 lives (its backend and its speech engine).
+    songyueDir: "E:\\Claude\\SongYUE2",
+    // The one ComfyUI (Rev0 portable) that makes every picture and clip, the two-stage reference video and the RTX upscale included.
+    // It is started from this folder when it is not running, and its results are read from <comfyDir>/ComfyUI/output.
+    comfyDir: "E:\\ComfyUI-Portable\\ComfyUI-Rev0",
     ffmpegPath: "",
   },
   // Advanced: empty means the built-in workflow and models. A workflow file (ComfyUI API format) replaces the built-in
@@ -146,8 +148,8 @@ const RULES = {
   "defaults.videoMode": oneOf("영상 모드", VIDEO_MODES),
   "defaults.audioSource": oneOf("오디오 원천", AUDIO_SOURCES),
   "defaults.songFile": text("노래 파일", 300),
-  "defaults.imageModel": oneOf("이미지 모델", IMAGE_MODELS),
-  "video.model": oneOf("영상 모델", ["minimax-h3-turbo"]),
+  "defaults.imageModel": oneOf("이미지 모델", [...IMAGE_MODELS, "h3-still"]),
+  "video.model": oneOf("영상 모델", VIDEO_MODEL_IDS),
   "video.upscale": oneOf("확대 방식", UPSCALES),
   "video.finalFps": intBetween("최종 FPS", 12, 60),
   "video.seamRampSeconds": numBetween("이음새 색 보정 구간(초)", 0.5, 10),
@@ -169,8 +171,7 @@ const RULES = {
   "connections.songyueUrl": localUrl("SongYUE2 주소"),
   "connections.comfyUrl": localUrl("ComfyUI 주소"),
   "connections.songyueDir": folder("SongYUE2 폴더"),
-  "connections.refUrl": localUrl("참조 영상 ComfyUI 주소"),
-  "connections.refDir": folder("참조 영상 ComfyUI 폴더"),
+  "connections.comfyDir": folder("ComfyUI 폴더"),
   "connections.ffmpegPath": text("ffmpeg 경로"),
   "engine.image.workflowT2I": folder("image T2I 워크플로"),
   "engine.image.workflowI2I": folder("image I2I 워크플로"),

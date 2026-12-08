@@ -13,7 +13,7 @@ import { applyEngine, checkWorkflow, comfyModels, listDir } from "./engine.mjs";
 import { bibleContext, readBible } from "./bible.mjs";
 import { askWith, defaultSheetPrompt, makePrompt } from "./prompt-maker.mjs";
 import { describePictures } from "./describe.mjs";
-import { composePrompts, editInstruction, reviseImagePrompt } from "./images.mjs";
+import { composePrompts, editInstruction, reviseImagePrompt, splitPrompt } from "./images.mjs";
 import { defaultPool, pickCombinations, pickOne, readPool, writePool } from "./image-pool.mjs";
 import { runTool } from "./engine/tools.mjs";
 import { generateBible, generateScenario, generateScript, generateSynopses } from "./story.mjs";
@@ -22,6 +22,8 @@ import { folderPaths, folderStatus } from "./folders.mjs";
 import { llmStatus } from "./llm-status.mjs";
 import { writeFileAtomic } from "./fs-util.mjs";
 import { resolveInside } from "./paths.mjs";
+import { listSource, sourceFile, thumbFile, trashFile } from "./database.mjs";
+import { posterFile } from "./poster.mjs";
 import { PROMPT_GROUPS, addItems, deleteItem, importFolder, readLibrary, updateItem } from "./prompt-library.mjs";
 
 const PROMPT_LOG = "studio/llm_prompts.json";
@@ -124,9 +126,18 @@ const joining = new Set();
 const exporting = new Set();
 
 /** Handles /api/* requests. Returns false when no route matches. */
-export async function handleApi(req, res, url, { settings, projects, events, jobs, systemStats, appRoot, dataDir }) {
+export async function handleApi(req, res, url, { settings, projects, events, jobs, trash, sync, systemStats, appRoot, dataDir }) {
   const { pathname } = url;
   const method = req.method;
+  /**
+   * A prompt whose picture file does not exist (a batch that was stopped before it made the picture) is marked `thumbMissing`, so the
+   * screen offers to make it again. While a job runs or waits nothing is marked: the pictures are still on their way.
+   */
+  const withMissingMarks = async (items) => {
+    const { current, pending } = await jobs.list();
+    if (current !== null || pending > 0) return items;
+    return Promise.all(items.map(async (item) => (item.thumb && !(await projects.statMedia(IMAGE_LIBRARY, item.thumb).then(() => true, () => false)) ? { ...item, thumbMissing: true } : item)));
+  };
   const methodNotAllowed = () => {
     throw new HttpError(405, "허용되지 않은 메서드입니다.");
   };
@@ -433,14 +444,21 @@ export async function handleApi(req, res, url, { settings, projects, events, job
       else sendJson(res, 200, { combinations: pickCombinations(pool, { count: body.count, locked }) });
       return true;
     }
-    const prompts = await withPromptLog(projects, IMAGE_LIBRARY, "image-compose", askWith((await settings.get()).llm), (logged) => readPool(poolFile).then((pool) => composePrompts({ combinations: body.combinations, labels: Object.fromEntries(pool.categories.map(({ id, label }) => [id, label])) }, logged)));
+    if (body.split) {
+      // What the written description already says, per category (the random screen shows it as the chosen phrase).
+      const pool = await readPool(poolFile);
+      const parts = await withPromptLog(projects, IMAGE_LIBRARY, "image-split", askWith((await settings.get()).llm), (logged) => splitPrompt({ text: body.split, categories: pool.categories.map(({ id, label, phrases }) => ({ id, label, phrases: phrases.map((phrase) => phrase.text) })) }, logged));
+      sendJson(res, 200, { parts });
+      return true;
+    }
+    const prompts = await withPromptLog(projects, IMAGE_LIBRARY, "image-compose", askWith((await settings.get()).llm), (logged) => readPool(poolFile).then((pool) => composePrompts({ combinations: body.combinations, base: body.base, labels: Object.fromEntries(pool.categories.map(({ id, label }) => [id, label])) }, logged)));
     sendJson(res, 200, { prompts });
     return true;
   }
   if (pathname === "/api/images/edit-prompt") {
     if (method !== "POST") methodNotAllowed();
     const body = requireObject(await readJsonBody(req));
-    const prompt = await withPromptLog(projects, IMAGE_LIBRARY, "image-edit", askWith((await settings.get()).llm), (logged) => editInstruction({ text: body.text, count: body.count, naming: body.naming === "plain" ? "plain" : "tokens" }, logged));
+    const prompt = await withPromptLog(projects, IMAGE_LIBRARY, "image-edit", askWith((await settings.get()).llm), (logged) => editInstruction({ text: body.text, count: body.count, naming: ["plain", "picture"].includes(body.naming) ? body.naming : "tokens" }, logged));
     sendJson(res, 200, { prompt });
     return true;
   }
@@ -470,6 +488,80 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     sendJson(res, 200, { description, prompt });
     return true;
   }
+  if (pathname.startsWith("/api/database/")) {
+    // The picture folders of the DataBase menu (read only): /api/database/<df|rh-image|rh-video> lists, /file?rel= serves a picture.
+    const [source, rest] = pathname.slice("/api/database/".length).split("/");
+    if (method === "DELETE") {
+      await trashFile(source, url.searchParams.get("rel") ?? "", trash);
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
+    if (method === "POST" && rest === "import") {
+      // Copies the picture or clip into the hidden library project (so it can be enlarged there): { path } of the copy.
+      const file = await sourceFile(source, url.searchParams.get("rel") ?? "");
+      await projects.ensureHidden("_images", "이미지 보관함");
+      const video = /\.(mp4|webm|mov|mkv)$/i.test(file);
+      sendJson(res, 200, { path: await (video ? projects.importVideo("_images", file) : projects.importImage("_images", file)) });
+      return true;
+    }
+    if (method !== "GET") methodNotAllowed();
+    if (rest === "file") await streamMedia(req, res, await sourceFile(source, url.searchParams.get("rel") ?? ""));
+    else if (rest === "thumb") await streamMedia(req, res, await thumbFile(source, url.searchParams.get("rel") ?? "", { ffmpegPath: (await settings.get()).connections?.ffmpegPath ?? "", dataDir }));
+    else sendJson(res, 200, { items: await listSource(source) });
+    return true;
+  }
+  if (pathname === "/api/sync" || pathname === "/api/sync/run" || pathname === "/api/sync/login") {
+    // The automatic update of the DataBase shelves: GET the settings and what the last checks did, PUT the settings, POST /run checks now.
+    if (pathname === "/api/sync/login") {
+      if (method !== "POST") methodNotAllowed();
+      await sync.login(String(requireObject(await readJsonBody(req)).source ?? ""));
+    } else if (pathname === "/api/sync/run") {
+      if (method !== "POST") methodNotAllowed();
+      const body = requireObject(await readJsonBody(req));
+      await sync.run(typeof body.source === "string" ? body.source : undefined);
+    } else if (method === "PUT") await sync.configure(requireObject(await readJsonBody(req)));
+    else if (method !== "GET") methodNotAllowed();
+    sendJson(res, 200, await sync.status());
+    return true;
+  }
+  if (pathname === "/api/trash" || pathname.startsWith("/api/trash/")) {
+    // The trash: GET lists it; POST /restore and /purge take { ids: [...] } or { all: true }; GET /<id>/thumb is a small picture of an entry.
+    const [, , , rest, part] = pathname.split("/");
+    if (rest === undefined) {
+      if (method !== "GET") methodNotAllowed();
+      const items = await trash.list();
+      sendJson(res, 200, { items, count: items.length });
+    } else if (rest === "restore" || rest === "purge") {
+      if (method !== "POST") methodNotAllowed();
+      const body = requireObject(await readJsonBody(req));
+      const ids = body.all === true ? "all" : Array.isArray(body.ids) && body.ids.every((item) => typeof item === "string") ? body.ids : null;
+      if (!ids) throw new HttpError(400, "ids 목록이나 all이 필요합니다.");
+      if (rest === "purge") sendJson(res, 200, await trash.purge(ids));
+      else {
+        const result = await trash.restore(ids, {
+          projectExists: (project) => projects.get(project).then(() => true, () => false),
+          // A file of a project gets its record (how it was made) back; a renamed one (the place was taken) under its new name.
+          afterRestore: async (entry, target) => {
+            if (entry.restore?.type !== "project-media" || !entry.restore.record) return;
+            const rel = path.posix.join(path.posix.dirname(entry.restore.rel), path.basename(target));
+            await projects.setAssetRecord(entry.restore.project, rel, entry.restore.record);
+          },
+        });
+        sendJson(res, 200, result);
+      }
+    } else if (part === "thumb" || part === "file") {
+      if (method !== "GET") methodNotAllowed();
+      const found = await trash.fileOf(rest);
+      if (!found) throw new HttpError(404, "프로젝트는 그림이 없습니다.");
+      const file = { target: found.target, size: found.size, mime: found.entry.kind === "image" ? (PICTURE_MIMES[path.extname(found.target).toLowerCase()] ?? "application/octet-stream") : "application/octet-stream", mtimeMs: found.mtimeMs };
+      if (part === "file" && found.entry.kind === "image") await streamMedia(req, res, file);
+      else if (found.entry.kind === "image" || found.entry.kind === "video") await streamMedia(req, res, await posterFile(file, `trash|${rest}`, { ffmpegPath: (await settings.get()).connections?.ffmpegPath ?? "", dataDir }));
+      else throw new HttpError(404, "그림이 없는 항목입니다.");
+    } else {
+      throw new HttpError(404, "없는 API입니다.");
+    }
+    return true;
+  }
   if (pathname === "/api/prompt-library" || pathname.startsWith("/api/prompt-library/")) {
     // The prompt library (data/prompt-library.json): prompts sorted into image/video x Local/API, each with an optional thumbnail.
     const file = path.join(dataDir, "prompt-library.json");
@@ -479,7 +571,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
       const body = requireObject(await readJsonBody(req));
       sendJson(res, 200, await importFolder({ dir: body.dir, file, ask: askWith((await settings.get()).llm) }));
     } else if (rest === "") {
-      if (method === "GET") sendJson(res, 200, { groups: PROMPT_GROUPS, items: (await readLibrary(file)).items, defaultDir: path.join(os.homedir(), "Documents", "ComfyUI", "user", "default", "Prompt", "Default") });
+      if (method === "GET") sendJson(res, 200, { groups: PROMPT_GROUPS, items: await withMissingMarks((await readLibrary(file)).items), defaultDir: path.join(os.homedir(), "Documents", "ComfyUI", "user", "default", "Prompt", "Default") });
       else if (method === "POST") sendJson(res, 200, await addItems(file, [requireObject(await readJsonBody(req))]));
       else methodNotAllowed();
     } else if (method === "PUT") {
@@ -501,9 +593,9 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     if (method !== "POST") methodNotAllowed();
     if ((await jobs.list()).current) throw new HttpError(409, "작업이 진행 중일 때는 VRAM을 비울 수 없습니다.");
     const { connections } = await settings.get();
-    // Both ComfyUI servers (the generator and Rev0, which upscales) keep models loaded after a run.
+    // ComfyUI keeps its models loaded after a run.
     const freed = [];
-    for (const [name, url] of [["comfy", connections.comfyUrl], ["ref", connections.refUrl]]) if (await createComfy(url).free()) freed.push(name);
+    if (await createComfy(connections.comfyUrl).free()) freed.push("comfy");
     sendJson(res, 200, { freed });
     return true;
   }
@@ -580,7 +672,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     return true;
   }
 
-  const match = /^\/api\/projects\/([^/]+)(?:\/(file|settings|media|meta|concat|export|subtitles|qa|import|versions|arrange))?$/.exec(pathname);
+  const match = /^\/api\/projects\/([^/]+)(?:\/(file|settings|media|poster|meta|concat|export|subtitles|qa|import|versions|arrange))?$/.exec(pathname);
   if (!match) return false;
   const id = decodeId(match[1]);
 
@@ -598,11 +690,18 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     sendJson(res, 200, { meta: await projects.updateMeta(id, await readJsonBody(req)) });
   } else if (match[2] === "media") {
     if (method === "DELETE") {
-      await projects.deleteMedia(id, url.searchParams.get("path"));
+      await projects.deleteMedia(id, url.searchParams.get("path"), { trash });
       sendJson(res, 200, { ok: true });
     } else if (method === "GET") {
       await streamMedia(req, res, await projects.statMedia(id, url.searchParams.get("path")));
     } else methodNotAllowed();
+  } else if (match[2] === "poster") {
+    // The first scene of a video as a small JPEG (a picture is sent as it is).
+    if (method !== "GET") methodNotAllowed();
+    const rel = url.searchParams.get("path");
+    const file = await projects.statMedia(id, rel);
+    if (!VIDEO_ENDINGS.has(path.extname(file.target).toLowerCase())) await streamMedia(req, res, file);
+    else await streamMedia(req, res, await posterFile(file, `${id}|${rel}`, { ffmpegPath: (await settings.get()).connections?.ffmpegPath ?? "", dataDir }));
   } else if (match[2] === "subtitles" || match[2] === "export" || match[2] === "qa") {
     sendJson(res, 200, await postProduce(id, match[2], method, requireObject(method === "POST" ? await readJsonBody(req) : {})));
   } else if (match[2] === "versions") {

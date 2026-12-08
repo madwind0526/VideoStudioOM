@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
-rem Ports this app owns (see C:\Claude\PORTS.md).
+rem Ports this app owns (see E:\Claude\PORTS.md).
 echo Stopping VideoStudioOM...
 
 for %%R in (4314 5184) do (

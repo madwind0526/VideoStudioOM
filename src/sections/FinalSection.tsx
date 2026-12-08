@@ -1,6 +1,6 @@
 import { FileText, Play } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, ApiError, mediaUrl } from "../api";
+import { api, ApiError, mediaUrl, posterUrl } from "../api";
 import ExportPanel from "../components/ExportPanel";
 import VideoPlayer from "../components/VideoPlayer";
 import { makeSubtitles } from "./mediaJobs";
@@ -101,7 +101,7 @@ export default function FinalSection(props: SectionProps) {
             <div key={file.path} className="vcard media-item">
               <button className="video-card" type="button" title={file.path} onClick={() => setPlaying(file.path)}>
                 <span className="vthumb">
-                  <video src={`${mediaUrl(project.id, file.path, file.mtimeMs)}#t=0.1`} preload="metadata" muted playsInline />
+                  <img src={posterUrl(project.id, file.path)} alt="" loading="lazy" />
                   <span className="play">
                     <Play size={30} fill="currentColor" />
                   </span>

@@ -1,7 +1,10 @@
 // Collects the prompts that ComfyUI stored in the PNG files of a folder (one folder per day) and sorts their phrases into the categories
 // of the random-mix pool.
 //
-//   node scripts/extract-prompts/build.mjs <image folder> <output folder> [--merge http://127.0.0.1:4314]
+//   node scripts/extract-prompts/build.mjs <image folder>[,<image folder>...] <output folder> [--merge http://127.0.0.1:4314]
+//
+// An image folder is either a Krea folder (one folder per day with PNG files that carry the ComfyUI graph) or a RunningHub folder
+// (one folder per day with a prompts.json, see scripts/fetch-runninghub.mjs); several folders can be given separated by commas.
 //
 // Writes into <output folder>:
 //   prompts.txt             every different prompt, separated by a line of five dashes (the file the prompt picker of the image menu reads)
@@ -12,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 
+import { NO_PERSON } from "../../shared/poolRules.mjs";
 import { classifyPrompt, fixMojibake, hasMinor, keyOf } from "./classify.mjs";
 
 const [imageRoot, outDir, ...flags] = process.argv.slice(2);
@@ -27,21 +31,21 @@ const retag = flags.includes("--retag");
 const TARGETS = {
   gender: { id: "gender", label: "성별", cap: 5 },
   age: { id: "age", label: "나이", cap: 10 },
-  hair: { id: "hair", label: "머리", cap: 80 },
-  outfit: { id: "outfit", label: "의상", cap: 150 },
-  expression: { id: "expression", label: "표정·시선", cap: 70 },
-  action: { id: "action", label: "동작", cap: 100 },
-  place: { id: "place", label: "배경", cap: 120 },
-  composition: { id: "camera", label: "구도", cap: 40 },
-  gear: { id: "gear", label: "카메라", cap: 40 },
-  lighting: { id: "lighting", label: "조명", cap: 80 },
+  hair: { id: "hair", label: "머리", cap: 500 },
+  outfit: { id: "outfit", label: "의상", cap: 500 },
+  expression: { id: "expression", label: "표정·시선", cap: 500 },
+  action: { id: "action", label: "동작", cap: 500 },
+  place: { id: "place", label: "배경", cap: 500 },
+  composition: { id: "camera", label: "구도", cap: 500 },
+  gear: { id: "gear", label: "카메라", cap: 500 },
+  lighting: { id: "lighting", label: "조명", cap: 500 },
   palette: { id: "palette", label: "색감", cap: 12 },
-  mood: { id: "mood", label: "분위기", cap: 60 },
+  mood: { id: "mood", label: "분위기", cap: 500 },
 };
 /** The order of the categories on the screen (the order the phrases are joined in). */
 const ORDER = ["gender", "age", "hair", "person", "outfit", "expression", "action", "place", "time", "camera", "gear", "lighting", "palette", "mood", "style", "prop"];
 /** The pool keeps at most this many phrases per category. */
-const MAX_PHRASES = 300;
+const MAX_PHRASES = 500;
 
 // ---- 1. the prompts of the pictures
 function promptChunk(file) {
@@ -77,12 +81,21 @@ function promptChunk(file) {
 }
 
 const files = [];
-for (const day of fs.readdirSync(imageRoot, { withFileTypes: true })) {
-  if (!day.isDirectory()) continue;
-  for (const name of fs.readdirSync(path.join(imageRoot, day.name))) {
-    if (!/\.png$/i.test(name)) continue;
-    const file = path.join(imageRoot, day.name, name);
-    files.push({ file, mtime: fs.statSync(file).mtimeMs });
+// Prompts written next to the pictures (RunningHub prompts.json): used as they are.
+const written = [];
+for (const root of imageRoot.split(",")) {
+  for (const day of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!day.isDirectory() || day.name.startsWith("_")) continue;
+    const listFile = path.join(root, day.name, "prompts.json");
+    if (fs.existsSync(listFile)) {
+      for (const entry of JSON.parse(fs.readFileSync(listFile, "utf8"))) if (typeof entry.prompt === "string" && entry.prompt.trim()) written.push(entry.prompt);
+      continue;
+    }
+    for (const name of fs.readdirSync(path.join(root, day.name))) {
+      if (!/\.png$/i.test(name)) continue;
+      const file = path.join(root, day.name, name);
+      files.push({ file, mtime: fs.statSync(file).mtimeMs });
+    }
   }
 }
 files.sort((a, b) => a.mtime - b.mtime);
@@ -105,6 +118,10 @@ for (const { file } of files) {
   if (texts.length === 0) withoutPrompt += 1;
   for (const text of texts) prompts.set(text.replace(/\s+/g, " "), text);
 }
+for (const text of written) {
+  const clean = fixMojibake(text).replace(/\r\n/g, "\n").trim();
+  prompts.set(clean.replace(/\s+/g, " "), clean);
+}
 const list = [...prompts.values()];
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, "prompts.txt"), `${list.join("\n\n-----\n\n")}\n`, "utf8");
@@ -125,6 +142,8 @@ function genderOfPhrase(kind, item) {
 const KOREAN_WOMAN = /원피스|드레스|스커트|치마|비키니|블라우스|하이힐|레이스|베일|이브닝|새틴|플리츠|크롭/;
 const KOREAN_MAN = /턱시도|넥타이|보타이|양복|수염/;
 
+/** Words that show a prompt is about a person; a prompt without any of them (and without a gender) is a product, poster or scenery prompt. */
+const PERSON = /\b(person|people|man|men|woman|women|girl|boy|lady|guy|he|she|his|her|him|they|their|model|character|portrait|face|hair|dancer|couple|child|human|figure|selfie|skin|lips|smile|wearing|wears)\b/i;
 const found = {};
 let skippedMinor = 0;
 for (const text of list) {
@@ -134,13 +153,15 @@ for (const text of list) {
   }
   const phrasesOf = classifyPrompt(text);
   const promptGender = phrasesOf.gender?.includes("man") && !phrasesOf.gender.includes("woman") ? "man" : phrasesOf.gender?.includes("woman") && !phrasesOf.gender.includes("man") ? "woman" : "";
+  const withoutPerson = !promptGender && !phrasesOf.gender?.length && !PERSON.test(text);
   for (const [kind, phrases] of Object.entries(phrasesOf)) {
     found[kind] ??= new Map();
     for (const phrase of new Set(phrases)) {
       // Phrases that only differ at the end count as one.
       const key = keyOf(phrase).slice(0, kind === "palette" ? 90 : 60);
-      const item = found[kind].get(key) ?? { text: phrase, count: 0, women: 0, men: 0 };
+      const item = found[kind].get(key) ?? { text: phrase, count: 0, women: 0, men: 0, others: 0 };
       item.count += 1;
+      if (withoutPerson) item.others += 1;
       if (promptGender === "woman") item.women += 1;
       if (promptGender === "man") item.men += 1;
       found[kind].set(key, item);
@@ -158,12 +179,16 @@ const weightOf = (kind, item) => {
   if (kind === "age") return item.text === "young adult" ? 4 : item.text === "adult" ? 2 : 1;
   return Math.max(1, Math.min(4, Math.round(Math.log2(item.count + 1))));
 };
+/** A phrase only found in prompts without a person is marked for "no person"; the others keep the gender of their words. */
+const forOf = (kind, item) => (kind !== "gender" && kind !== "age" && item.others > 0 && item.others === item.count ? NO_PERSON : genderOfPhrase(kind, item));
 const additions = {};
 for (const [kind, target] of Object.entries(TARGETS)) {
   let items = all[kind] ?? [];
   if (kind === "palette") items = items.filter((item) => !/\b(street|sofa|couple|bookshop|apartment|living-room)\b/i.test(item.text));
-  additions[target.id] = { label: target.label, phrases: items.slice(0, target.cap).map((item) => ({ text: item.text, weight: weightOf(kind, item), ...(genderOfPhrase(kind, item) ? { for: genderOfPhrase(kind, item) } : {}) })) };
+  additions[target.id] = { label: target.label, phrases: items.slice(0, target.cap).map((item) => ({ text: item.text, weight: weightOf(kind, item), ...(forOf(kind, item) ? { for: forOf(kind, item) } : {}) })) };
 }
+// The gender entry of such combinations: weight 0, so it is never drawn by chance, only chosen by hand.
+if (Object.values(all).some((items) => items.some((item) => item.others > 0))) additions.gender.phrases.push({ text: NO_PERSON, weight: 0 });
 
 /** The saved pool with the new phrases added: known categories get the phrases they did not have, new ones are appended. */
 function merge(pool) {
@@ -178,6 +203,8 @@ function merge(pool) {
       if (known.has(key)) {
         // Added before: only the gender mark can be new.
         const existing = known.get(key);
+        // A phrase the pool already has (for people) stays as it is.
+        if (phrase.for === NO_PERSON) continue;
         if (retag) {
           if (phrase.for) existing.for = phrase.for;
           else delete existing.for;
@@ -194,7 +221,7 @@ function merge(pool) {
   return { categories: [...byId.values()].sort((a, b) => rank(a.id) - rank(b.id)) };
 }
 
-console.log(JSON.stringify({ pngFiles: files.length, withoutPrompt, differentPrompts: list.length, skippedMinor, phrasesFound: Object.fromEntries(Object.entries(all).map(([kind, items]) => [kind, items.length])), forPool: Object.fromEntries(Object.entries(additions).map(([id, item]) => [id, item.phrases.length])) }, null, 1));
+console.log(JSON.stringify({ pngFiles: files.length, writtenPrompts: written.length, withoutPrompt, differentPrompts: list.length, skippedMinor, phrasesFound: Object.fromEntries(Object.entries(all).map(([kind, items]) => [kind, items.length])), forPool: Object.fromEntries(Object.entries(additions).map(([id, item]) => [id, item.phrases.length])) }, null, 1));
 
 if (mergeAt) {
   const { token } = await (await fetch(`${mergeAt}/api/session`)).json();

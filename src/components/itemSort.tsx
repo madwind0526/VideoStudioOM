@@ -1,4 +1,4 @@
-import { ArrowDownAZ, Clock, Search, Star } from "lucide-react";
+import { ArrowDownAZ, Clock, Play, Search, Star } from "lucide-react";
 import SortBar, { type SortOption } from "./SortBar";
 
 /** Sorting of the library lists (pictures, prompts): newest or oldest, A-Z or Z-A, starred first (the default, newest first within it). */
@@ -57,7 +57,7 @@ function itemSortOptions(sort: ItemSort): SortOption<ItemSortGroup>[] {
 }
 
 /** The search box and the sort buttons of a library page, in the row of its subtitle. */
-export default function ItemToolbar({ query, onQuery, placeholder, sort, onSort }: { query: string; onQuery: (query: string) => void; placeholder: string; sort: ItemSort; onSort: (sort: ItemSort) => void }) {
+export default function ItemToolbar({ query, onQuery, placeholder, sort, onSort, onSlide }: { query: string; onQuery: (query: string) => void; placeholder: string; sort: ItemSort; onSort: (sort: ItemSort) => void; onSlide?: () => void }) {
   return (
     <div className="sub-tools">
       <label className="search">
@@ -65,6 +65,11 @@ export default function ItemToolbar({ query, onQuery, placeholder, sort, onSort 
         <input value={query} placeholder={placeholder} aria-label={placeholder} onChange={(event) => onQuery(event.target.value)} />
       </label>
       <SortBar options={itemSortOptions(sort)} value={sort.group} onChange={(group) => onSort(nextItemSort(sort, group))} />
+      {onSlide && (
+        <button className="btn" type="button" title="지금 보이는 그림을 전체 화면으로 차례로 봅니다 (3초 간격, + / - 로 조절)" onClick={onSlide}>
+          <Play size={14} /> Slide
+        </button>
+      )}
     </div>
   );
 }

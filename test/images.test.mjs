@@ -82,6 +82,12 @@ test("compose: one prompt per combination from one call, an empty combination is
     seen.push(user);
     return '{"prompts": ["x"]}';
   });
+  await composePrompts({ combinations: [{ place: "골목" }], base: "a red umbrella" }, async (system, user) => {
+    seen.push(user);
+    return '{"prompts": ["y"]}';
+  });
+  assert.match(seen[2], /BASE DESCRIPTION[^\n]*\na red umbrella\n\nCOMBINATIONS/);
+  assert.doesNotMatch(seen[0], /BASE DESCRIPTION/);
   assert.match(seen[1], /1\. 날씨: 비/);
   assert.deepEqual(prompts, ["one", "two"]);
   assert.match(seen[0], /1\. person: 여성 \| place: 골목\n2\. person: 남성 \| prop: 우산/);
@@ -132,4 +138,12 @@ test("random pool: the gender is drawn first and phrases for the other gender ar
   // Without a gender category (or a gender) nothing is filtered.
   const plain = checkPool({ categories: [{ id: "outfit", label: "의상", phrases: [{ text: "a dress", for: "woman" }] }] });
   assert.deepEqual(pickCombinations(plain, { count: 1 })[0], { outfit: "a dress" });
+});
+
+test("split: what a description says per category, gender only from its own phrases", async () => {
+  const { splitPrompt } = await import("../server/images.mjs");
+  const categories = [{ id: "gender", label: "성별", phrases: ["woman", "man"] }, { id: "place", label: "배경", phrases: ["alley"] }, { id: "prop", label: "소품", phrases: ["umbrella"] }];
+  const parts = await splitPrompt({ text: "a girl in a cafe", categories }, async () => '{"parts": {"gender": "girl", "place": "a cafe", "prop": ""}}');
+  assert.deepEqual(parts, { place: "a cafe" });
+  assert.deepEqual(await splitPrompt({ text: "x", categories }, async () => '{"parts": {"gender": "man"}}'), { gender: "man" });
 });

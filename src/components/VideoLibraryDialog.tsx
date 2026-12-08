@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, ApiError, mediaUrl, type MediaFile, type ProjectDetail, type ProjectSummary } from "../api";
+import { api, ApiError, posterUrl, type MediaFile, type ProjectDetail, type ProjectSummary } from "../api";
 import { ascending } from "../sortOptions";
 
 interface Shelf {
@@ -76,7 +76,7 @@ export default function VideoLibraryDialog({ ownId, own, onPick, onClose }: { ow
                 <div className="pl-grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}>
                   {ascending(shelf.videos, (file) => file.path).map((file) => (
                     <button key={file.path} className="pl-card" type="button" disabled={busy} title={file.path} onDoubleClick={() => void pick(shelf, file)} style={{ textAlign: "left", cursor: "pointer" }}>
-                      <video src={mediaUrl(shelf.id, file.path, file.mtimeMs)} muted preload="metadata" style={{ width: "100%", borderRadius: 8, background: "#000", pointerEvents: "none" }} />
+                      <img src={posterUrl(shelf.id, file.path)} alt="" loading="lazy" style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "contain", borderRadius: 8, background: "#000", pointerEvents: "none" }} />
                       <strong style={{ display: "block", marginTop: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12 }}>{file.path.replace(/^(assets|renders)\//, "")}</strong>
                     </button>
                   ))}
