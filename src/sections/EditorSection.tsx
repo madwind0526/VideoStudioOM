@@ -1,13 +1,14 @@
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Film, Image as ImageIcon, Music, Pause, Play, Plus, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, Columns2, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Film, Image as ImageIcon, Music, Pause, Play, Plus, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
 import ClipPromptDialog from "../components/ClipPromptDialog";
+import CompareView, { type CompareSource } from "../components/CompareView";
 import FileNavigator from "../components/FileNavigator";
 import PictureDialog from "../components/PictureDialog";
 import { BIBLE_FILE, charactersIn, referenceName, type Bible } from "../bible";
 import { useJsonFile } from "../useFile";
-import { arrangePictures, importImage, importVideo, LIP_SYNC_PHRASE, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
+import { arrangePictures, getVersions, importImage, importVideo, LIP_SYNC_PHRASE, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
 import { CAMERAS, dialogueOf, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
 import { useEditorWork } from "./editorWork";
 import { REF_ROLES, roleOf } from "./refRoles";
@@ -152,6 +153,9 @@ export default function EditorSection(props: SectionProps) {
   const [viewing, setViewing] = useState<string | null>(null);
   const [picking, setPicking] = useState<{ kind: "slot" | "ref" | "video"; path: string } | null>(null);
   const [editingPrompt, setEditingPrompt] = useState(false);
+  // Compare view: the reference video or another version beside the clip.
+  const [comparing, setComparing] = useState(false);
+  const [versions, setVersions] = useState<{ path: string; entry: Awaited<ReturnType<typeof getVersions>> } | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // What the next video element has to do once it is loaded: go to this second, and go on playing.
@@ -214,6 +218,19 @@ export default function EditorSection(props: SectionProps) {
       alive = false;
     };
   }, [project.id, clip?.file?.path, clip?.file?.mtimeMs]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The versions of the picked clip, read when the compare view is open.
+  useEffect(() => {
+    const file = clip?.file;
+    if (!comparing || !file) return;
+    let alive = true;
+    getVersions(project.id, file.path)
+      .then((entry) => alive && setVersions({ path: file.path, entry }))
+      .catch(() => alive && setVersions(null));
+    return () => {
+      alive = false;
+    };
+  }, [comparing, project.id, clip?.file?.path, clip?.file?.mtimeMs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!plan) return <div className="section"><p className="muted">시나리오를 불러오는 중입니다...</p></div>;
   if (scenes.length === 0) return <div className="section"><p className="muted">시나리오의 장면이 없습니다. 시나리오와 대본을 먼저 만드세요.</p></div>;
@@ -309,6 +326,19 @@ export default function EditorSection(props: SectionProps) {
   const shown = info && clip.file && info.path === clip.file.path ? info : null;
   const px = pxPerSecond;
   const laneWidth = total * px;
+  /** What the compare view can show: the reference video, and every version of the clip (the one in use is the right side by default). */
+  const compare = (() => {
+    if (!comparing || !clip.file) return null;
+    const entry = versions?.path === clip.file.path ? versions.entry : null;
+    const list: CompareSource[] = [];
+    if (refVideo) list.push({ id: "ref", label: "참조 영상", src: mediaUrl(project.id, refVideo) });
+    const all = entry && entry.versions.length > 0 ? entry.versions : [{ id: "v1", file: clip.file.path, record: null, createdAt: clip.file.mtimeMs }];
+    const current = entry?.selected ?? all[0].id;
+    for (const version of all) list.push({ id: version.id, label: `${version.id}${version.id === current ? " (지금 쓰는 것)" : ""}`, src: mediaUrl(project.id, version.file, version.id === current ? clip.file.mtimeMs : version.createdAt) });
+    const others = all.filter((version) => version.id !== current);
+    const left = refVideo ? "ref" : (others[others.length - 1]?.id ?? null);
+    return left ? { list, left, right: current } : { list, left: null, right: current };
+  })();
   const busy = work.running || work.working !== null;
 
   // Progress of the job that is making a clip or a picture right now (the queue only tells how many wait).
@@ -512,7 +542,18 @@ export default function EditorSection(props: SectionProps) {
         </aside>
 
         <div className="ed-preview">
-          {clip.file ? (
+          {clip.file && (
+            <button type="button" className={`ed-cmp-btn ${comparing ? "on" : ""}`} title="참조 영상이나 다른 버전과 나란히 비교합니다" onClick={() => { setPlaying(false); setComparing((now) => !now); }}>
+              <Columns2 size={14} /> 비교
+            </button>
+          )}
+          {comparing && compare ? (
+            compare.left ? (
+              <CompareView key={`${clip.file?.path}/${compare.list.length}`} sources={compare.list} initialLeft={compare.left} initialRight={compare.right} />
+            ) : (
+              <p className="muted ed-pad">비교할 영상이 없습니다. 참조 영상을 넣거나(R2V), 영상을 다시 만들어 다른 버전을 만드세요.</p>
+            )
+          ) : clip.file ? (
             <video
               ref={video}
               key={clip.file.path + clip.file.mtimeMs}
