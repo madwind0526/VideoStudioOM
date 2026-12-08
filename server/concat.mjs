@@ -43,13 +43,14 @@ function run(command, args, { timeoutMs = 600_000 } = {}) {
  * - audio: wav, whatever the sample rates were.
  * - video: every clip is scaled to the first clip's size and 24 fps; sound is kept only when every clip has it.
  *   `trimEnd` (seconds, or one value per clip) cuts that much off the end of every clip, the last one too (the next clip starts from a frame inside that stretch);
+ *   `ranges` (per clip, optional) = { start, length }: only that piece of the clip is used (the editor's trim and pan); it replaces `trimEnd` for that clip;
  *   `seamGains` (per clip) tint the start of a clip to the colour of the previous clip's end and fade back to normal over seamRamp.
  * The result is written next to the target first and renamed over it, so a failure never damages an old file.
  */
 /** Seconds cut off the end of clip `i`: one number for every clip, or one per clip. */
 export const trimOf = (trimEnd, i) => Number(Array.isArray(trimEnd) ? trimEnd[i] : trimEnd) || 0;
 
-export async function concatMedia({ ffmpegPath, kind, inputs, output, gains = [], trimEnd = 0, seamGains = [], seamRamp = 3, videoCodec = "h264" }) {
+export async function concatMedia({ ffmpegPath, kind, inputs, output, gains = [], trimEnd = 0, ranges = [], seamGains = [], seamRamp = 3, videoCodec = "h264" }) {
   if (!Array.isArray(inputs) || inputs.length === 0) throw new HttpError(400, "이어 붙일 파일을 고르세요.");
   const ffmpeg = ffmpegFor(ffmpegPath);
   const ffprobe = ffprobeFor(ffmpegPath);
@@ -76,6 +77,7 @@ export async function concatMedia({ ffmpegPath, kind, inputs, output, gains = []
     const tint = (i) => (gains[i] ? `colorchannelmixer=rr=${gains[i][0].toFixed(3)}:gg=${gains[i][1].toFixed(3)}:bb=${gains[i][2].toFixed(3)},` : "");
     // Length each clip keeps: the last clip is whole, the others lose `trimEnd`.
     const keeps = await Promise.all(inputs.map(async (file, i) => {
+      if (ranges[i]) return null;
       const cut = trimOf(trimEnd, i);
       if (!(cut > 0)) return null;
       const keep = Number(await probe(file, "format=duration")) - cut;
@@ -83,13 +85,14 @@ export async function concatMedia({ ffmpegPath, kind, inputs, output, gains = []
       return keep;
     }));
     const parts = inputs.map((_, i) => {
-      const cut = keeps[i] ? `trim=0:${keeps[i].toFixed(3)},setpts=PTS-STARTPTS,` : "";
+      const range = ranges[i] ? [ranges[i].start, ranges[i].start + ranges[i].length] : keeps[i] ? [0, keeps[i]] : null;
+      const cut = range ? `trim=${range[0].toFixed(3)}:${range[1].toFixed(3)},setpts=PTS-STARTPTS,` : "";
       const gain = seamGains[i];
       const base = `[${i}:v:0]${cut}${tint(i)}scale=${width}:${height}:flags=lanczos,setsar=1,fps=24`;
       const video = gain
         ? `${base},split[o${i}][p${i}];[p${i}]colorchannelmixer=rr=${gain[0].toFixed(4)}:gg=${gain[1].toFixed(4)}:bb=${gain[2].toFixed(4)}[g${i}];[g${i}][o${i}]blend=all_expr='A*(1-min(T/${seamRamp},1))+B*min(T/${seamRamp},1)'[v${i}]`
         : `${base}[v${i}]`;
-      const audio = audible ? `;[${i}:a:0]${keeps[i] ? `atrim=0:${keeps[i].toFixed(3)},asetpts=PTS-STARTPTS,` : ""}aresample=44100[a${i}]` : "";
+      const audio = audible ? `;[${i}:a:0]${range ? `atrim=${range[0].toFixed(3)}:${range[1].toFixed(3)},asetpts=PTS-STARTPTS,` : ""}aresample=44100[a${i}]` : "";
       return video + audio;
     });
     const joined = inputs.map((_, i) => `[v${i}]${audible ? `[a${i}]` : ""}`).join("");

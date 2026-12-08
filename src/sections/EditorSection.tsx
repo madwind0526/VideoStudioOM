@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Eye, EyeOff, FileText, Film, Image as ImageIcon, Music, Pause, Play, Plus, Trash2, Type, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Eye, EyeOff, Check, FileText, Film, Image as ImageIcon, Music, Pause, Play, Plus, Trash2, Type, Undo2, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
@@ -15,6 +15,7 @@ import { CAMERAS, dialogueOf, refsOfScene, sceneSeconds, type SceneInput } from 
 import { useEditorWork } from "./editorWork";
 import { REF_ROLES, roleOf } from "./refRoles";
 import { newImage, newText, OVERLAY_FILE, type Overlay, type OverlayFile } from "./overlays";
+import { TRIM_FILE, type Trim, type TrimFile } from "./trims";
 import type { SectionProps } from "./types";
 
 const sizeLabel = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
@@ -31,7 +32,14 @@ interface Clip {
   scene: SceneInput;
   index: number;
   start: number;
+  /** Seconds this clip takes on the timeline: its planned length, or the length of its trim. */
   seconds: number;
+  /** Seconds into the clip file where the used piece starts, and how long the whole file is. */
+  trimStart: number;
+  full: number;
+  /** The scene is longer than what the file holds from `trimStart`: the rest of the block is empty until the clip is made again. */
+  missing: number;
+  trimmed: boolean;
   file: MediaFile | undefined;
   recipe: Recipe | null;
   state: string;
@@ -142,7 +150,8 @@ function Wave({ projectId, file, pxPerSecond, limit, onSeconds }: { projectId: s
 /** The editor: one block per scene on a timeline (overlay, video, reference video, prompt, camera, audio), the picked clip above it. */
 export default function EditorSection(props: SectionProps) {
   const { project, detail, view, notify } = props;
-  const plan = useJsonFile<{ scenes?: SceneInput[] }>(project.id, "artifacts/scene_plan.json", notify).data;
+  const planFile = useJsonFile<{ scenes?: SceneInput[]; [key: string]: unknown }>(project.id, "artifacts/scene_plan.json", notify);
+  const plan = planFile.data;
   const optsFile = useJsonFile<SceneOpts>(project.id, SCENE_OPTS_FILE, notify);
   const bible = useJsonFile<Bible>(project.id, BIBLE_FILE, notify).data;
   const [picked, setPicked] = useState(0);
@@ -162,10 +171,20 @@ export default function EditorSection(props: SectionProps) {
   const [selOverlay, setSelOverlay] = useState<string | null>(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [ratio, setRatio] = useState(16 / 9);
+  // Trims of the clips (studio/trims.json) and the real length of every clip file.
+  const trimFile = useJsonFile<TrimFile>(project.id, TRIM_FILE, notify);
+  const [durations, setDurations] = useState<Record<string, number>>({});
+  // Drafts that change the scene plan when applied: the order of the scenes (ids) and longer scene lengths (seconds, by id).
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [lengths, setLengths] = useState<Record<string, number>>({});
+  // The clip block that is being moved along the timeline, and how far (pixels).
+  const [moving, setMoving] = useState<{ index: number; dx: number } | null>(null);
   const [comparing, setComparing] = useState(false);
   const [compareMode, setCompareMode] = useState<"side" | "wipe">("side");
   const [versions, setVersions] = useState<{ path: string; entry: Awaited<ReturnType<typeof getVersions>> } | null>(null);
   const video = useRef<HTMLVideoElement>(null);
+  // True while a block of the timeline is being dragged (and just after), so that its click does not move the playhead.
+  const dragged = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   // What the next video element has to do once it is loaded: go to this second, and go on playing.
   const pending = useRef<{ at: number; play: boolean } | null>(null);
@@ -185,31 +204,117 @@ export default function EditorSection(props: SectionProps) {
     return () => clearTimeout(timer);
   }, [optsFile.data, optsFile.dirty, optsFile.saving]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Changes of the video trims, lengths and order and of the overlays stay a draft until "적용" saves them.
+  const planDraft = order !== null || Object.keys(lengths).length > 0;
+  const draft = overlayFile.dirty || trimFile.dirty || planDraft;
+  const [applying, setApplying] = useState(false);
+
+  /** The scene plan with the draft order and lengths: the scenes follow each other again, so their times are made again. */
+  function plannedScenes(): SceneInput[] {
+    const list = orderIds.map((id) => scenes.find((scene) => scene.id === id)!);
+    let at = 0;
+    return list.map((scene) => {
+      const own = Number.isFinite(scene.end_seconds) && Number.isFinite(scene.start_seconds) ? (scene.end_seconds as number) - (scene.start_seconds as number) : sceneSeconds(scene);
+      const length = lengths[scene.id] ?? own;
+      const out = { ...scene, start_seconds: at, end_seconds: at + length };
+      at += length;
+      return out;
+    });
+  }
+
+  async function applyDraft() {
+    setApplying(true);
+    try {
+      let ok = true;
+      if (planDraft) {
+        const next = plannedScenes();
+        const moved = order !== null && orderIds.some((id, i) => id !== scenes[i]?.id);
+        const touched = scenes.filter((scene, i) => (moved && orderIds[i] !== scene.id) || lengths[scene.id] !== undefined).filter((scene) => videos.some((file) => file.path === clipPathOf(scene.id)));
+        if (touched.length > 0 && !window.confirm(`이미 영상이 있는 장면이 ${touched.length}개 바뀝니다. 순서나 길이를 바꾸면 그 영상은 '다시 만들기 필요'로 표시되고, 길이가 늘어난 장면은 빈 부분을 채우려면 다시 만들어야 합니다(지금 영상은 지워지지 않습니다). 적용할까요?`)) return;
+        const after = projectOpts(optsFile.data, view?.effective.defaults) as SceneOpts;
+        const { moves, clips: movedPictures } = pictureMoves(scenes, opts, next, after);
+        const exists = (path: string | null) => path !== null && images.some((image) => image.path === path);
+        if (moves.some((move: { from: string | null; to: string | null }) => move.from !== move.to && (exists(move.from) || exists(move.to)))) await arrangePictures(project.id, { moves, clips: movedPictures });
+        ok = (await planFile.save({ ...(plan ?? {}), scenes: next })) && ok;
+        if (ok) {
+          setOrder(null);
+          setLengths({});
+          props.onChanged();
+          props.onJobsChanged();
+        }
+      }
+      const saved = [overlayFile.dirty ? await overlayFile.save() : true, trimFile.dirty ? await trimFile.save() : true];
+      notify(ok && saved.every(Boolean) ? "적용했습니다. 이어 붙이기와 내보내기에 반영됩니다." : "저장하지 못한 것이 있습니다.");
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "적용하지 못했습니다.");
+    } finally {
+      setApplying(false);
+    }
+  }
+  function revertDraft() {
+    overlayFile.revert();
+    trimFile.revert();
+    setOrder(null);
+    setLengths({});
+    setSelOverlay(null);
+    setOverlayOpen(false);
+  }
+
   const overlays = overlayFile.data?.overlays ?? [];
   const setOverlays = (list: Overlay[]) => overlayFile.setData({ overlays: list });
   const patchOverlay = (id: string, patch: Partial<Overlay>) => setOverlays(overlays.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-  useEffect(() => {
-    if (!overlayFile.dirty || overlayFile.saving) return;
-    const timer = setTimeout(() => void overlayFile.save(), 600);
-    return () => clearTimeout(timer);
-  }, [overlayFile.data, overlayFile.dirty, overlayFile.saving]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const trims = trimFile.data?.clips ?? {};
+  const orderIds = order && order.length === scenes.length && order.every((id) => scenes.some((scene) => scene.id === id)) ? order : scenes.map((scene) => scene.id);
   const clips: Clip[] = useMemo(() => {
     let start = 0;
-    return scenes.map((scene, index) => {
-      const seconds = sceneSeconds(scene);
+    return orderIds.map((id) => {
+      const index = scenes.findIndex((scene) => scene.id === id);
+      const scene = scenes[index];
+      const planned = lengths[id] ?? sceneSeconds(scene);
       const file = videos.find((item) => item.path === clipPathOf(scene.id));
+      const recipe = recipeOf(file?.record);
+      const full = (file && durations[`${file.path}:${file.mtimeMs}`]) || recipe?.duration || sceneSeconds(scene);
+      const trim = file ? trims[file.path] : undefined;
+      const trimStart = trim ? Math.min(Math.max(0, trim.start), Math.max(0, full - 0.5)) : 0;
+      const avail = Math.max(0, full - trimStart);
+      // A longer scene (draft) wins over a trim; otherwise a trim is the length, else the planned length.
+      const seconds = lengths[id] !== undefined ? planned : trim ? Math.max(0.5, Math.min(trim.length, avail)) : planned;
+      const missing = file && seconds > avail + 0.05 ? seconds - avail : 0;
       const status = clipStatus({ scene, index, scenes, opts, videos, images });
-      const clip: Clip = { scene, index, start, seconds, file, recipe: recipeOf(file?.record), state: status.state, reasons: status.reasons };
+      const clip: Clip = { scene, index, start, seconds, trimStart, full, missing, trimmed: Boolean(trim), file, recipe, state: status.state, reasons: status.reasons };
       start += seconds;
       return clip;
     });
-  }, [scenes, videos, images, opts]);
+  }, [scenes, orderIds.join("|"), lengths, videos, images, opts, trims, durations]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = clips.reduce((sum, clip) => sum + clip.seconds, 0);
-  const clip = clips[Math.min(picked, Math.max(0, clips.length - 1))];
+  const clip = clips.find((item) => item.index === picked) ?? clips[0];
   const clipRef = useRef(clip);
+  const endedRef = useRef<() => void>(() => undefined);
   clipRef.current = clip;
+
+
+  // The real length of each clip file (the trim of a clip can not be longer), read one after the other.
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      for (const file of videos.filter((item) => item.path.startsWith("assets/video/"))) {
+        const key = `${file.path}:${file.mtimeMs}`;
+        if (durations[key] !== undefined) continue;
+        try {
+          const data = await api<{ info: { seconds: number | null } }>("GET", `/api/projects/${encodeURIComponent(project.id)}/info?path=${encodeURIComponent(file.path)}`);
+          if (!alive) return;
+          if (data.info.seconds) setDurations((now) => ({ ...now, [key]: data.info.seconds as number }));
+        } catch {
+          // A clip whose length can not be read keeps its planned length.
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [videos.map((file) => `${file.path}:${file.mtimeMs}`).join("|"), project.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While a clip plays, the playhead follows its video every frame.
   useEffect(() => {
@@ -217,7 +322,12 @@ export default function EditorSection(props: SectionProps) {
     let frame = 0;
     const tick = () => {
       const el = video.current;
-      if (el && clipRef.current) setTime(clipRef.current.start + el.currentTime);
+      const now = clipRef.current;
+      if (el && now) {
+        setTime(now.start + el.currentTime - now.trimStart);
+        // A trimmed clip stops where its piece ends (an untrimmed one plays to the end of its file).
+        if (now.trimmed && el.currentTime >= now.trimStart + now.seconds - 0.03) endedRef.current();
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -259,21 +369,28 @@ export default function EditorSection(props: SectionProps) {
     const target = clips.find((item) => at >= item.start && at < item.start + item.seconds) ?? clips[clips.length - 1];
     setTime(at);
     if (target.index === clip.index) {
-      if (video.current) video.current.currentTime = at - target.start;
+      if (video.current) video.current.currentTime = at - target.start + target.trimStart;
       return;
     }
-    pending.current = { at: at - target.start, play: playing };
+    pending.current = { at: at - target.start + target.trimStart, play: playing };
     setPicked(target.index);
   }
 
   /** The video of the picked clip reached its end: the next clip goes on playing. */
   function ended() {
-    const next = clips.find((item) => item.index > clip.index && item.file);
-    if (!next) return setPlaying(false);
-    pending.current = { at: 0, play: true };
+    // The rAF loop can call this on several frames before the next video has loaded.
+    if (pending.current) return;
+    const next = clips.slice(clips.findIndex((item) => item.index === clip.index) + 1).find((item) => item.file);
+    if (!next) {
+      video.current?.pause();
+      return setPlaying(false);
+    }
+    pending.current = { at: next.trimStart, play: true };
     setTime(next.start);
     setPicked(next.index);
   }
+
+  endedRef.current = ended;
 
   function togglePlay() {
     const el = video.current;
@@ -395,30 +512,141 @@ export default function EditorSection(props: SectionProps) {
     );
   };
 
+  /**
+   * A press on a timeline block: moves of more than `slop` pixels call `onMove(dx)` (and `onEnd` when the press is let go); a press that never moved calls `onClick`.
+   * `dragged` is set while a drag happened, so the click the browser sends after it can be ignored.
+   */
+  function dragBlock(event: ReactPointerEvent<HTMLElement>, slop: number, onMove: (dx: number) => void, onClick?: () => void, onEnd?: () => void) {
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    const x0 = event.clientX;
+    const move = (e: PointerEvent) => {
+      if (!dragged.current && Math.abs(e.clientX - x0) <= slop) return;
+      dragged.current = true;
+      onMove(e.clientX - x0);
+    };
+    const stop = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", stop);
+      if (!dragged.current) onClick?.();
+      else onEnd?.();
+      // The click event of this press comes right after pointerup: it still sees `dragged`.
+      setTimeout(() => {
+        dragged.current = false;
+      }, 0);
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", stop);
+  }
+
   /** One block per clip, as wide as the clip is long, with a header (name and length) like a timeline editor. `onDouble` runs on a double click. */
-  const blocks = (body: (item: Clip) => ReactNode, header: (item: Clip) => string, onDouble?: () => void) =>
-    clips.map((item) => (
-      <button
-        key={item.index}
-        type="button"
-        className={`ed-block ${item.state} ${item.index === clip.index ? "on" : ""}`}
-        style={{ left: item.start * px, width: Math.max(24, item.seconds * px - 1) }}
-        onClick={() => seek(item.start)}
-        onDoubleClick={onDouble}
-        title={item.scene.description}
-      >
-        <span className="ed-bh">{header(item)}</span>
-        <span className="ed-bb">{body(item)}</span>
-      </button>
-    ));
-  const head = (item: Clip) => `${item.scene.id} ${item.seconds}s`;
+  /** The trim of a clip as a draft (kept in trims.json only when applied); a trim that uses the whole file is no trim. */
+  const setTrim = (item: Clip, trim: Trim) => {
+    if (!item.file) return;
+    const clipsNow = { ...(trimFile.data?.clips ?? {}) };
+    if (trim.start <= 0.01 && trim.length >= item.full - 0.05) delete clipsNow[item.file.path];
+    else clipsNow[item.file.path] = { start: Math.round(trim.start * 10) / 10, length: Math.round(trim.length * 10) / 10 };
+    trimFile.setData({ clips: clipsNow });
+  };
+  /** A longer (or again the planned) length of a scene as a draft: the part the file does not have is empty until the clip is made again. */
+  const setLength = (id: string, seconds: number | null) =>
+    setLengths((now) => {
+      const next = { ...now };
+      if (seconds === null) delete next[id];
+      else next[id] = seconds;
+      return next;
+    });
+  /** The clip block is let go after being moved: it goes where its middle is now, among the other blocks. */
+  const dropMoved = (item: Clip, dx: number) => {
+    const middle = item.start * px + (item.seconds * px) / 2 + dx;
+    const others = clips.filter((other) => other.index !== item.index);
+    const at = others.filter((other) => other.start * px + (other.seconds * px) / 2 < middle).length;
+    const ids = others.map((other) => other.scene.id);
+    ids.splice(at, 0, item.scene.id);
+    setOrder(ids.every((id, i) => id === scenes[i]?.id) ? null : ids);
+    setMoving(null);
+  };
+  const blocks = (body: (item: Clip) => ReactNode, header: (item: Clip) => string, onDouble?: () => void, editable = false) =>
+    clips.map((item) => {
+      const canEdit = editable && Boolean(item.file);
+      const isMoving = moving?.index === item.index;
+      return (
+        <button
+          key={item.index}
+          type="button"
+          className={`ed-block ${item.state} ${item.index === clip.index ? "on" : ""} ${isMoving ? "moving" : ""}`}
+          style={{ left: item.start * px, width: Math.max(24, item.seconds * px - 1), transform: isMoving ? `translateX(${moving.dx}px)` : undefined }}
+          onPointerDown={
+            canEdit
+              ? (event) => {
+                  const grip = (event.target as HTMLElement).closest(".ed-grip") !== null;
+                  dragged.current = false;
+                  const from = { start: item.trimStart, length: item.seconds };
+                  const avail = Math.max(0.5, item.full - item.trimStart);
+                  const round = (n: number) => Math.round(n * 10) / 10;
+                  if (grip) {
+                    // The right edge: shorter = a trim; longer than the file = a longer scene (the rest is empty until it is made again).
+                    dragBlock(event, 3, (dx) => {
+                      const wanted = Math.max(0.5, round(from.length + dx / px));
+                      if (wanted <= avail + 0.05) {
+                        setLength(item.scene.id, null);
+                        setTrim(item, { start: item.trimStart, length: Math.min(wanted, avail) });
+                      } else {
+                        setTrim(item, { start: item.trimStart, length: avail });
+                        setLength(item.scene.id, Math.min(15, Math.round(wanted * 2) / 2));
+                      }
+                    });
+                  } else if (event.shiftKey) {
+                    // Shift + drag: the same length, another piece of the clip (the film strip slides).
+                    dragBlock(event, 3, (dx) => {
+                      if (from.length < item.full - 0.05) setTrim(item, { start: Math.min(item.full - from.length, Math.max(0, round(from.start - dx / px))), length: from.length });
+                    });
+                  } else {
+                    // A press in the middle moves the block along the timeline: the scenes change their order.
+                    let lastDx = 0;
+                    dragBlock(
+                      event,
+                      4,
+                      (dx) => {
+                        lastDx = dx;
+                        setMoving({ index: item.index, dx });
+                      },
+                      undefined,
+                      () => dropMoved(item, lastDx),
+                    );
+                  }
+                }
+              : undefined
+          }
+          onClick={() => !dragged.current && seek(item.start)}
+          onDoubleClick={onDouble}
+          title={canEdit ? `${item.scene.description ?? ""}\n가운데를 끌면 순서 이동, 오른쪽 끝을 끌면 길이, Shift+끌기는 쓰는 부분 이동 (적용을 눌러야 저장됩니다)` : item.scene.description}
+        >
+          <span className="ed-bh">{header(item)}</span>
+          <span className="ed-bb">{body(item)}</span>
+          {canEdit && <i className="ed-grip" title={`끌어서 길이 조절 (이 영상은 ${(item.full - item.trimStart).toFixed(1)}초까지, 더 길게 하면 빈 부분을 다시 만들어야 합니다)`} />}
+        </button>
+      );
+    });
+  const head = (item: Clip) => `${item.scene.id} ${item.seconds.toFixed(1).replace(/[.]0$/, "")}s${item.trimmed ? " ✂" : ""}${item.missing > 0 ? " ⟳" : ""}`;
   const strip = (path: string) => ({ backgroundImage: `url(${posterUrl(project.id, path)})` });
 
   const videoBody = (item: Clip) => {
     const pct = clipPercent(item);
     return (
       <>
-        {item.file ? <span className="ed-film" style={strip(item.file.path)} /> : <span className="ed-wait">{STATE_LABEL[item.state]}</span>}
+        {item.file ? (
+          <>
+            <span className="ed-film" style={{ ...strip(item.file.path), backgroundPosition: `${-item.trimStart * px}px center`, width: `${Math.min(item.seconds, item.full - item.trimStart) * px}px` }} />
+            {item.missing > 0 && (
+              <span className="ed-empty-tail" style={{ left: `${(item.seconds - item.missing) * px}px` }} title="영상에 없는 부분입니다. 영상을 다시 만들어야 채워집니다.">
+                다시 만들기 필요
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="ed-wait">{STATE_LABEL[item.state]}</span>
+        )}
         {pct !== null && (
           <span className="ed-prog">
             <i style={{ width: `${pct}%` }} />
@@ -581,11 +809,11 @@ export default function EditorSection(props: SectionProps) {
                     if (job) {
                       el.currentTime = job.at;
                       if (job.play) void el.play();
-                    }
+                    } else if (clip.trimStart > 0) el.currentTime = clip.trimStart;
                   }}
                   onPlay={() => setPlaying(true)}
                   onPause={() => !video.current?.ended && setPlaying(false)}
-                  onSeeked={(e) => setTime(clip.start + e.currentTarget.currentTime)}
+                  onSeeked={(e) => setTime(clip.start + e.currentTarget.currentTime - clip.trimStart)}
                   onEnded={ended}
                 />
                 <OverlayLayer projectId={project.id} overlays={overlays} time={time} selected={selOverlay} onSelect={setSelOverlay} onOpen={(id) => { setSelOverlay(id); setOverlayOpen(true); }} onMove={(id, x, y) => patchOverlay(id, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })} />
@@ -627,6 +855,14 @@ export default function EditorSection(props: SectionProps) {
               <>
                 <dt>영상 크기</dt>
                 <dd>{shown?.width ? `${shown.width}×${shown.height}` : "—"}</dd>
+                {clip.trimmed && (
+                  <>
+                    <dt>쓰는 부분</dt>
+                    <dd>
+                      {clip.trimStart.toFixed(1)}–{(clip.trimStart + clip.seconds).toFixed(1)}초
+                    </dd>
+                  </>
+                )}
                 <dt>실제 길이</dt>
                 <dd>{shown?.seconds != null ? `${shown.seconds.toFixed(1)}초` : "—"}</dd>
                 <dt>FPS</dt>
@@ -689,6 +925,14 @@ export default function EditorSection(props: SectionProps) {
             <ArrowLeftRight size={15} />
           </button>
         </span>
+        <span className="ed-applybar">
+          <button type="button" className="ed-act" disabled={!draft || applying} title="바꾼 것을 버리고 저장된 상태로 돌아갑니다" onClick={revertDraft}>
+            <Undo2 size={14} /> 되돌리기
+          </button>
+          <button type="button" className="ed-act ed-apply" disabled={!draft || applying} title={draft ? "영상 길이·순서·쓰는 부분과 오버레이의 변경을 저장합니다. 이어 붙이기와 내보내기에는 저장된 것만 반영됩니다." : "바꾼 것이 없습니다"} onClick={() => void applyDraft()}>
+            <Check size={14} /> {applying ? "적용 중..." : "적용"}
+          </button>
+        </span>
       </div>
 
       <div className="ed-timeline" ref={scroller}>
@@ -716,36 +960,31 @@ export default function EditorSection(props: SectionProps) {
                 title={item.type === "text" ? item.text : item.image}
                 onPointerDown={(event) => {
                   setSelOverlay(item.id);
-                  const target = event.currentTarget;
-                  target.setPointerCapture(event.pointerId);
+                  // A press on the right edge changes the length, a press elsewhere moves the block in time.
+                  const grip = (event.target as HTMLElement).closest(".ed-grip") !== null;
+                  dragged.current = false;
                   const from = { x: event.clientX, start: item.start, end: item.end };
-                  const move = (e: PointerEvent) => {
-                    const dt = Math.max(-from.start, Math.round(((e.clientX - from.x) / px) * 10) / 10);
-                    patchOverlay(item.id, { start: Math.round((from.start + dt) * 10) / 10, end: Math.round((from.end + dt) * 10) / 10 });
-                  };
-                  let moved = false;
-                  const track = (e: PointerEvent) => {
-                    if (Math.abs(e.clientX - from.x) > 3) moved = true;
-                    if (moved) move(e);
-                  };
-                  const stop = () => {
-                    target.removeEventListener("pointermove", track);
-                    target.removeEventListener("pointerup", stop);
-                    if (!moved) setOverlayOpen(true);
-                  };
-                  target.addEventListener("pointermove", track);
-                  target.addEventListener("pointerup", stop);
+                  const round = (n: number) => Math.round(n * 10) / 10;
+                  dragBlock(event, 3, (dx) => {
+                    const dt = dx / px;
+                    if (grip) patchOverlay(item.id, { end: round(Math.max(from.start + 0.1, from.end + dt)) });
+                    else {
+                      const shift = Math.max(-from.start, round(dt));
+                      patchOverlay(item.id, { start: round(from.start + shift), end: round(from.end + shift) });
+                    }
+                  }, () => setOverlayOpen(true));
                 }}
-                onClick={() => seek(item.start)}
+                onClick={() => !dragged.current && seek(item.start)}
               >
                 <span className="ed-bh">
                   {item.type === "text" ? "글자" : "그림"} {(item.end - item.start).toFixed(1)}s
                 </span>
                 <span className="ed-bb">{item.type === "text" ? <span className="ed-txt">{item.text}</span> : item.image && <span className="ed-film" style={strip(item.image)} />}</span>
+                <i className="ed-grip" title="끌어서 길이 조절" />
               </button>
             )),
           )}
-          {track("video", "V1", "ed-video", blocks(videoBody, head), true)}
+          {track("video", "V1", "ed-video", blocks(videoBody, head, undefined, true), true)}
           {hasRefVideo && track("ref", "R1", "ed-ref", blocks((item) => (item.recipe?.refVideo ? <span className="ed-film" style={strip(item.recipe.refVideo)} /> : null), head), true)}
           {track("prompt", "T1", "ed-text", blocks((item) => <span className="ed-txt">{promptOf(item) || item.scene.description || ""}</span>, head, () => setEditingPrompt(true)))}
           {track("camera", "C1", "ed-cam", blocks((item) => <span className="ed-txt">{camera(item)}</span>, head))}

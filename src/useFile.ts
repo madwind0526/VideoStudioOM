@@ -83,7 +83,8 @@ export interface JsonFile<T> {
   ready: boolean;
   dirty: boolean;
   saving: boolean;
-  save: () => Promise<boolean>;
+  /** Writes the document; `value` writes that one instead of the one being edited (to save right after a change, before it is rendered). */
+  save: (value?: T) => Promise<boolean>;
   /** Drops unsaved edits. */
   revert: () => void;
 }
@@ -119,7 +120,13 @@ export function useJsonFile<T extends object>(projectId: string, rel: string, no
     setData(baseline === "null" ? null : (JSON.parse(baseline) as T));
   }, [baseline]);
 
-  const save = useCallback(async () => (data === null ? false : file.save(`${JSON.stringify(data, null, 2)}\n`)), [data, file]);
+  const save = useCallback(
+    async (value?: T) => {
+      const doc = value ?? data;
+      return doc === null ? false : file.save(`${JSON.stringify(doc, null, 2)}\n`);
+    },
+    [data, file],
+  );
 
   return { data, setData, invalid, raw: file.text, ready: file.ready, dirty: data !== null ? JSON.stringify(data) !== baseline : baseline !== "null", saving: file.saving, save, revert };
 }

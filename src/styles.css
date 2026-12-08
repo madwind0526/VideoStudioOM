@@ -3815,3 +3815,15 @@ button.scene-slot:hover .slot-thumb {
 .ov-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .ov-pop-head h3 { margin: 0; }
 .ov-pop textarea { width: 100%; box-sizing: border-box; font-size: 12px; margin-bottom: 6px; }
+/* The right edge of a timeline block: press and drag to change the length. */
+.ed-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 2; }
+.ed-grip::after { content: ""; position: absolute; top: 22%; bottom: 22%; right: 3px; width: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.55); }
+.ed-block:hover .ed-grip::after { background: var(--primary); }
+.ed-applybar { display: flex; gap: 6px; margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--border); }
+/* "적용" is dim while nothing was changed and strong as soon as something was. */
+.ed-bar .ed-apply { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+.ed-bar .ed-apply:disabled, .ed-bar .ed-applybar .ed-act:disabled { opacity: 0.35; background: transparent; color: var(--muted-fg); border-color: var(--border); }
+/* A clip block that is longer than its file: the empty part is hatched. A block that is being moved floats above the others. */
+.ed-empty-tail { position: absolute; top: 0; right: 0; bottom: 0; display: grid; place-items: center; overflow: hidden; border-left: 1px dashed var(--warn); background: repeating-linear-gradient(135deg, rgba(229, 181, 60, 0.18) 0 6px, transparent 6px 12px); color: var(--warn); font-size: 10px; white-space: nowrap; }
+.ed-block.moving { z-index: 6; opacity: 0.85; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); cursor: grabbing; }
+.ed-film { position: relative; }

@@ -26,6 +26,7 @@ import { listSource, sourceFile, thumbFile, trashFile } from "./database.mjs";
 import { posterFile } from "./poster.mjs";
 import { mediaInfoOf } from "./mediainfo.mjs";
 import { cleanOverlays, OVERLAY_FILE } from "./overlays.mjs";
+import { cleanTrims, TRIM_FILE } from "./trims.mjs";
 import { waveformOf } from "./waveform.mjs";
 import { PROMPT_GROUPS, addItems, deleteItem, importFolder, readLibrary, updateItem } from "./prompt-library.mjs";
 
@@ -284,7 +285,19 @@ export async function handleApi(req, res, url, { settings, projects, events, job
         const seams = body.kind === "video" && body.seamColor === true ? await seamGainsOf(ffmpegPath, inputs, trimEnd) : [];
         const { seamRampSeconds: seamRamp, codec: videoCodec } = resolveSettings(await settings.get(), await projects.getSettings(id)).value.video;
         if (body.kind === "video" && !(await availableCodecs(ffmpegPath)).includes(videoCodec)) throw new HttpError(400, `이 PC의 ffmpeg에서 ${codecLabels()[videoCodec]}을(를) 쓸 수 없습니다. 영상 저장 방식을 바꾸세요.`);
-        resized = (await concatMedia({ ffmpegPath, kind: body.kind, inputs, output, gains, trimEnd, seamGains: seams, seamRamp, videoCodec })).resized;
+        // The trims of the editor (studio/trims.json): the piece of a clip that is used, instead of the whole clip.
+        let ranges = [];
+        if (body.kind === "video") {
+          try {
+            const stored = await projects.readText(id, TRIM_FILE, { optional: true });
+            const raw = typeof stored === "string" ? stored : stored?.content;
+            const trims = raw ? cleanTrims(JSON.parse(raw)) : {};
+            ranges = names.map((name) => trims[name] ?? null);
+          } catch {
+            ranges = [];
+          }
+        }
+        resized = (await concatMedia({ ffmpegPath, kind: body.kind, inputs, output, gains, trimEnd, ranges, seamGains: seams, seamRamp, videoCodec })).resized;
       }
     } finally {
       joining.delete(id);
