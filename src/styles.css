@@ -2095,7 +2095,7 @@ textarea.big {
 
 .proj-layout {
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
   height: 100%;
 }
 
@@ -3656,10 +3656,10 @@ button.scene-slot:hover .slot-thumb {
 }
 
 /* Editor tab: inputs | preview | clip info on top, the timeline (ruler, tracks, playhead) below. */
-.editor .ed-top { display: grid; grid-template-columns: 170px minmax(520px, 1fr) 215px; gap: 12px; align-items: start; }
+.editor .ed-top { display: grid; grid-template-columns: 200px minmax(520px, 1fr) 215px; gap: 12px; align-items: start; }
 .ed-side { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 10px; min-height: 220px; }
 .ed-preview { border: 1px solid var(--border); border-radius: var(--radius); background: #000; display: grid; place-items: center; min-height: 260px; }
-.ed-preview video { width: 100%; max-height: 360px; }
+.ed-preview video { width: 100%; max-height: 560px; }
 .ed-inputs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ed-inputs li { display: grid; gap: 3px; font-size: 11px; color: var(--muted-fg); }
 .ed-inputs img, .ed-empty { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: var(--muted); }
@@ -3759,7 +3759,7 @@ button.scene-slot:hover .slot-thumb {
 .vcmp-pick label { display: flex; align-items: center; gap: 5px; }
 .vcmp-pick select, .vcmp-pick input { font-size: 11px; max-width: 88px; min-width: 0; }
 .vcmp-pick input[type="number"] { width: 60px; }
-.vcmp-stage { width: 100%; min-width: 0; max-height: 360px; position: relative; background: #000; overflow: hidden; }
+.vcmp-stage { width: 100%; min-width: 0; max-height: 560px; position: relative; background: #000; overflow: hidden; }
 .vcmp-stage.vcmp-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; }
 .vcmp-stage figure { margin: 0; position: relative; min-width: 0; }
 .vcmp-stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -3773,4 +3773,21 @@ button.scene-slot:hover .slot-thumb {
 .ed-center { min-width: 0; display: grid; gap: 6px; }
 .ed-opts { display: flex; justify-content: center; gap: 18px; font-size: 12px; }
 .ed-opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
-.ed-opts label.off { opacity: 0.45; cursor: default; }
+
+/* Project list (left of the project tabs): small cards, so the tabs get the room. */
+.proj-list-head { padding: 16px 12px 8px; }
+.proj-list-tools { padding: 0 12px 10px; }
+.proj-list-scroll { gap: 8px; padding: 4px 12px 20px; }
+.proj-list-scroll .pcard { gap: 6px; padding: 8px 8px 6px; }
+.proj-list-scroll .pcard .pthumb { aspect-ratio: 21 / 9; }
+.proj-list-scroll .pcard .pdesc { display: none; }
+.proj-list-scroll .pcard .pinfo { gap: 4px; }
+.proj-list-scroll .pcard .chips { gap: 3px; }
+/* The editor tab uses the width: less side padding. */
+.proj-detail .proj-main:has(> .editor) { padding: 20px 20px 40px; }
+/* The editor is as wide as the window (the other tabs keep their reading width). */
+.section.editor { max-width: none; }
+.vcmp-mode { display: flex; gap: 4px; flex: none; }
+/* The narrow project list: the search box takes a line of its own, the sort buttons go below it. */
+.proj-list-tools { flex-wrap: wrap; }
+.proj-list-tools .search { flex: 1 1 100%; }
