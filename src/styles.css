@@ -3656,7 +3656,7 @@ button.scene-slot:hover .slot-thumb {
 }
 
 /* Editor tab: inputs | preview | clip info on top, the timeline (ruler, tracks, playhead) below. */
-.editor .ed-top { display: grid; grid-template-columns: 200px minmax(0, 1fr) 240px; gap: 12px; align-items: start; }
+.editor .ed-top { display: grid; grid-template-columns: 170px minmax(520px, 1fr) 215px; gap: 12px; align-items: start; }
 .ed-side { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 10px; min-height: 220px; }
 .ed-preview { border: 1px solid var(--border); border-radius: var(--radius); background: #000; display: grid; place-items: center; min-height: 260px; }
 .ed-preview video { width: 100%; max-height: 360px; }
@@ -3752,24 +3752,24 @@ button.scene-slot:hover .slot-thumb {
 .ed-role { width: 100%; margin-top: 2px; font-size: 11px; }
 
 /* Compare view: two videos side by side or one over the other. */
-.ed-preview { position: relative; }
+.ed-preview { position: relative; min-width: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
 .ed-cmp-btn { position: absolute; top: 8px; right: 8px; z-index: 5; display: flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 11px; cursor: pointer; }
 .ed-cmp-btn.on { border-color: var(--primary); color: var(--primary); }
 .ed-pad { padding: 24px; }
-.cmp { width: 100%; display: grid; gap: 8px; padding: 8px; box-sizing: border-box; color: #e8e8e8; }
-.cmp-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 11px; padding-right: 64px; }
-.cmp-pick label { display: flex; align-items: center; gap: 5px; }
-.cmp-pick select, .cmp-pick input { font-size: 11px; max-width: 150px; }
-.cmp-pick input[type="number"] { width: 60px; }
-.cmp-mode { display: flex; gap: 4px; margin-left: auto; }
-.cmp-stage { width: 100%; max-height: 360px; position: relative; background: #000; overflow: hidden; }
-.cmp-stage.side { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.cmp-stage figure { margin: 0; position: relative; min-width: 0; }
-.cmp-stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
-.cmp-stage figcaption, .cmp-tag { position: absolute; bottom: 4px; left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.6); font-size: 10px; }
-.cmp-stage.wipe { cursor: col-resize; touch-action: none; }
-.cmp-stage.wipe .under, .cmp-stage.wipe .over { position: absolute; inset: 0; }
-.cmp-tag.r { left: auto; right: 6px; }
-.cmp-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--primary); pointer-events: none; }
-.cmp-bar { display: flex; align-items: center; gap: 10px; }
-.cmp-bar input[type="range"] { flex: 1; }
+.vcmp { width: 100%; min-width: 0; display: grid; gap: 8px; padding: 8px; box-sizing: border-box; color: #e8e8e8; }
+.vcmp-pick { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; font-size: 11px; padding-right: 70px; white-space: nowrap; }
+.vcmp-pick label { display: flex; align-items: center; gap: 5px; }
+.vcmp-pick select, .vcmp-pick input { font-size: 11px; max-width: 88px; min-width: 0; }
+.vcmp-pick input[type="number"] { width: 60px; }
+.vcmp-mode { display: flex; gap: 4px; margin-left: auto; flex: none; }
+.vcmp-stage { width: 100%; min-width: 0; max-height: 360px; position: relative; background: #000; overflow: hidden; }
+.vcmp-stage.vcmp-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; }
+.vcmp-stage figure { margin: 0; position: relative; min-width: 0; }
+.vcmp-stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vcmp-stage figcaption, .vcmp-tag { position: absolute; bottom: 4px; left: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.6); font-size: 10px; }
+.vcmp-stage.vcmp-wipe { cursor: col-resize; touch-action: none; }
+.vcmp-stage.vcmp-wipe .under, .vcmp-stage.vcmp-wipe .over { position: absolute; inset: 0; }
+.vcmp-tag.r { left: auto; right: 6px; }
+.vcmp-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--primary); pointer-events: none; }
+.vcmp-bar { display: flex; align-items: center; gap: 10px; }
+.vcmp-bar input[type="range"] { flex: 1; }

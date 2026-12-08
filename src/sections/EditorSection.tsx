@@ -331,10 +331,10 @@ export default function EditorSection(props: SectionProps) {
     if (!comparing || !clip.file) return null;
     const entry = versions?.path === clip.file.path ? versions.entry : null;
     const list: CompareSource[] = [];
-    if (refVideo) list.push({ id: "ref", label: "참조 영상", src: mediaUrl(project.id, refVideo) });
+    if (refVideo) list.push({ id: "ref", label: "참조", src: mediaUrl(project.id, refVideo) });
     const all = entry && entry.versions.length > 0 ? entry.versions : [{ id: "v1", file: clip.file.path, record: null, createdAt: clip.file.mtimeMs }];
     const current = entry?.selected ?? all[0].id;
-    for (const version of all) list.push({ id: version.id, label: `${version.id}${version.id === current ? " (지금 쓰는 것)" : ""}`, src: mediaUrl(project.id, version.file, version.id === current ? clip.file.mtimeMs : version.createdAt) });
+    for (const version of all) list.push({ id: version.id, label: version.id === current ? "생성" : version.id, src: mediaUrl(project.id, version.file, version.id === current ? clip.file.mtimeMs : version.createdAt) });
     const others = all.filter((version) => version.id !== current);
     const left = refVideo ? "ref" : (others[others.length - 1]?.id ?? null);
     return left ? { list, left, right: current } : { list, left: null, right: current };

@@ -115,19 +115,19 @@ export default function CompareView({ sources, initialLeft, initialRight }: Prop
   );
 
   return (
-    <div className="cmp">
-      <div className="cmp-pick">
-        <label>
-          왼쪽 {picker(left, setLeft, "왼쪽 영상")}
+    <div className="vcmp">
+      <div className="vcmp-pick">
+        <label title="왼쪽 영상">
+          L {picker(left, setLeft, "왼쪽 영상")}
         </label>
         <label title="왼쪽 영상을 오른쪽보다 이만큼(초) 뒤에서 시작합니다. 참조 영상의 한 부분을 만든 영상에 맞출 때 씁니다. 음수는 앞당깁니다.">
           맞춤 이동(초)
           <input type="number" step={0.1} value={offset} onChange={(e) => setOffset(Number(e.target.value) || 0)} />
         </label>
-        <label>
-          오른쪽 {picker(right, setRight, "오른쪽 영상")}
+        <label title="오른쪽 영상">
+          R {picker(right, setRight, "오른쪽 영상")}
         </label>
-        <span className="cmp-mode" role="group" aria-label="보기 방식">
+        <span className="vcmp-mode" role="group" aria-label="보기 방식">
           <button type="button" className={`chip-btn ${mode === "side" ? "on" : ""}`} onClick={() => setMode("side")}>
             나란히
           </button>
@@ -138,7 +138,7 @@ export default function CompareView({ sources, initialLeft, initialRight }: Prop
       </div>
 
       {mode === "side" ? (
-        <div className="cmp-stage side" style={{ aspectRatio: `${ratio * 2} / 1` }}>
+        <div className="vcmp-stage vcmp-side" style={{ aspectRatio: `${ratio * 2} / 1` }}>
           <figure>
             {videoOf(left, a, false)}
             <figcaption>{source(left)?.label}</figcaption>
@@ -149,18 +149,18 @@ export default function CompareView({ sources, initialLeft, initialRight }: Prop
           </figure>
         </div>
       ) : (
-        <div className="cmp-stage wipe" style={{ aspectRatio: `${ratio} / 1` }} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); wipeFrom(e); }} onPointerMove={(e) => e.buttons === 1 && wipeFrom(e)}>
+        <div className="vcmp-stage vcmp-wipe" style={{ aspectRatio: `${ratio} / 1` }} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); wipeFrom(e); }} onPointerMove={(e) => e.buttons === 1 && wipeFrom(e)}>
           <div className="under">{videoOf(right, b, true)}</div>
           <div className="over" style={{ clipPath: `inset(0 ${100 - wipe}% 0 0)` }}>
             {videoOf(left, a, false)}
           </div>
-          <i className="cmp-line" style={{ left: `${wipe}%` }} />
-          <span className="cmp-tag l">{source(left)?.label}</span>
-          <span className="cmp-tag r">{source(right)?.label}</span>
+          <i className="vcmp-line" style={{ left: `${wipe}%` }} />
+          <span className="vcmp-tag l">{source(left)?.label}</span>
+          <span className="vcmp-tag r">{source(right)?.label}</span>
         </div>
       )}
 
-      <div className="cmp-bar">
+      <div className="vcmp-bar">
         <button type="button" className="ed-play" onClick={playing ? pause : play} aria-label={playing ? "일시정지" : "재생"}>
           {playing ? <Pause size={15} /> : <Play size={15} />}
         </button>
