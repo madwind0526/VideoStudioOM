@@ -3842,3 +3842,13 @@ button.scene-slot:hover .slot-thumb {
 .ed-ov-grid label.wide { grid-column: 1 / -1; }
 .ov-item video { display: block; width: 100%; height: auto; pointer-events: none; }
 .ov-item.lower, .ov-item.typo { line-height: 1.2; }
+
+/* Camera movements as icons, with a speech bubble on hover. */
+.ed-cams.icons { gap: 6px; }
+.cam-btn { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--fg); cursor: pointer; }
+.cam-btn:hover { background: var(--muted); }
+.cam-btn.on { border-color: var(--primary); background: var(--accent); color: var(--primary); }
+.ed-camicon { display: inline-grid; place-items: center; width: 100%; height: 100%; min-height: 22px; color: var(--fg); }
+.bubble { position: fixed; z-index: 90; transform: translate(-50%, calc(-100% - 8px)); display: flex; flex-direction: column; gap: 1px; max-width: 260px; padding: 6px 9px; border-radius: 8px; background: #111; color: #fff; font-size: 11px; line-height: 1.35; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.bubble span { color: #b8c4bd; font-size: 10px; }
+.bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); background: #111; }

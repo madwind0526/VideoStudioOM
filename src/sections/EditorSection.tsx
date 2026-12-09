@@ -2,6 +2,7 @@ import { ArrowLeftRight, ChevronLeft, ChevronRight, Eye, EyeOff, Check, Film, Im
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
+import { useBubble } from "../components/Bubble";
 import CameraDialog from "../components/CameraDialog";
 import ClipPromptDialog from "../components/ClipPromptDialog";
 import OverlayDialog from "../components/OverlayDialog";
@@ -14,6 +15,7 @@ import { useJsonFile } from "../useFile";
 import { arrangePictures, getVersions, importImage, importVideo, LIP_SYNC_PHRASE, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
 import { CAMERAS, dialogueOf, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
 import { useEditorWork } from "./editorWork";
+import { CameraIcon } from "./cameraIcons";
 import { REF_ROLES, roleOf } from "./refRoles";
 import { newOverlay, OVERLAY_FILE, OVERLAY_KINDS, type Overlay, type OverlayFile, type OverlayType } from "./overlays";
 import { TRIM_FILE, type Trim, type TrimFile } from "./trims";
@@ -189,6 +191,7 @@ export default function EditorSection(props: SectionProps) {
   const video = useRef<HTMLVideoElement>(null);
   // True while a block of the timeline is being dragged (and just after), so that its click does not move the playhead.
   const dragged = useRef(false);
+  const { bind: bindBubble, bubble } = useBubble();
   const scroller = useRef<HTMLDivElement>(null);
   // What the next video element has to do once it is loaded: go to this second, and go on playing.
   const pending = useRef<{ at: number; play: boolean } | null>(null);
@@ -998,7 +1001,23 @@ export default function EditorSection(props: SectionProps) {
           {track("video", "V1", "ed-video", blocks(videoBody, head, undefined, true), true)}
           {hasRefVideo && track("ref", "R1", "ed-ref", blocks((item) => (item.recipe?.refVideo ? <span className="ed-film" style={strip(item.recipe.refVideo)} /> : null), head), true)}
           {track("prompt", "T1", "ed-text", blocks((item) => <span className="ed-txt">{promptOf(item) || item.scene.description || ""}</span>, head, () => setEditingPrompt(true)))}
-          {track("camera", "C1", "ed-cam", blocks((item) => <span className="ed-txt">{camera(item)}</span>, head, () => setEditingCamera(true)))}
+          {track(
+            "camera",
+            "C1",
+            "ed-cam",
+            blocks(
+              (item) => {
+                const entry = CAMERAS.find((candidate) => candidate.id === opts[item.scene.id]?.camera);
+                return entry ? (
+                  <span className="ed-camicon" {...bindBubble(<><b>{entry.label}</b><span>{entry.phrase}</span></>)}>
+                    <CameraIcon id={entry.id} size={20} />
+                  </span>
+                ) : null;
+              },
+              head,
+              () => setEditingCamera(true),
+            ),
+          )}
           {audio.length === 0
             ? track("audio0", "A1", "ed-audio", <span className="muted ed-none">오디오 없음</span>)
             : audio.map((file, i) =>
@@ -1108,6 +1127,7 @@ export default function EditorSection(props: SectionProps) {
           onClose={() => setOverlayOpen(false)}
         />
       )}
+      {bubble}
       {editingCamera && <CameraDialog title={`${clip.scene.id} 카메라`} value={opts[clip.scene.id]?.camera} onChange={(id) => setOpt(clip.scene.id, { camera: id })} onClose={() => setEditingCamera(false)} />}
       {editingPrompt && (
         <ClipPromptDialog
