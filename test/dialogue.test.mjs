@@ -24,3 +24,13 @@ test("planPieces cuts at the maximum when there is no pause, and joins a tiny re
   assert.deepEqual(planPieces(15, [], { max: 15, min: 2 }), [{ start: 0, end: 15 }]);
   assert.deepEqual(planPieces(10, [], { max: 15, min: 2 }), [{ start: 0, end: 10 }]);
 });
+
+test("a long quiet stretch is a silent piece of its own, cut into equal parts of at most 15 seconds", () => {
+  const pieces = planPieces(60, [{ start: 8, end: 40 }, { start: 3, end: 3.8 }], { max: 15, min: 2, gap: 3 });
+  // speech up to the quiet (a little of it stays on each side), three equal silent parts of 10.53 s, speech after it cut at 15 s
+  assert.deepEqual(
+    pieces.map((piece) => [piece.start, piece.end, Boolean(piece.silent)]),
+    [[0, 8.2, false], [8.2, 18.73, true], [18.73, 29.27, true], [29.27, 39.8, true], [39.8, 54.8, false], [54.8, 60, false]],
+  );
+  assert.ok(pieces.every((piece) => piece.end - piece.start <= 15.001));
+});

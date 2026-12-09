@@ -16,7 +16,7 @@ import { describePictures } from "./describe.mjs";
 import { composePrompts, editInstruction, reviseImagePrompt, splitPrompt } from "./images.mjs";
 import { defaultPool, pickCombinations, pickOne, readPool, writePool } from "./image-pool.mjs";
 import { runTool } from "./engine/tools.mjs";
-import { generateBible, generateDialogueScenario, generateScenario, generateScript, generateSynopses } from "./story.mjs";
+import { dialogueScript, generateBible, generateDialogueScenario, generateScenario, generateScript, generateSynopses } from "./story.mjs";
 import { cutPiece, splitAtPauses, transcribe } from "./dialogue.mjs";
 import { ALLOWED_TOOLS, prepareInputs } from "./job-inputs.mjs";
 import { folderPaths, folderStatus } from "./folders.mjs";
@@ -430,9 +430,28 @@ export async function handleApi(req, res, url, { settings, projects, events, job
         for (const [index, piece] of pieces.entries()) {
           const rel = `assets/audio/d-${index + 1}.wav`;
           await cutPiece(ffmpegPath, source.target, piece, await resolveInside(dir, rel));
-          piece.text = await transcribe(effective.connections.songyueUrl, await resolveInside(dir, rel));
+          // A quiet piece is not sent to the speech engine; a piece it hears nothing in counts as quiet too.
+          piece.text = piece.silent ? "" : await transcribe(effective.connections.songyueUrl, await resolveInside(dir, rel));
+          if (!piece.text) piece.silent = true;
         }
-        sendJson(res, 200, { scenario: await generateDialogueScenario({ synopsis, bible: hasBible ? bible : null, preset, pieces }, ask), pieces });
+        const { script, kinds } = dialogueScript(pieces, detail.title);
+        if (body.writeScript === true) {
+          const put = async (rel, data) => {
+            const current = await projects.readText(id, rel, { optional: true });
+            await projects.writeText(id, rel, `${JSON.stringify(data, null, 2)}
+`, current?.mtimeMs ?? null);
+            return current?.content ?? "";
+          };
+          await put("artifacts/script.json", script);
+          let old = {};
+          try {
+            old = JSON.parse((await projects.readText(id, "studio/audio_kinds.json", { optional: true }))?.content || "{}");
+          } catch {
+            old = {};
+          }
+          await put("studio/audio_kinds.json", { ...Object.fromEntries(Object.entries(old).filter(([key]) => !/^d-[0-9]+$/.test(key))), ...kinds });
+        }
+        sendJson(res, 200, { scenario: await generateDialogueScenario({ synopsis, bible: hasBible ? bible : null, preset, pieces }, ask), pieces, script });
       } else if (story[1] === "scenario") sendJson(res, 200, { scenario: await generateScenario({ synopsis, bible: hasBible ? bible : null, preset, totalSeconds }, ask) });
       else {
         let scenario = null;

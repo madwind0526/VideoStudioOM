@@ -36,6 +36,7 @@ interface Scene {
   start_seconds: number;
   end_seconds: number;
   script_section_id?: string;
+  silent?: boolean;
   [key: string]: unknown;
 }
 
@@ -302,10 +303,15 @@ export default function ScenarioSection(props: SectionProps) {
   async function generateFromDialogue() {
     setBusy(true);
     try {
-      const made = await storyApi.dialogue(project.id, chosenSpoken);
+      // The script (what is said, with its times) is written from the audio first; an existing script is replaced only when asked.
+      const hasScript = project.stages.find((item) => item.id === "script")?.done === true;
+      if (hasScript && !window.confirm("이 오디오로 대본을 새로 씁니다. 지금 대본은 바뀝니다. 계속할까요?")) return;
+      const made = await storyApi.dialogue(project.id, chosenSpoken, true);
       file.setData({ ...(plan ?? {}), ...made.scenario } as ScenePlan);
       props.onJobsChanged();
-      notify(`대사를 ${made.pieces.length}조각으로 나눠 장면 ${made.scenario.scenes.length}개를 만들었습니다. 확인하고 저장하세요.`);
+      props.onChanged();
+      const quiet = made.pieces.filter((piece) => piece.silent).length;
+      notify(`대사를 ${made.pieces.length}조각으로 나눠 대본을 쓰고 장면 ${made.scenario.scenes.length}개를 만들었습니다${quiet > 0 ? ` (대사 없는 장면 ${quiet}개)` : ""}. 확인하고 저장하세요.`);
     } catch (e) {
       notify(e instanceof ApiError ? e.message : "대사 오디오로 시나리오를 만들지 못했습니다.");
     } finally {
@@ -371,7 +377,7 @@ export default function ScenarioSection(props: SectionProps) {
               </option>
             ))}
           </select>
-          <button className="btn primary" type="button" disabled={busy || !chosenSpoken} title="오디오를 말 사이의 쉼에서 15초 이하로 나누고, 조각마다 받아 적어 장면을 만듭니다. 몇 분 걸릴 수 있습니다." onClick={() => void generateFromDialogue()}>
+          <button className="btn primary" type="button" disabled={busy || !chosenSpoken} title="오디오를 말 사이의 쉼에서 15초 이하로 나누고 받아 적어 대본을 쓴 뒤, 그 대본으로 장면을 만듭니다. 말이 없는 3초 이상의 구간은 대사 없는 장면이 됩니다. 몇 분 걸릴 수 있습니다." onClick={() => void generateFromDialogue()}>
             <Wand2 size={15} /> {busy ? "대사를 나누고 받아 적는 중..." : "대사 오디오로 시나리오 만들기"}
           </button>
         </div>
@@ -499,9 +505,9 @@ export default function ScenarioSection(props: SectionProps) {
                                 <ImageIcon size={12} /> 이미지 필요
                               </span>
                             )}
-                            {mode === "s2v" && !songFile && (
-                              <span className="scene-badge pending" title="S2V는 노래가 필요합니다. 만들기 화면에서 노래를 고르세요.">
-                                <Music size={12} /> 노래 필요
+                            {scene.silent === true && (
+                              <span className="scene-badge" title="이 장면은 오디오의 조용한 부분입니다. 대사 없이 장면만 있습니다.">
+                                대사 없음
                               </span>
                             )}
                           </>

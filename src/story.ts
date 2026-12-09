@@ -14,6 +14,8 @@ export interface GeneratedScene {
   start_seconds: number;
   end_seconds: number;
   script_section_id?: string;
+  /** No one speaks in this scene (made from a quiet part of the audio). */
+  silent?: boolean;
 }
 
 const call = <T,>(projectId: string, step: string, body: Record<string, unknown> = {}) => api<T>("POST", `/api/story/${step}`, { project: projectId, ...body });
@@ -24,7 +26,7 @@ export const storyApi = {
   bible: (projectId: string) => call<{ bible: Bible }>(projectId, "bible").then((data) => data.bible),
   scenario: (projectId: string) => call<{ scenario: { version: string; scenes: GeneratedScene[] } }>(projectId, "scenario").then((data) => data.scenario),
   /** A spoken audio of the project, cut at its pauses and written out piece by piece: one scene per piece (the sound pieces are saved as assets/audio/d-N.wav). */
-  dialogue: (projectId: string, audio: string) => call<{ scenario: { version: string; scenes: GeneratedScene[] }; pieces: { start: number; end: number; text: string }[] }>(projectId, "dialogue", { audio }),
+  dialogue: (projectId: string, audio: string, writeScript: boolean) => call<{ scenario: { version: string; scenes: GeneratedScene[] }; pieces: { start: number; end: number; text: string; silent?: boolean }[] }>(projectId, "dialogue", { audio, writeScript }),
   script: (projectId: string) =>
     call<{ script: { version: string; title: string; total_duration_seconds: number; sections: Record<string, unknown>[] }; kinds: Record<string, string>; scenes: GeneratedScene[] }>(projectId, "script"),
 };

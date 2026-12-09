@@ -116,22 +116,40 @@ export async function generateScenario({ synopsis, bible, preset, totalSeconds =
 }
 
 /**
+ * The script (OpenMontage's script schema) and the section kinds of a spoken audio cut into `pieces`: one dialogue section for every
+ * piece that has words (id d-N, with the times of the piece); a quiet piece has none.
+ */
+export function dialogueScript(pieces, title = "") {
+  const sections = [];
+  const kinds = {};
+  pieces.forEach((piece, index) => {
+    if (piece.silent || !text(piece.text, 2000)) return;
+    const id = `d-${index + 1}`;
+    sections.push({ id, label: `대사 ${index + 1}`, text: text(piece.text, 2000), start_seconds: piece.start, end_seconds: piece.end });
+    kinds[id] = "dialogue";
+  });
+  const total = pieces.length > 0 ? Math.max(...pieces.map((piece) => piece.end)) : 0;
+  return { script: { version: "1.0", title, total_duration_seconds: total, sections }, kinds };
+}
+
+/**
  * The scene plan of a spoken audio that was cut into `pieces` ([{ start, end, text }], text = what is said). Every piece is one scene:
  * its times are the piece's (the audio timeline), only the visual description comes from the LLM, and `script_section_id` names the
  * audio file of the piece (assets/audio/<id>.wav), so the S2V clip of the scene finds its sound.
  */
 export async function generateDialogueScenario({ synopsis, bible, preset, pieces }, ask) {
   if (!Array.isArray(pieces) || pieces.length === 0) throw new HttpError(400, "나눈 대사 조각이 없습니다.");
-  const list = pieces.map((piece, index) => `${index + 1}. [${piece.start.toFixed(1)}s-${piece.end.toFixed(1)}s] ${text(piece.text, 1500) || "(말소리를 알아듣지 못했습니다)"}`).join("\n");
+  const list = pieces.map((piece, index) => `${index + 1}. [${piece.start.toFixed(1)}s-${piece.end.toFixed(1)}s] ${piece.silent ? "(NO DIALOGUE: describe only what is seen, nobody speaks)" : text(piece.text, 1500)}`).join("\n");
   const user = [synopsis?.trim() ? `SYNOPSIS:\n${synopsis.trim()}` : "", bible ? `STORY BIBLE:\n${bibleLines(bible)}` : "", `PIECES (${pieces.length}):\n${list}`, directionLine(preset)].filter(Boolean).join("\n\n");
   return askJson(ask, "story-dialogue-scenario.md", user, (data) => {
     const scenes = Array.isArray(data.scenes) ? data.scenes : [];
     if (scenes.length !== pieces.length) throw new Error(`scenes는 조각 수(${pieces.length})와 같아야 합니다(받은 수 ${scenes.length}).`);
-    const described = scenes.map((scene) => text(scene?.description, 3000));
+    // The model sometimes repeats the marker of a quiet piece in front of the description.
+    const described = scenes.map((scene) => text(scene?.description, 3000).replace(/^\(?NO DIALOGUE\)?\s*[:：-]?\s*/i, ""));
     if (described.some((description) => !description)) throw new Error("설명이 빈 장면이 있습니다.");
     return {
       version: "1.0",
-      scenes: described.map((description, index) => ({ id: `scene-${index + 1}`, type: "generated", description, start_seconds: pieces[index].start, end_seconds: pieces[index].end, script_section_id: `d-${index + 1}` })),
+      scenes: described.map((description, index) => ({ id: `scene-${index + 1}`, type: "generated", description, start_seconds: pieces[index].start, end_seconds: pieces[index].end, script_section_id: `d-${index + 1}`, ...(pieces[index].silent ? { silent: true } : {}) })),
     };
   });
 }

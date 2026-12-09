@@ -22,25 +22,50 @@ export function parseSilences(stderr) {
 }
 
 /**
- * The pieces [{ start, end }] of an audio of `duration` seconds: each ends in the middle of a pause, is `max` seconds long at most
- * and, when a pause allows it, at least `min`. A speech without any pause for `max` seconds is cut at `max` (shortcut: it may
- * cut a word; the user fixes the time in the scenario).
+ * The pieces [{ start, end, silent }] of an audio of `duration` seconds. A pause of `gap` seconds or more (nobody speaks, as in a
+ * scene where two people just look at the sky) is a piece of its own with `silent: true`, cut into equal pieces of `max` seconds at
+ * most. Between such gaps the speech is cut in the middle of its pauses: each piece is `max` seconds long at most and, when a pause
+ * allows it, at least `min`. A speech without any pause for `max` seconds is cut at `max` (shortcut: it may cut a word; the user
+ * fixes the time in the scenario).
  */
-export function planPieces(duration, silences, { max = 15, min = 2 } = {}) {
-  const cuts = silences.map((silence) => (Math.min(silence.end, duration) + silence.start) / 2).filter((time) => time > 0 && time < duration);
+export function planPieces(duration, silences, { max = 15, min = 2, gap = 3 } = {}) {
+  const closed = silences.map((silence) => ({ start: silence.start, end: Math.min(silence.end, duration) })).filter((silence) => silence.end > silence.start);
+  const gaps = closed.filter((silence) => silence.end - silence.start >= gap);
+  const pauses = closed.filter((silence) => silence.end - silence.start < gap);
   const pieces = [];
   let from = 0;
-  while (duration - from > max + 0.001) {
-    const inside = cuts.filter((time) => time > from + min && time <= from + max);
-    const to = inside.length > 0 ? inside[inside.length - 1] : from + max;
-    pieces.push({ start: round(from), end: round(to) });
-    from = to;
+  const speech = (a, b) => {
+    if (b - a > 0.05) pieces.push(...planSpan(a, b, pauses, { max, min }));
+  };
+  for (const quiet of gaps) {
+    // a little of the quiet stays with the speech on each side, so no word is clipped
+    const pad = Math.min(0.2, (quiet.end - quiet.start) / 4);
+    speech(from, quiet.start + pad);
+    const length = quiet.end - quiet.start - 2 * pad;
+    const parts = Math.max(1, Math.ceil(length / max - 0.001));
+    for (let k = 0; k < parts; k += 1) pieces.push({ start: round(quiet.start + pad + (length * k) / parts), end: round(quiet.start + pad + (length * (k + 1)) / parts), silent: true });
+    from = quiet.end - pad;
   }
-  if (duration - from > 0.05) {
+  speech(from, duration);
+  return pieces;
+}
+
+/** One stretch of speech [from, to] cut in the middle of the last pause that keeps a piece within `max` seconds. */
+function planSpan(from, to, pauses, { max, min }) {
+  const cuts = pauses.map((silence) => (silence.end + silence.start) / 2).filter((time) => time > from && time < to);
+  const pieces = [];
+  let at = from;
+  while (to - at > max + 0.001) {
+    const inside = cuts.filter((time) => time > at + min && time <= at + max);
+    const next = inside.length > 0 ? inside[inside.length - 1] : at + max;
+    pieces.push({ start: round(at), end: round(next) });
+    at = next;
+  }
+  if (to - at > 0.05) {
     // A short rest joins the piece before it when that stays within `max`; otherwise it is a piece of its own.
     const last = pieces.at(-1);
-    if (last && duration - from < min && duration - last.start <= max) last.end = round(duration);
-    else pieces.push({ start: round(from), end: round(duration) });
+    if (last && to - at < min && to - last.start <= max) last.end = round(to);
+    else pieces.push({ start: round(at), end: round(to) });
   }
   return pieces;
 }
