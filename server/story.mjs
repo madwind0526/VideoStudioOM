@@ -115,6 +115,27 @@ export async function generateScenario({ synopsis, bible, preset, totalSeconds =
   });
 }
 
+/**
+ * The scene plan of a spoken audio that was cut into `pieces` ([{ start, end, text }], text = what is said). Every piece is one scene:
+ * its times are the piece's (the audio timeline), only the visual description comes from the LLM, and `script_section_id` names the
+ * audio file of the piece (assets/audio/<id>.wav), so the S2V clip of the scene finds its sound.
+ */
+export async function generateDialogueScenario({ synopsis, bible, preset, pieces }, ask) {
+  if (!Array.isArray(pieces) || pieces.length === 0) throw new HttpError(400, "나눈 대사 조각이 없습니다.");
+  const list = pieces.map((piece, index) => `${index + 1}. [${piece.start.toFixed(1)}s-${piece.end.toFixed(1)}s] ${text(piece.text, 1500) || "(말소리를 알아듣지 못했습니다)"}`).join("\n");
+  const user = [synopsis?.trim() ? `SYNOPSIS:\n${synopsis.trim()}` : "", bible ? `STORY BIBLE:\n${bibleLines(bible)}` : "", `PIECES (${pieces.length}):\n${list}`, directionLine(preset)].filter(Boolean).join("\n\n");
+  return askJson(ask, "story-dialogue-scenario.md", user, (data) => {
+    const scenes = Array.isArray(data.scenes) ? data.scenes : [];
+    if (scenes.length !== pieces.length) throw new Error(`scenes는 조각 수(${pieces.length})와 같아야 합니다(받은 수 ${scenes.length}).`);
+    const described = scenes.map((scene) => text(scene?.description, 3000));
+    if (described.some((description) => !description)) throw new Error("설명이 빈 장면이 있습니다.");
+    return {
+      version: "1.0",
+      scenes: described.map((description, index) => ({ id: `scene-${index + 1}`, type: "generated", description, start_seconds: pieces[index].start, end_seconds: pieces[index].end, script_section_id: `d-${index + 1}` })),
+    };
+  });
+}
+
 const KINDS = new Set(["dialogue", "sfx", "instrumental", "vocal"]);
 
 /**

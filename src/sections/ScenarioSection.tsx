@@ -295,6 +295,24 @@ export default function ScenarioSection(props: SectionProps) {
     }
   }
 
+  // S2V: the scenario can also be made from a spoken audio (cut at its pauses, one scene per piece).
+  const spoken = (props.detail?.media.audio ?? []).filter((item) => item.path.startsWith("assets/audio/") && item.path !== "assets/audio/narration.wav" && item.path !== songFile && !/\/d-\d+\.wav$/.test(item.path));
+  const [spokenFile, setSpokenFile] = useState("");
+  const chosenSpoken = spokenFile || spoken[0]?.path || "";
+  async function generateFromDialogue() {
+    setBusy(true);
+    try {
+      const made = await storyApi.dialogue(project.id, chosenSpoken);
+      file.setData({ ...(plan ?? {}), ...made.scenario } as ScenePlan);
+      props.onJobsChanged();
+      notify(`대사를 ${made.pieces.length}조각으로 나눠 장면 ${made.scenario.scenes.length}개를 만들었습니다. 확인하고 저장하세요.`);
+    } catch (e) {
+      notify(e instanceof ApiError ? e.message : "대사 오디오로 시나리오를 만들지 못했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="section">
       <div className="section-head">
@@ -343,6 +361,21 @@ export default function ScenarioSection(props: SectionProps) {
           </div>
         ) : null;
       })()}
+      {settings && projectModeOf(settings.defaults) === "s2v" && (
+        <div className="row" style={{ marginBottom: 14, gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <select aria-label="대사 오디오" value={chosenSpoken} onChange={(event) => setSpokenFile(event.target.value)}>
+            {spoken.length === 0 && <option value="">대사 오디오가 없습니다 (레퍼런스 탭에서 가져오세요)</option>}
+            {spoken.map((item) => (
+              <option key={item.path} value={item.path}>
+                {item.path.replace("assets/audio/", "")}
+              </option>
+            ))}
+          </select>
+          <button className="btn primary" type="button" disabled={busy || !chosenSpoken} title="오디오를 말 사이의 쉼에서 15초 이하로 나누고, 조각마다 받아 적어 장면을 만듭니다. 몇 분 걸릴 수 있습니다." onClick={() => void generateFromDialogue()}>
+            <Wand2 size={15} /> {busy ? "대사를 나누고 받아 적는 중..." : "대사 오디오로 시나리오 만들기"}
+          </button>
+        </div>
+      )}
       <div className="row" style={{ marginBottom: 14, gap: 12 }}>
         <button className="btn" type="button" disabled={busy} onClick={() => void generate()}>
           <Wand2 size={15} /> {busy ? "시나리오 만드는 중..." : "줄거리로 시나리오 만들기"}

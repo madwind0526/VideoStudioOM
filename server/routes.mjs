@@ -16,7 +16,8 @@ import { describePictures } from "./describe.mjs";
 import { composePrompts, editInstruction, reviseImagePrompt, splitPrompt } from "./images.mjs";
 import { defaultPool, pickCombinations, pickOne, readPool, writePool } from "./image-pool.mjs";
 import { runTool } from "./engine/tools.mjs";
-import { generateBible, generateScenario, generateScript, generateSynopses } from "./story.mjs";
+import { generateBible, generateDialogueScenario, generateScenario, generateScript, generateSynopses } from "./story.mjs";
+import { cutPiece, splitAtPauses, transcribe } from "./dialogue.mjs";
 import { ALLOWED_TOOLS, prepareInputs } from "./job-inputs.mjs";
 import { folderPaths, folderStatus } from "./folders.mjs";
 import { llmStatus } from "./llm-status.mjs";
@@ -401,7 +402,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     return true;
   }
 
-  const story = /^\/api\/story\/(synopsis|bible|scenario|script)$/.exec(pathname);
+  const story = /^\/api\/story\/(synopsis|bible|scenario|script|dialogue)$/.exec(pathname);
   if (story) {
     if (method !== "POST") methodNotAllowed();
     const body = requireObject(await readJsonBody(req));
@@ -418,7 +419,21 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     await withPromptLog(projects, id, story[1], baseAsk, async (ask) => {
       if (story[1] === "synopsis") sendJson(res, 200, { options: await generateSynopses({ idea: body.idea, preset, count: body.count, totalSeconds }, ask) });
       else if (story[1] === "bible") sendJson(res, 200, { bible: { ...(await generateBible({ synopsis, preset }, ask)), preset: preset ?? "" } });
-      else if (story[1] === "scenario") sendJson(res, 200, { scenario: await generateScenario({ synopsis, bible: hasBible ? bible : null, preset, totalSeconds }, ask) });
+      else if (story[1] === "dialogue") {
+        // A long spoken audio: cut at its pauses, every piece saved as assets/audio/d-N.wav and written out, then one scene per piece.
+        const source = await projects.statMedia(id, String(body.audio ?? "")).catch(() => {
+          throw new HttpError(400, "대사 오디오 파일을 찾을 수 없습니다.");
+        });
+        const ffmpegPath = (await settings.get()).connections.ffmpegPath;
+        const { pieces } = await splitAtPauses(ffmpegPath, source.target);
+        const dir = await projects.dir(id);
+        for (const [index, piece] of pieces.entries()) {
+          const rel = `assets/audio/d-${index + 1}.wav`;
+          await cutPiece(ffmpegPath, source.target, piece, await resolveInside(dir, rel));
+          piece.text = await transcribe(effective.connections.songyueUrl, await resolveInside(dir, rel));
+        }
+        sendJson(res, 200, { scenario: await generateDialogueScenario({ synopsis, bible: hasBible ? bible : null, preset, pieces }, ask), pieces });
+      } else if (story[1] === "scenario") sendJson(res, 200, { scenario: await generateScenario({ synopsis, bible: hasBible ? bible : null, preset, totalSeconds }, ask) });
       else {
         let scenario = null;
         try {
