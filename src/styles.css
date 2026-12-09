@@ -2335,7 +2335,7 @@ textarea.big {
 
 .sheet-thumb {
   flex: none;
-  width: 200px;
+  width: 320px;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -2344,11 +2344,13 @@ textarea.big {
   cursor: pointer;
 }
 
+/* The whole sheet is shown (its shape follows the picture), not a cut-out of it. */
 .sheet-thumb img {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
+  height: auto;
+  max-height: 480px;
+  object-fit: contain;
 }
 
 .sheet-thumb.empty {
