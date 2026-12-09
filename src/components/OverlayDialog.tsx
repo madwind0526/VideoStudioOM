@@ -1,6 +1,7 @@
 import { FolderOpen, Trash2, X } from "lucide-react";
 import { useEffect } from "react";
 import { mediaUrl, posterUrl } from "../api";
+import { measureLineFactor, useFonts, type FontEntry } from "../fonts";
 import { OVERLAY_KINDS, TYPO_LABELS, type Overlay, type TypoStyle } from "../sections/overlays";
 
 interface Props {
@@ -13,12 +14,16 @@ interface Props {
   onClose: () => void;
 }
 
+const DEFAULT_FONT = "Malgun Gothic";
+
 /**
- * Pop-up to edit one overlay: what it needs depends on its kind (words, a typography style, a picture or video file), then the
- * time, the fades and the place that all of them have. It floats at the right edge without a dimmed backdrop, so the preview and the
- * timeline stay in reach: a change shows at once, and the overlay can still be dragged in the preview while this is open.
+ * Pop-up to edit one overlay. The place (X, Y) comes first for every kind, then what the kind needs (words and font, a typography
+ * style, a picture or video file), then the time, the fades and the opacity that all of them have. It floats at the right edge without
+ * a dimmed backdrop, so the preview and the timeline stay in reach: a change shows at once, and the overlay can still be dragged
+ * in the preview while this is open.
  */
 export default function OverlayDialog({ projectId, overlay, onChange, onPickFile, onDelete, onClose }: Props) {
+  const fonts = useFonts();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -37,6 +42,26 @@ export default function OverlayDialog({ projectId, overlay, onChange, onPickFile
       {label} <input type="color" value={value} onChange={(e) => apply(e.target.value)} />
     </label>
   );
+  /** The font of the words: the favourites first, then every installed family; each one is shown in its own letters. */
+  const fontField = () => {
+    const current = overlay.font || DEFAULT_FONT;
+    const option = (font: FontEntry) => (
+      <option key={font.name} value={font.name} style={{ fontFamily: `"${font.name}", sans-serif` }}>
+        {font.label === font.name ? font.name : `${font.label} (${font.name})`}
+      </option>
+    );
+    const known = fonts && [...fonts.favourites, ...fonts.others].some((font) => font.name === current);
+    return (
+      <label className="wide">
+        글꼴
+        <select value={current} style={{ fontFamily: `"${current}", sans-serif` }} onChange={(e) => onChange({ font: e.target.value, lineFactor: measureLineFactor(e.target.value) })}>
+          {!known && <option value={current}>{current}</option>}
+          {fonts && fonts.favourites.length > 0 && <optgroup label="자주 쓰는 글꼴">{fonts.favourites.map(option)}</optgroup>}
+          {fonts && fonts.others.length > 0 && <optgroup label="설치된 모든 글꼴">{fonts.others.map(option)}</optgroup>}
+        </select>
+      </label>
+    );
+  };
 
   const kind = OVERLAY_KINDS.find((item) => item.type === overlay.type);
   const file = overlay.type === "image" ? overlay.image : overlay.type === "video" ? overlay.video : undefined;
@@ -51,10 +76,16 @@ export default function OverlayDialog({ projectId, overlay, onChange, onPickFile
         </button>
       </div>
 
+      <div className="ed-ov-grid">
+        {field("가로 위치 X(%)", overlay.x * 100, (v) => onChange({ x: v / 100 }), 0, 100, 1)}
+        {field("세로 위치 Y(%)", overlay.y * 100, (v) => onChange({ y: v / 100 }), 0, 100, 1)}
+      </div>
+
       {overlay.type === "text" && (
         <>
           <textarea rows={3} value={overlay.text ?? ""} aria-label="글자" onChange={(e) => onChange({ text: e.target.value })} />
           <div className="ed-ov-grid">
+            {fontField()}
             {field("크기(%)", overlay.size * 100, (v) => onChange({ size: v / 100 }), 1, 50, 0.5)}
             {colorField("색", overlay.color ?? "#ffffff", (v) => onChange({ color: v }))}
             <label>
@@ -90,6 +121,7 @@ export default function OverlayDialog({ projectId, overlay, onChange, onPickFile
             <input type="text" value={overlay.sub ?? ""} onChange={(e) => onChange({ sub: e.target.value })} />
           </label>
           <div className="ed-ov-grid">
+            {fontField()}
             {field("크기(%)", overlay.size * 100, (v) => onChange({ size: v / 100 }), 1, 50, 0.5)}
             {colorField("글자 색", overlay.color ?? "#ffffff", (v) => onChange({ color: v }))}
             {overlay.style === "lower" && colorField("띠 색", overlay.accent ?? "#e53935", (v) => onChange({ accent: v }))}
@@ -122,10 +154,8 @@ export default function OverlayDialog({ projectId, overlay, onChange, onPickFile
         {field("나타남(초)", overlay.fadeIn, (v) => onChange({ fadeIn: v }), 0, 10, 0.1)}
         {field("사라짐(초)", overlay.fadeOut, (v) => onChange({ fadeOut: v }), 0, 10, 0.1)}
         {field("투명도(%)", overlay.opacity * 100, (v) => onChange({ opacity: v / 100 }), 0, 100, 5)}
-        {field("가로 위치(%)", overlay.x * 100, (v) => onChange({ x: v / 100 }), 0, 100, 1)}
-        {field("세로 위치(%)", overlay.y * 100, (v) => onChange({ y: v / 100 }), 0, 100, 1)}
       </div>
-      <p className="hint">미리보기에서 끌어서 위치를, P1 줄의 블록을 끌어서 시간을 옮깁니다. 바꾼 것은 위의 "적용"을 눌러야 저장됩니다.</p>
+      <p className="hint">영상 위에서 끌어 위치를, P1 줄의 블록을 끌어 시간을 옮깁니다. 바꾼 것은 오른쪽 위의 "적용"을 눌러야 저장됩니다.</p>
       <button type="button" className="btn" onClick={onDelete}>
         <Trash2 size={14} /> 오버레이 지우기
       </button>

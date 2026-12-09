@@ -24,6 +24,7 @@ import { writeFileAtomic } from "./fs-util.mjs";
 import { resolveInside } from "./paths.mjs";
 import { listSource, sourceFile, thumbFile, trashFile } from "./database.mjs";
 import { posterFile } from "./poster.mjs";
+import { listFonts } from "./fonts.mjs";
 import { mediaInfoOf } from "./mediainfo.mjs";
 import { cleanOverlays, OVERLAY_FILE } from "./overlays.mjs";
 import { cleanTrims, TRIM_FILE } from "./trims.mjs";
@@ -637,6 +638,12 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     const freed = [];
     if (await createComfy(connections.comfyUrl).free()) freed.push("comfy");
     sendJson(res, 200, { freed });
+    return true;
+  }
+  if (pathname === "/api/fonts") {
+    // The font families installed on this PC: { favourites, others }.
+    if (method !== "GET") methodNotAllowed();
+    sendJson(res, 200, await listFonts());
     return true;
   }
   if (pathname === "/api/export/codecs") {

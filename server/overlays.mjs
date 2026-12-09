@@ -12,11 +12,15 @@ const clamp = (value, min, max, fallback) => {
   return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
 };
 const color = (value, fallback) => (/^#[0-9a-f]{6}$/i.test(value) ? value : fallback);
+/** A font family name for an ASS \fn tag: no braces, backslashes, commas or colons in it. */
+const fontName = (value) => String(value ?? "").replace(/[{}\\,;:]/g, "").trim().slice(0, 80);
+/** How many font sizes a line takes in this font (libass sizes by the whole line); 0 = not measured, the default is used. */
+const lineFactorOf = (value) => clamp(value, 0.8, 2.4, 0);
 
 /**
  * The overlays of a stored file, cleaned: unknown types and broken entries are dropped, numbers are put inside their limits.
- * text: { text, size (fraction of the picture height), color, bold, outline };
- * typo: { style (title | lower | counter), text, sub, size, color, accent };
+ * text: { text, size (fraction of the picture height), color, bold, outline, font, lineFactor };
+ * typo: { style (title | lower | counter), text, sub, size, color, accent, font, lineFactor };
  * image: { image (project path), size (fraction of the width) };
  * video: { video (project path), from (second of the video the overlay starts at), size (fraction of the width) }.
  */
@@ -42,11 +46,11 @@ export function cleanOverlays(data) {
     if (item.type === "text") {
       const text = String(item.text ?? "").slice(0, 400);
       if (!text.trim()) continue;
-      out.push({ ...base, text, size: clamp(item.size, 0.01, 0.5, 0.06), color: color(item.color, "#ffffff"), bold: item.bold !== false, outline: item.outline !== false });
+      out.push({ ...base, text, size: clamp(item.size, 0.01, 0.5, 0.06), color: color(item.color, "#ffffff"), bold: item.bold !== false, outline: item.outline !== false, font: fontName(item.font), lineFactor: lineFactorOf(item.lineFactor) });
     } else if (item.type === "typo") {
       const text = String(item.text ?? "").slice(0, 200);
       if (!text.trim()) continue;
-      out.push({ ...base, style: TYPO_STYLES.includes(item.style) ? item.style : "title", text, sub: String(item.sub ?? "").slice(0, 200), size: clamp(item.size, 0.01, 0.5, 0.09), color: color(item.color, "#ffffff"), accent: color(item.accent, "#e53935") });
+      out.push({ ...base, style: TYPO_STYLES.includes(item.style) ? item.style : "title", text, sub: String(item.sub ?? "").slice(0, 200), size: clamp(item.size, 0.01, 0.5, 0.09), color: color(item.color, "#ffffff"), accent: color(item.accent, "#e53935"), font: fontName(item.font), lineFactor: lineFactorOf(item.lineFactor) });
     } else if (item.type === "image") {
       const image = String(item.image ?? "");
       if (!/^assets\//i.test(image)) continue;
@@ -93,17 +97,19 @@ function typoEvents(item, width, height) {
   const cx = Math.round(item.x * width);
   const cy = Math.round(item.y * height);
   const em = item.size * height;
-  const fs = (factor) => Math.max(4, Math.round(em * factor * ASS_LINE_FACTOR));
+  const family = item.font || "Malgun Gothic";
+  const line = item.lineFactor || ASS_LINE_FACTOR;
+  const fs = (factor) => Math.max(4, Math.round(em * factor * line));
   const fade = (first, last) => tag("fad", `(${first ? Math.round(item.fadeIn * 1000) : 0},${last ? Math.round(item.fadeOut * 1000) : 0})`);
   const look = (hex, opacity = item.opacity) => tag("1c", assColor(hex)) + tag("1a", assAlpha(opacity));
   const bord = (factor) => tag("bord", Math.max(1, Math.round(em * factor)));
   const lines = [];
 
   if (item.style === "title") {
-    const main = block(tag("an", 5), tag("pos", `(${cx},${cy})`), tag("fn", "Malgun Gothic"), tag("fs", fs(1)), tag("b", 1), bord(0.06), tag("fsp", Math.round(em * 0.06)), look(item.color), tag("fscx", 106), tag("fscy", 106), tag("t", `(0,500,${tag("fscx", 100)}${tag("fscy", 100)})`), fade(true, true));
+    const main = block(tag("an", 5), tag("pos", `(${cx},${cy})`), tag("fn", family), tag("fs", fs(1)), tag("b", 1), bord(0.06), tag("fsp", Math.round(em * 0.06)), look(item.color), tag("fscx", 106), tag("fscy", 106), tag("t", `(0,500,${tag("fscx", 100)}${tag("fscy", 100)})`), fade(true, true));
     lines.push(event(1, item.start, item.end, main, plain(item.text)));
     if (item.sub.trim()) {
-      const sub = block(tag("an", 5), tag("pos", `(${cx},${Math.round(cy + em * 0.95)})`), tag("fn", "Malgun Gothic"), tag("fs", fs(0.4)), tag("b", 0), bord(0.03), tag("fsp", Math.round(em * 0.08)), look(item.color, item.opacity * 0.85), fade(true, true));
+      const sub = block(tag("an", 5), tag("pos", `(${cx},${Math.round(cy + em * 0.95)})`), tag("fn", family), tag("fs", fs(0.4)), tag("b", 0), bord(0.03), tag("fsp", Math.round(em * 0.08)), look(item.color, item.opacity * 0.85), fade(true, true));
       lines.push(event(1, item.start, item.end, sub, plain(item.sub)));
     }
   } else if (item.style === "lower") {
@@ -115,17 +121,17 @@ function typoEvents(item, width, height) {
     const pad = Math.round(width * 0.025);
     const bar = block(tag("an", 7), tag("pos", `(${x0},${y0})`), tag("bord", 0), tag("shad", 0), look(item.accent, item.opacity * 0.92), tag("p", 1), fade(true, true)) + `m 0 0 l ${w} 0 l ${w} ${h} l 0 ${h}` + block(tag("p", 0));
     lines.push(event(0, item.start, item.end, bar, ""));
-    const main = block(tag("an", 4), tag("pos", `(${x0 + pad},${Math.round(y0 + (withSub ? h * 0.34 : h / 2))})`), tag("fn", "Malgun Gothic"), tag("fs", fs(1)), tag("b", 1), tag("bord", 0), look(item.color), fade(true, true));
+    const main = block(tag("an", 4), tag("pos", `(${x0 + pad},${Math.round(y0 + (withSub ? h * 0.34 : h / 2))})`), tag("fn", family), tag("fs", fs(1)), tag("b", 1), tag("bord", 0), look(item.color), fade(true, true));
     lines.push(event(1, item.start, item.end, main, plain(item.text)));
     if (withSub) {
-      const sub = block(tag("an", 4), tag("pos", `(${x0 + pad},${Math.round(y0 + h * 0.74)})`), tag("fn", "Malgun Gothic"), tag("fs", fs(0.5)), tag("b", 0), tag("bord", 0), look(item.color, item.opacity * 0.9), fade(true, true));
+      const sub = block(tag("an", 4), tag("pos", `(${x0 + pad},${Math.round(y0 + h * 0.74)})`), tag("fn", family), tag("fs", fs(0.5)), tag("b", 0), tag("bord", 0), look(item.color, item.opacity * 0.9), fade(true, true));
       lines.push(event(1, item.start, item.end, sub, plain(item.sub)));
     }
   } else {
     // counter: the number of `text` counts up from 0 in the first seconds, `sub` is its unit.
     const target = Number(String(item.text).replace(/[^0-9.-]/g, ""));
     const unit = item.sub.trim() ? block(tag("fs", fs(0.4)), tag("b", 0)) + ` ${plain(item.sub)}` : "";
-    const open = (first, last) => block(tag("an", 5), tag("pos", `(${cx},${cy})`), tag("fn", "Malgun Gothic"), tag("fs", fs(1)), tag("b", 1), bord(0.05), look(item.color), fade(first, last));
+    const open = (first, last) => block(tag("an", 5), tag("pos", `(${cx},${cy})`), tag("fn", family), tag("fs", fs(1)), tag("b", 1), bord(0.05), look(item.color), fade(first, last));
     if (!Number.isFinite(target)) lines.push(event(1, item.start, item.end, open(true, true), plain(item.text) + unit));
     else {
       const count = Math.min(COUNT_SECONDS, (item.end - item.start) * 0.7);
@@ -162,9 +168,9 @@ export function assOf(items, { width, height }) {
   const events = [];
   for (const item of items) {
     if (item.type === "text") {
-      const size = Math.max(4, Math.round(item.size * height * ASS_LINE_FACTOR));
+      const size = Math.max(4, Math.round(item.size * height * (item.lineFactor || ASS_LINE_FACTOR)));
       const border = item.outline ? Math.max(1, Math.round(item.size * height * 0.06)) : 0;
-      const tags = block(tag("an", 5), tag("pos", `(${Math.round(item.x * width)},${Math.round(item.y * height)})`), tag("fn", "Malgun Gothic"), tag("fs", size), tag("b", item.bold ? 1 : 0), tag("bord", border), tag("1c", assColor(item.color)), tag("1a", assAlpha(item.opacity)), tag("fad", `(${Math.round(item.fadeIn * 1000)},${Math.round(item.fadeOut * 1000)})`));
+      const tags = block(tag("an", 5), tag("pos", `(${Math.round(item.x * width)},${Math.round(item.y * height)})`), tag("fn", item.font || "Malgun Gothic"), tag("fs", size), tag("b", item.bold ? 1 : 0), tag("bord", border), tag("1c", assColor(item.color)), tag("1a", assAlpha(item.opacity)), tag("fad", `(${Math.round(item.fadeIn * 1000)},${Math.round(item.fadeOut * 1000)})`));
       events.push(event(0, item.start, item.end, tags, plain(item.text)));
     } else if (item.type === "typo") events.push(...typoEvents(item, width, height));
   }

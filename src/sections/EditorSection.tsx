@@ -175,7 +175,9 @@ export default function EditorSection(props: SectionProps) {
   const [selOverlay, setSelOverlay] = useState<string | null>(null);
   const [overlayOpen, setOverlayOpen] = useState(false);
   // The menu that asks which kind of overlay to add (a double click in the P1 row, or the button): where it is and the second it is for.
-  const [addMenu, setAddMenu] = useState<{ x: number; y: number; time: number } | null>(null);
+  const [addMenu, setAddMenu] = useState<{ x: number; y: number; time: number; at?: { x: number; y: number } } | null>(null);
+  // The overlay whose words start to be typed on the picture (just added there).
+  const [autoEdit, setAutoEdit] = useState<string | null>(null);
   const [ratio, setRatio] = useState(16 / 9);
   // Trims of the clips (studio/trims.json) and the real length of every clip file.
   const trimFile = useJsonFile<TrimFile>(project.id, TRIM_FILE, notify);
@@ -191,6 +193,8 @@ export default function EditorSection(props: SectionProps) {
   const video = useRef<HTMLVideoElement>(null);
   // True while a block of the timeline is being dragged (and just after), so that its click does not move the playhead.
   const dragged = useRef(false);
+  // Where a press in a lane started (a click that did not move asks what to add; a drag only moves the playhead).
+  const laneDown = useRef(0);
   const { bind: bindBubble, bubble } = useBubble();
   const scroller = useRef<HTMLDivElement>(null);
   // What the next video element has to do once it is loaded: go to this second, and go on playing.
@@ -268,13 +272,20 @@ export default function EditorSection(props: SectionProps) {
   }
 
   const overlays = overlayFile.data?.overlays ?? [];
-  /** A new overlay of the chosen kind at `at` seconds; its pop-up opens to fill in what the kind needs. */
-  const addOverlay = (type: OverlayType, at: number) => {
-    const item = newOverlay(type, overlays, at, total);
+  /**
+   * A new overlay of the chosen kind at `at` seconds. From the timeline its pop-up opens to fill in what the kind needs. Added on the
+   * picture (`pos` = where it was clicked, fractions of the picture) the words are typed right there, and a picture or video is read
+   * from a file at once.
+   */
+  const addOverlay = (type: OverlayType, at: number, pos?: { x: number; y: number }) => {
+    const made = newOverlay(type, overlays, at, total);
+    const item = pos ? { ...made, x: Math.round(pos.x * 1000) / 1000, y: Math.round(pos.y * 1000) / 1000 } : made;
     setOverlays([...overlays, item]);
     setSelOverlay(item.id);
-    setOverlayOpen(true);
     setAddMenu(null);
+    if (!pos) return setOverlayOpen(true);
+    if (type === "text" || type === "typo") setAutoEdit(item.id);
+    else setPicking({ kind: type === "video" ? "overlay-video" : "overlay-image", path: item.id });
   };
   const setOverlays = (list: Overlay[]) => overlayFile.setData({ overlays: list });
   const patchOverlay = (id: string, patch: Partial<Overlay>) => setOverlays(overlays.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -374,6 +385,24 @@ export default function EditorSection(props: SectionProps) {
       alive = false;
     };
   }, [comparing, project.id, clip?.file?.path, clip?.file?.mtimeMs]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Space plays and pauses (the picture itself no longer does); Delete removes the selected overlay. Not while typing.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.target as HTMLElement).closest?.("input, textarea, select, button, [contenteditable=true]")) return;
+      if (event.code === "Space") {
+        event.preventDefault();
+        togglePlay();
+      } else if ((event.key === "Delete" || event.key === "Backspace") && selOverlay) {
+        event.preventDefault();
+        setOverlays(overlays.filter((item) => item.id !== selOverlay));
+        setSelOverlay(null);
+        setOverlayOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!plan) return <div className="section"><p className="muted">시나리오를 불러오는 중입니다...</p></div>;
   if (scenes.length === 0) return <div className="section"><p className="muted">시나리오의 장면이 없습니다. 시나리오와 대본을 먼저 만드세요.</p></div>;
@@ -510,7 +539,7 @@ export default function EditorSection(props: SectionProps) {
   for (let t = 0; t <= total + 1e-6; t += step / 5) ticks.push(Math.round(t * 100) / 100);
 
   /** A track: the label with an eye (hides the track) on the left, the lane with its blocks on the right. */
-  const track = (id: string, label: string, className: string, content: ReactNode, tall = false, onLaneDouble?: (event: ReactMouseEvent<HTMLDivElement>) => void, height?: number) => {
+  const track = (id: string, label: string, className: string, content: ReactNode, tall = false, onLaneClick?: (event: ReactMouseEvent<HTMLDivElement>) => void, height?: number) => {
     const off = hidden.has(id);
     return (
       <div className={`ed-row ${tall ? "tall" : ""}`} key={id} style={height ? { height } : undefined}>
@@ -520,7 +549,10 @@ export default function EditorSection(props: SectionProps) {
             {off ? <EyeOff size={13} /> : <Eye size={13} />}
           </button>
         </span>
-        <div className={`ed-lane ${className} ${off ? "off" : ""}`} style={{ width: laneWidth }} onPointerDown={(e) => !(e.target as HTMLElement).closest("button.ed-block") && scrub(e)} onPointerMove={(e) => e.buttons === 1 && !(e.target as HTMLElement).closest("button.ed-block") && seekFrom(e)} onDoubleClick={(e) => onLaneDouble && !(e.target as HTMLElement).closest("button.ed-block") && onLaneDouble(e)}>
+        <div className={`ed-lane ${className} ${off ? "off" : ""}`} style={{ width: laneWidth }} onPointerDown={(e) => {
+            laneDown.current = e.clientX;
+            if (!(e.target as HTMLElement).closest("button.ed-block")) scrub(e);
+          }} onPointerMove={(e) => e.buttons === 1 && !(e.target as HTMLElement).closest("button.ed-block") && seekFrom(e)} onClick={(e) => onLaneClick && !(e.target as HTMLElement).closest("button.ed-block") && Math.abs(e.clientX - laneDown.current) < 4 && onLaneClick(e)}>
           {!off && content}
         </div>
       </div>
@@ -828,7 +860,13 @@ export default function EditorSection(props: SectionProps) {
                   ref={video}
                   key={clip.file.path + clip.file.mtimeMs}
                   src={mediaUrl(project.id, clip.file.path, clip.file.mtimeMs)}
-                  controls
+                  className="ed-clickable"
+                  onClick={(e) => {
+                    // A click on the picture is not play/pause: it asks what to put at this place (the play button and the space bar play).
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setSelOverlay(null);
+                    setAddMenu({ x: e.clientX, y: e.clientY, time, at: { x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)), y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)) } });
+                  }}
                   onLoadedMetadata={(e) => {
                     const el = e.currentTarget;
                     if (el.videoWidth > 0) setRatio(el.videoWidth / el.videoHeight);
@@ -844,7 +882,26 @@ export default function EditorSection(props: SectionProps) {
                   onSeeked={(e) => setTime(clip.start + e.currentTarget.currentTime - clip.trimStart)}
                   onEnded={ended}
                 />
-                <OverlayLayer projectId={project.id} overlays={overlays} time={time} playing={playing} selected={selOverlay} onSelect={setSelOverlay} onOpen={(id) => { setSelOverlay(id); setOverlayOpen(true); }} onMove={(id, x, y) => patchOverlay(id, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })} />
+                <OverlayLayer
+                  projectId={project.id}
+                  overlays={overlays}
+                  time={time}
+                  playing={playing}
+                  selected={selOverlay}
+                  autoEdit={autoEdit}
+                  onEditStarted={() => setAutoEdit(null)}
+                  onSelect={setSelOverlay}
+                  onOpen={(id) => {
+                    setSelOverlay(id);
+                    setOverlayOpen(true);
+                  }}
+                  onPatch={patchOverlay}
+                  onDelete={(id) => {
+                    setOverlays(overlays.filter((item) => item.id !== id));
+                    setSelOverlay(null);
+                    setOverlayOpen(false);
+                  }}
+                />
               </div>
             ) : (
               <p className="muted">아직 영상이 없습니다. ({STATE_LABEL[clip.state]})</p>
@@ -920,7 +977,7 @@ export default function EditorSection(props: SectionProps) {
         <button type="button" className="ed-act" disabled={busy || !view} title="영상이 없는 장면의 영상을 장면 순서대로 만듭니다." onClick={() => void work.makeClips()}>
           <Wand2 size={14} /> 빠진 영상 모두 만들기
         </button>
-        <button type="button" className="ed-act" title="재생선 위치에 글자, 그림, 영상, 타이포그래피를 넣습니다. P1 줄의 빈 곳을 더블클릭해도 됩니다." onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setAddMenu({ x: box.left, y: box.bottom + 4, time }); }}>
+        <button type="button" className="ed-act" title="재생선 위치에 글자, 그림, 영상, 타이포그래피를 넣습니다. P1 줄의 빈 곳이나 영상 화면의 원하는 자리를 클릭해도 됩니다." onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); setAddMenu({ x: box.left, y: box.bottom + 4, time }); }}>
           <Type size={14} /> 오버레이 추가
         </button>
         <span className="muted ed-state">{current ? `만드는 중 ${percent}%${props.jobs.pending > 0 ? ` · 대기 ${props.jobs.pending}` : ""}` : work.working ? "준비 중..." : ""}</span>
@@ -1103,9 +1160,9 @@ export default function EditorSection(props: SectionProps) {
       {addMenu && (
         <div className="ov-menu-backdrop" onMouseDown={() => setAddMenu(null)}>
           <div className="ov-menu" style={{ left: Math.min(addMenu.x, window.innerWidth - 230), top: Math.min(addMenu.y, window.innerHeight - 200) }} role="menu" aria-label="넣을 오버레이 고르기" onMouseDown={(e) => e.stopPropagation()}>
-            <p className="hint">{addMenu.time.toFixed(1)}초에 넣을 것</p>
+            <p className="hint">{addMenu.at ? `화면의 이 자리(${Math.round(addMenu.at.x * 100)}%, ${Math.round(addMenu.at.y * 100)}%)에 넣을 것` : `${addMenu.time.toFixed(1)}초에 넣을 것`}</p>
             {OVERLAY_KINDS.map((kind) => (
-              <button key={kind.type} type="button" role="menuitem" onClick={() => addOverlay(kind.type, addMenu.time)}>
+              <button key={kind.type} type="button" role="menuitem" onClick={() => addOverlay(kind.type, addMenu.time, addMenu.at)}>
                 <b>{kind.label}</b>
                 <span>{kind.hint}</span>
               </button>

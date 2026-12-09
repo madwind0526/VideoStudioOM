@@ -37,6 +37,16 @@ test("assOf writes one centred event per text with its colour, size and fade", (
   assert.ok(ass.includes(`${BS}N`) && !ass.includes("{x}"), "line break kept, braces of the text removed");
 });
 
+test("a chosen font reaches the subtitle file, and the font list puts the favourites first", async () => {
+  const items = cleanOverlays({ overlays: [{ type: "text", text: "A", start: 0, end: 2, font: "Gungsuh", lineFactor: 1.2 }] });
+  assert.equal(items[0].font, "Gungsuh");
+  assert.ok(assOf(items, { width: 480, height: 640 }).includes(`${BS}fnGungsuh`));
+  const { parseFontLines, orderFonts } = await import("../server/fonts.mjs");
+  const { favourites, others } = orderFonts(parseFontLines(["Zeta\tZ", "Malgun Gothic\t맑은 고딕", "Zeta\tdup", "Alpha"]));
+  assert.deepEqual(favourites.map((f) => f.name), ["Malgun Gothic"]);
+  assert.deepEqual(others.map((f) => f.name), ["Alpha", "Zeta"]);
+});
+
 test("imageGraph chains the pictures over the base picture", () => {
   const items = cleanOverlays({ overlays: [0, 1].map((i) => ({ type: "image", image: "assets/images/a.png", start: i, end: i + 2, size: 0.25, fadeIn: 0.2 })) });
   const { filter, label } = pictureGraph(items, { width: 480, first: 3 });

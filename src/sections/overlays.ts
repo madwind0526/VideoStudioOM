@@ -36,6 +36,9 @@ export interface Overlay {
   accent?: string;
   bold?: boolean;
   outline?: boolean;
+  /** text, typo: the font family (English name, empty = Malgun Gothic) and how many font sizes a line of it takes (measured, 0 = not measured). */
+  font?: string;
+  lineFactor?: number;
 }
 
 export interface OverlayFile {
