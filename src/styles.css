@@ -3844,16 +3844,16 @@ button.scene-slot:hover .slot-thumb {
 .ov-item.lower, .ov-item.typo { line-height: 1.2; }
 
 /* Camera movements as icons, with a speech bubble on hover. */
-.ed-cams.icons { gap: 6px; }
+.ed-cams.icons { display: grid; grid-template-columns: repeat(8, 42px); gap: 6px; width: max-content; }
 .cam-btn { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--fg); cursor: pointer; }
 .cam-btn { position: relative; }
 .cam-btn:hover { background: var(--muted); }
-.cam-btn.preset { margin-left: auto; color: #f5a524; border-color: #f5a52466; }
+.cam-btn.preset { grid-column: 8; color: #f5a524; border-color: #f5a52466; }
 .cam-btn.preset:hover { background: #f5a52422; }
 .cam-btn.preset.on { border-color: #f5a524; background: #f5a52430; color: #f5a524; }
 .cam-badge, .cam-level i { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--primary); color: var(--primary-fg); font: 700 11px/16px sans-serif; font-style: normal; text-align: center; }
 .cam-level { position: relative; }
-.cam-levels { display: grid; grid-template-columns: 44px repeat(3, 1fr); gap: 6px; align-items: center; margin-top: 8px; }
+.cam-levels { width: 378px; max-width: 100%; display: grid; grid-template-columns: 44px repeat(3, 1fr); gap: 6px; align-items: center; margin-top: 8px; }
 .cam-level { padding: 6px 4px; border: 1px solid var(--border); border-radius: 0; background: transparent; color: var(--fg); cursor: pointer; font-size: 13px; }
 .cam-level:hover { background: var(--muted); }
 .cam-level.on { border-color: var(--primary); background: var(--accent); color: var(--primary); }
