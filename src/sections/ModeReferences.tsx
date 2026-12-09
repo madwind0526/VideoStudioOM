@@ -1,0 +1,225 @@
+import { ImagePlus, Music, X } from "lucide-react";
+import { useState } from "react";
+import { firstImagePath, lastImagePath, projectOpts } from "../../shared/scenes.mjs";
+import { resolveSize } from "../../shared/settings.mjs";
+import { ApiError, mediaUrl, type MediaFile } from "../api";
+import type { Bible, ProjectRefs } from "../bible";
+import FileNavigator from "../components/FileNavigator";
+import { useJsonFile } from "../useFile";
+import { arrangePictures, importAudio, importImage, importPicture, SCENE_OPTS_FILE, type SceneOpts } from "./mediaJobs";
+import type { SectionProps } from "./types";
+import { projectModeOf, MODE_NAMES } from "./videoWay";
+
+const PICTURE_TYPES = [".png", ".jpg", ".jpeg", ".webp"];
+const AUDIO_TYPES = [".wav", ".mp3", ".flac", ".ogg", ".m4a"];
+/** Where the first and the last picture of the whole video are kept (FL2V). */
+export const FIRST_FILE = "assets/images/ref-first.png";
+export const LAST_FILE = "assets/images/ref-last.png";
+
+interface PickerProps {
+  projectId: string;
+  images: MediaFile[];
+  /** The pictures now chosen (project paths). */
+  value: string[];
+  max: number;
+  onChange: (paths: string[]) => void;
+  notify: (text: string) => void;
+  onImported?: () => void;
+}
+
+/** Pictures of a reference: the chosen ones as chips, a button to bring one from this PC, and a list of the project's pictures. */
+export function PicturePicker({ projectId, images, value, max, onChange, notify, onImported }: PickerProps) {
+  const [browsing, setBrowsing] = useState(false);
+  return (
+    <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      {value.map((path) => (
+        <span key={path} className="photo-chip">
+          <img src={mediaUrl(projectId, path, images.find((image) => image.path === path)?.mtimeMs)} alt="" />
+          <button type="button" aria-label="빼기" title="빼기 (파일은 그대로)" onClick={() => onChange(value.filter((item) => item !== path))}>
+            <X size={12} />
+          </button>
+        </span>
+      ))}
+      <button className="btn" type="button" disabled={value.length >= max} onClick={() => setBrowsing(true)}>
+        <ImagePlus size={15} /> 내 사진 가져오기
+      </button>
+      <select
+        aria-label="이미지에서 고르기"
+        value=""
+        disabled={value.length >= max}
+        onChange={(event) => event.target.value && onChange([...value, event.target.value].slice(0, max))}
+      >
+        <option value="">프로젝트 이미지에서 고르기</option>
+        {images
+          .filter((image) => !image.path.includes("/sheet-") && !value.includes(image.path))
+          .map((image) => (
+            <option key={image.path} value={image.path}>
+              {image.path.replace("assets/images/", "")}
+            </option>
+          ))}
+      </select>
+      {browsing && (
+        <FileNavigator
+          title="사진 가져오기"
+          projectId={projectId}
+          accept={PICTURE_TYPES}
+          onClose={() => setBrowsing(false)}
+          onPick={(from) => {
+            setBrowsing(false);
+            importImage(projectId, from)
+              .then((path) => {
+                onChange([...value, path].slice(0, max));
+                onImported?.();
+              })
+              .catch((e) => notify(e instanceof ApiError ? e.message : "사진을 가져오지 못했습니다."));
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The references the project's video way needs, on top of the reference tab: FL2V the first and the last picture of the whole video,
+ * I2V common reference pictures, S2V (and the rest) what sound it takes, R2V the pictures of people, places, props and poses (below),
+ * lip sync the music, every other way a background sound.
+ */
+export default function ModeReferences({ props, bible, set }: { props: SectionProps; bible: Bible; set: (patch: Partial<Bible>) => void }) {
+  const { project, detail, view, notify, onJobsChanged, onUpdateSettings } = props;
+  const plan = useJsonFile<{ scenes?: { id: string }[] }>(project.id, "artifacts/scene_plan.json", notify).data;
+  const optsFile = useJsonFile<SceneOpts>(project.id, SCENE_OPTS_FILE, notify).data;
+  const [choosingSong, setChoosingSong] = useState(false);
+  const [placing, setPlacing] = useState<"first" | "last" | null>(null);
+  if (!view) return null;
+  const images = detail?.media.images ?? [];
+  const audio = detail?.media.audio ?? [];
+  const mode = projectModeOf(view.effective.defaults);
+  const refs: ProjectRefs = bible.refs ?? {};
+  const setRefs = (patch: Partial<ProjectRefs>) => set({ refs: { ...refs, ...patch } });
+  const imageSize = resolveSize(view.effective).image as [number, number];
+  const songFile = view.effective.defaults.songFile as string;
+
+  /** The first or last picture of the video: cut to the picture size, kept as a file of its own, and put where the first/last scene takes it when the scenario exists. */
+  async function placeEnd(which: "first" | "last", from: string) {
+    setPlacing(which);
+    try {
+      const own = which === "first" ? FIRST_FILE : LAST_FILE;
+      await importPicture(project.id, from, own, imageSize);
+      setRefs({ [which]: own });
+      const scenes = (plan?.scenes ?? []) as Parameters<typeof lastImagePath>[0];
+      if (scenes.length > 0) {
+        const opts = projectOpts(optsFile, view?.effective.defaults);
+        const to = which === "first" ? firstImagePath(0) : lastImagePath(scenes, opts, scenes.length - 1);
+        await arrangePictures(project.id, { moves: [{ from: own, to }], clips: [] });
+      }
+      notify(`${which === "first" ? "첫" : "끝"} 이미지를 넣었습니다.`);
+      onJobsChanged();
+    } catch (e) {
+      notify(e instanceof ApiError ? e.message : "이미지를 넣지 못했습니다.");
+    } finally {
+      setPlacing(null);
+    }
+  }
+  const [endFrom, setEndFrom] = useState<"first" | "last" | null>(null);
+
+  const soundLabel = mode === "lipsync" ? "음악 (입 모양을 맞출 노래)" : "배경 오디오 (완성본에 깔리는 음악이나 소리)";
+  const songs = audio.filter((file) => file.path.startsWith("assets/music/") || file.path.startsWith("assets/audio/"));
+
+  return (
+    <div className="gen-card">
+      <h3 className="sub-head" style={{ marginTop: 0 }}>
+        영상 방식별 레퍼런스 · {MODE_NAMES[mode]}
+      </h3>
+      <p className="hint">영상 방식은 제목 탭에서 정했고 바꿀 수 없습니다. 이 방식이 쓰는 레퍼런스만 아래에 나옵니다.</p>
+
+      {mode === "fl2v" && (
+        <div className="field wide">
+          <span className="hint">전체 영상의 첫 이미지(F)와 끝 이미지(L). 첫 이미지는 첫 장면의 시작, 끝 이미지는 마지막 장면의 끝이 됩니다. 가운데 장면의 그림은 시나리오 뒤에 장면별로 만들거나 넣습니다.</span>
+          <div className="row" style={{ gap: 24, flexWrap: "wrap" }}>
+            {(["first", "last"] as const).map((which) => (
+              <div key={which} style={{ display: "grid", gap: 6 }}>
+                <b>{which === "first" ? "F 첫 이미지" : "L 끝 이미지"}</b>
+                {refs[which] ? <img className="ref-end" src={mediaUrl(project.id, refs[which] as string, images.find((image) => image.path === refs[which])?.mtimeMs)} alt="" /> : <div className="sheet-thumb empty" style={{ width: 160, height: 100 }}>없음</div>}
+                <button className="btn" type="button" disabled={placing !== null} onClick={() => setEndFrom(which)}>
+                  <ImagePlus size={15} /> {refs[which] ? "다른 이미지로" : "이미지 넣기"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {mode === "i2v" && (
+        <div className="field wide">
+          <span className="hint">모든 장면의 첫 이미지를 만들 때 공통으로 참고하는 이미지 (인물이나 분위기, 최대 3장)</span>
+          <PicturePicker projectId={project.id} images={images} value={refs.common ?? []} max={3} onChange={(paths) => setRefs({ common: paths })} notify={notify} onImported={onJobsChanged} />
+        </div>
+      )}
+
+      {mode === "s2v" && (
+        <p className="hint">대사 오디오: 대본 구간마다 만든 음성(assets/audio)이 그 장면의 소리가 됩니다. 지금 {audio.filter((file) => file.path.startsWith("assets/audio/") && file.path !== "assets/audio/narration.wav").length}개가 있고, 오디오는 작업 파일 탭에서 만들거나 가져옵니다.</p>
+      )}
+
+      {mode === "r2v" && <p className="hint">인물 시트와 참고 사진, 아래 장소·소품·포즈의 이미지가 참조 이미지로 쓰입니다. 장면 설명에 이름이 나오는 것만 그 장면의 영상에 들어갑니다.</p>}
+
+      <div className="field wide">
+        <span className="hint">{soundLabel}</span>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <Music size={16} />
+          <select
+            aria-label={mode === "lipsync" ? "음악" : "배경 오디오"}
+            value={songFile}
+            disabled={!onUpdateSettings}
+            onChange={async (event) => {
+              const error = await onUpdateSettings?.({ set: { defaults: { songFile: event.target.value } } });
+              if (error) notify(error);
+            }}
+          >
+            <option value="">(없음)</option>
+            {songFile && !songs.some((file) => file.path === songFile) && <option value={songFile}>{songFile}</option>}
+            {songs.map((file) => (
+              <option key={file.path} value={file.path}>
+                {file.path.replace("assets/", "")}
+              </option>
+            ))}
+          </select>
+          <button className="btn" type="button" onClick={() => setChoosingSong(true)}>
+            오디오 가져오기
+          </button>
+        </div>
+      </div>
+
+      {endFrom && (
+        <FileNavigator
+          title={endFrom === "first" ? "첫 이미지 고르기" : "끝 이미지 고르기"}
+          projectId={project.id}
+          accept={PICTURE_TYPES}
+          onClose={() => setEndFrom(null)}
+          onPick={(from) => {
+            const which = endFrom;
+            setEndFrom(null);
+            void placeEnd(which, from);
+          }}
+        />
+      )}
+      {choosingSong && (
+        <FileNavigator
+          title="오디오 가져오기"
+          projectId={project.id}
+          accept={AUDIO_TYPES}
+          onClose={() => setChoosingSong(false)}
+          onPick={(from) => {
+            setChoosingSong(false);
+            importAudio(project.id, from)
+              .then(async (path) => {
+                const error = await onUpdateSettings?.({ set: { defaults: { songFile: path } } });
+                if (error) notify(error);
+                onJobsChanged();
+              })
+              .catch((e) => notify(e instanceof ApiError ? e.message : "오디오를 가져오지 못했습니다."));
+          }}
+        />
+      )}
+    </div>
+  );
+}

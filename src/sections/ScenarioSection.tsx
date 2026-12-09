@@ -3,18 +3,20 @@ import { useEffect, useState } from "react";
 import { chainFrom, clipPathOf, clipStatus, continuesPrevious, firstImagePath, defaultMode, lastImagePath, modeOf, needsFirstPicture, pictureMoves, slotImages, usesSong, projectOpts, isLipSync, isLipSyncDefaults } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
 import { api, ApiError, mediaUrl } from "../api";
-import { BIBLE_FILE, charactersIn, describeReference, type Bible } from "../bible";
+import { BIBLE_FILE, charactersIn, describeReference, sheetPath, type Bible } from "../bible";
 import FileNavigator from "../components/FileNavigator";
 import PictureDialog from "../components/PictureDialog";
 import TimelineBar from "../components/TimelineBar";
-import { arrangePictures, importPicture, makeItem, makePrompt, refineItem, SCENE_OPTS_FILE, startItems, stamp, type MakeItem, type SceneLora, type SceneOpt, type SceneOpts } from "./mediaJobs";
-import { refsOfScene, sceneItems, sceneSeconds, lacksReference, slotImageItems, slotRecipe, slotText } from "./sceneJobs";
+import { arrangePictures, importPicture, makeItem, recipeOf, makePrompt, refineItem, SCENE_OPTS_FILE, startItems, stamp, type MakeItem, type SceneLora, type SceneOpt, type SceneOpts } from "./mediaJobs";
+import SceneOutput from "../components/SceneOutput";
+import { dialogueOf, refsOfScene, sceneItems, sceneSeconds, lacksReference, slotImageItems, slotRecipe, slotText } from "./sceneJobs";
 import PromptLog from "../components/PromptLog";
 import { roleOf, withRole } from "./refRoles";
 import { storyApi } from "../story";
 import { formatTime } from "../format";
 import { useJsonFile } from "../useFile";
 import type { SectionProps } from "./types";
+import { projectModeOf } from "./videoWay";
 
 // scene_plan.json follows OpenMontage's schema: scenes need id, type, description and start/end seconds.
 // Fields this screen does not edit (type, script_section_id, framing, ...) are kept untouched.
@@ -97,6 +99,18 @@ export default function ScenarioSection(props: SectionProps) {
   const videos = props.detail?.media.videos ?? [];
   const settings = props.view?.effective;
   const songFile = settings?.defaults.songFile ?? "";
+  // FL2V: the first and last picture of the whole video (chosen in the reference tab) are put where the first and last scene take them.
+  useEffect(() => {
+    const refs = bible?.refs;
+    if (!refs || scenes.length === 0 || !settings || projectModeOf(settings.defaults) !== "fl2v") return;
+    const has = (path: string | undefined) => path !== undefined && images.some((file) => file.path === path);
+    const moves: { from: string; to: string }[] = [];
+    const firstSlot = firstImagePath(0);
+    const lastSlot = lastImagePath(scenes, projectOpts(opts.data, settings.defaults), scenes.length - 1);
+    if (refs.first && has(refs.first) && !has(firstSlot)) moves.push({ from: refs.first, to: firstSlot });
+    if (refs.last && has(refs.last) && !has(lastSlot)) moves.push({ from: refs.last, to: lastSlot });
+    if (moves.length > 0) arrangePictures(project.id, { moves, clips: [] }).then(() => props.onJobsChanged()).catch(() => undefined);
+  }, [bible?.refs?.first, bible?.refs?.last, scenes.length, images.length]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The scene options with the way clips are made (the project's video mode, chosen on the start page) filled in. */
   const optData = projectOpts(opts.data, settings?.defaults);
   const running = props.jobs.current !== null;
@@ -306,6 +320,29 @@ export default function ScenarioSection(props: SectionProps) {
         )}
       </div>
       <p className="muted section-note">줄거리를 장면으로 나눈 계획입니다. 장면 길이는 영상 클립 단위(약 5초)에 맞추면 좋아요.</p>
+      {(() => {
+        // The references registered in the reference tab, so the scenario is written and checked with them in sight.
+        const has = (path: string | undefined): path is string => path !== undefined && images.some((file) => file.path === path);
+        const items = [
+          { path: bible?.refs?.first, label: "F 첫" },
+          { path: bible?.refs?.last, label: "L 끝" },
+          ...(bible?.refs?.common ?? []).map((path) => ({ path, label: "공통" })),
+          ...(bible?.characters ?? []).map((character) => ({ path: sheetPath(character), label: character.name || "인물" })),
+          ...(bible?.places ?? []).map((item) => ({ path: item.image, label: item.name || "장소" })),
+          ...(bible?.props ?? []).map((item) => ({ path: item.image, label: item.name || "소품" })),
+          ...(bible?.poses ?? []).map((item) => ({ path: item.image, label: item.name || "포즈" })),
+        ].filter((item): item is { path: string; label: string } => has(item.path));
+        return items.length > 0 ? (
+          <div className="scene-output-refs ref-strip" aria-label="등록한 레퍼런스" title="레퍼런스 탭에 등록한 이미지">
+            {items.map((item) => (
+              <span key={item.path} title={`${item.label}: ${item.path.replace("assets/images/", "")}`}>
+                <img src={mediaUrl(project.id, item.path, images.find((file) => file.path === item.path)?.mtimeMs)} alt={item.label} loading="lazy" />
+                <i>{item.label}</i>
+              </span>
+            ))}
+          </div>
+        ) : null;
+      })()}
       <div className="row" style={{ marginBottom: 14, gap: 12 }}>
         <button className="btn" type="button" disabled={busy} onClick={() => void generate()}>
           <Wand2 size={15} /> {busy ? "시나리오 만드는 중..." : "줄거리로 시나리오 만들기"}
@@ -544,6 +581,17 @@ export default function ScenarioSection(props: SectionProps) {
                       })}
                     </span>
                   )}
+                  {(() => {
+                    const mode = modeOf(optData, scene);
+                    const file = videos.find((item) => item.path === clipPathOf(scene.id)) ?? null;
+                    const named = (list: (string | undefined)[], labels: string[]) => list.flatMap((path, i) => (path && images.some((image) => image.path === path) ? [{ path, label: labels[i] ?? "" }] : []));
+                    // What the made clip was made with; before it exists, what it will be made with.
+                    const used = file ? (recipeOf(file.record) ?? null) : null;
+                    const pictures = used?.refs?.length ? used.refs.map((path, i) => ({ path, label: `${i + 1}` })) : used?.first ? named([used.first, used.last], ["시작", "끝"]) : mode === "r2v" || mode === "lipsync" ? refsOfScene({ bible, images, opts: optData }, scene).map((path, i) => ({ path, label: `${i + 1}` })) : named([needsFirstPicture(optData, scene, index) ? firstImagePath(index) : undefined, mode === "fl2v" ? lastImagePath(scenes, optData, index) : undefined], ["시작", "끝"]);
+                    const audio = props.detail?.media.audio ?? [];
+                    const dialoguePath = mode === "s2v" ? dialogueOf(optData, scene, audio) : undefined;
+                    return <SceneOutput projectId={project.id} clip={file} pictures={pictures} dialogue={audio.find((item) => item.path === dialoguePath) ?? null} music={mode === "lipsync" ? (audio.find((item) => item.path === songFile) ?? null) : null} images={images} />;
+                  })()}
                   </div>
                 </div>
               </article>

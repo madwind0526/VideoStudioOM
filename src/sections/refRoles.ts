@@ -18,10 +18,13 @@ export const REF_ROLES = [
 
 export type RefRole = (typeof REF_ROLES)[number]["id"];
 
-/** The role of a picture when none was chosen: a character sheet or photo is a person, any other picture a place. */
+/** The role of a picture when none was chosen: a character sheet or photo is a person, a prop or pose picture of the project that, any other picture a place. */
 export function defaultRole(bible: Bible | null | undefined, path: string): RefRole {
   const person = bible?.characters.some((character) => sheetPath(character) === path || character.photos?.includes(path));
-  return person ? "identity" : "background";
+  if (person) return "identity";
+  if (bible?.props?.some((item) => item.image === path)) return "prop";
+  if (bible?.poses?.some((item) => item.image === path)) return "pose";
+  return "background";
 }
 
 /** The role chosen for a picture of a scene (saved in the scene options), else the default one. */

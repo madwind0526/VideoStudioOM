@@ -15,9 +15,26 @@ export interface Character {
   outfits?: Outfit[];
 }
 
+/** A named picture the scenes can ask for: a prop or a pose (a place has its own type). */
+export interface NamedImage {
+  name: string;
+  description: string;
+  /** Project path of its picture (assets/images/...). */
+  image?: string;
+}
+
 export interface Place {
   name: string;
   description: string;
+  /** Project path of a picture of the place (a reference picture of R2V clips that show it). */
+  image?: string;
+}
+
+/** The pictures the video way needs, kept for the whole project (see ModeReferences): the first and last picture of the video (FL2V) and the common reference pictures (I2V). */
+export interface ProjectRefs {
+  first?: string;
+  last?: string;
+  common?: string[];
 }
 
 export interface Bible {
@@ -26,6 +43,9 @@ export interface Bible {
   preset?: string;
   characters: Character[];
   places: Place[];
+  props?: NamedImage[];
+  poses?: NamedImage[];
+  refs?: ProjectRefs;
 }
 
 export const BIBLE_FILE = "studio/bible.json";
@@ -50,12 +70,20 @@ export function referencesFor(characters: Character[], images: { path: string }[
   return [...sheets, ...photos].slice(0, room);
 }
 
+/** The pictures of the places, props and poses whose name appears in the text, in that order; `kind` says what each one is for. */
+export function namedPicturesIn(bible: Bible | null | undefined, text: string): { path: string; kind: "place" | "prop" | "pose"; name: string }[] {
+  const pick = (list: { name: string; image?: string }[] | undefined, kind: "place" | "prop" | "pose") => (list ?? []).filter((item) => item.image && mentions(text, item.name)).map((item) => ({ path: item.image as string, kind, name: item.name }));
+  return [...pick(bible?.places, "place"), ...pick(bible?.props, "prop"), ...pick(bible?.poses, "pose")];
+}
+
 /** What a reference picture shows, in English, for the prompt maker. */
 export function describeReference(bible: Bible | null | undefined, path: string, images: { path: string; record?: Record<string, unknown> | null }[]): string {
   const sheetOf = bible?.characters.find((character) => sheetPath(character) === path);
   if (sheetOf) return `character sheet of ${sheetOf.name}: ${sheetOf.description}`;
   const photoOf = bible?.characters.find((character) => character.photos?.includes(path));
   if (photoOf) return `reference photo of ${photoOf.name}: ${photoOf.description}`;
+  const named = [...(bible?.places ?? []).map((item) => ({ item, kind: "place" })), ...(bible?.props ?? []).map((item) => ({ item, kind: "prop" })), ...(bible?.poses ?? []).map((item) => ({ item, kind: "pose" }))].find((entry) => entry.item.image === path);
+  if (named) return `${named.kind} "${named.item.name}": ${named.item.description}`;
   const recipe = images.find((image) => image.path === path)?.record;
   return typeof recipe?.prompt === "string" ? `scene picture: ${recipe.prompt.slice(0, 300)}` : "scene picture";
 }

@@ -3887,3 +3887,17 @@ button.scene-slot:hover .slot-thumb {
 .files-part { border-bottom: 1px solid var(--border); }
 .files-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 16px; border: 0; background: transparent; color: var(--fg); font-size: 15px; cursor: pointer; text-align: left; }
 .files-head:hover { background: var(--muted); }
+.ref-end { width: 160px; height: 100px; object-fit: cover; border: 1px solid var(--border); }
+
+/* Scenario: the result of each scene beside its text */
+.scene-output { flex: 0 0 240px; display: grid; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--border); background: var(--muted); }
+.scene-output video { width: 100%; max-height: 220px; background: #000; }
+.scene-output-empty { display: grid; place-items: center; height: 100px; border: 1px dashed var(--border); color: var(--muted-fg); font-size: 12px; }
+.scene-output-refs { display: flex; flex-wrap: wrap; gap: 6px; }
+.scene-output-refs span { position: relative; display: block; width: 56px; height: 56px; }
+.scene-output-refs img { width: 100%; height: 100%; object-fit: cover; border: 1px solid var(--border); }
+.scene-output-refs i { position: absolute; left: 0; bottom: 0; padding: 0 4px; background: #000a; color: #fff; font-size: 10px; font-style: normal; }
+.scene-output label { display: grid; gap: 2px; font-size: 12px; color: var(--muted-fg); }
+.scene-output audio { width: 100%; height: 32px; }
+.ref-strip { margin: 0 0 14px; }
+.ref-strip span { width: 64px; height: 64px; }

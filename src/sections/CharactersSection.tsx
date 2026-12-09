@@ -10,7 +10,9 @@ import PromptLog from "../components/PromptLog";
 import { storyApi } from "../story";
 import { useJsonFile } from "../useFile";
 import { deleteMedia, importImage, makeItem, makePrompt, startItems } from "./mediaJobs";
+import ModeReferences, { PicturePicker } from "./ModeReferences";
 import type { SectionProps } from "./types";
+import { projectModeOf } from "./videoWay";
 
 const nextId = (characters: Character[]) => {
   let n = characters.length + 1;
@@ -23,7 +25,8 @@ const nextId = (characters: Character[]) => {
  * person from the front, the side and the back plus face close-ups). Videos then take the sheets as reference pictures,
  * so each person looks the same in every scene. The look of the whole video and its places are kept here too.
  */
-export default function CharactersSection({ project, detail, view, jobs, onJobsChanged, onChanged, notify }: SectionProps) {
+export default function CharactersSection(props: SectionProps) {
+  const { project, detail, view, jobs, onJobsChanged, onChanged, notify } = props;
   const file = useJsonFile<Bible>(project.id, BIBLE_FILE, notify);
   const [open, setOpen] = useState<string | null>(null);
   const [making, setMaking] = useState<string | null>(null);
@@ -83,6 +86,43 @@ export default function CharactersSection({ project, detail, view, jobs, onJobsC
       notify("시트를 지우지 못했습니다.");
     }
   }
+
+  const way = view ? projectModeOf(view.effective.defaults) : "";
+  /** The list of places, props or poses: a name, a description and (for R2V) a picture each. */
+  const namedList = (key: "places" | "props" | "poses", list: { name: string; description: string; image?: string }[], noun: string, placeholder: string) => (
+    <div className="edit-list">
+      {list.map((item, index) => {
+        const change = (patch: Partial<{ name: string; description: string; image?: string }>) => set({ [key]: list.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) });
+        return (
+          <article className="edit-row" key={index}>
+            <div className="edit-body">
+              <div className="edit-line">
+                <label>
+                  <span>{noun} 이름</span>
+                  <input type="text" value={item.name} maxLength={60} onChange={(event) => change({ name: event.target.value })} />
+                </label>
+                <button className="icon-btn danger" type="button" title={`${noun} 지우기`} aria-label={`${noun} 지우기`} onClick={() => set({ [key]: list.filter((_, i) => i !== index) })}>
+                  <Trash2 size={15} />
+                </button>
+              </div>
+              <textarea rows={2} value={item.description} maxLength={1000} placeholder={placeholder} onChange={(event) => change({ description: event.target.value })} />
+              {(way === "r2v" || item.image) && (
+                <div className="field wide">
+                  <span className="hint">{noun} 이미지 (R2V 참조로 쓰입니다)</span>
+                  <PicturePicker projectId={project.id} images={images} value={item.image ? [item.image] : []} max={1} onChange={(paths) => change({ image: paths[0] })} notify={notify} onImported={onJobsChanged} />
+                </div>
+              )}
+            </div>
+          </article>
+        );
+      })}
+      <div>
+        <button className="btn" type="button" onClick={() => set({ [key]: [...list, { name: "", description: "" }] })}>
+          <Plus size={15} /> {noun} 추가
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="section">
@@ -157,6 +197,7 @@ export default function CharactersSection({ project, detail, view, jobs, onJobsC
             </label>
           </div>
 
+          <ModeReferences props={props} bible={bible} set={set} />
           <div className="edit-list">
             {bible.characters.map((character, index) => {
               const sheet = images.find((image) => image.path === sheetPath(character));
@@ -248,29 +289,15 @@ export default function CharactersSection({ project, detail, view, jobs, onJobsC
           </div>
 
           <h3 className="sub-head">장소 (선택)</h3>
-          <div className="edit-list">
-            {bible.places.map((place, index) => (
-              <article className="edit-row" key={index}>
-                <div className="edit-body">
-                  <div className="edit-line">
-                    <label>
-                      <span>장소 이름</span>
-                      <input type="text" value={place.name} maxLength={60} onChange={(event) => set({ places: bible.places.map((item, i) => (i === index ? { ...item, name: event.target.value } : item)) })} />
-                    </label>
-                    <button className="icon-btn danger" type="button" title="장소 지우기" aria-label="장소 지우기" onClick={() => set({ places: bible.places.filter((_, i) => i !== index) })}>
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                  <textarea rows={2} value={place.description} maxLength={1000} placeholder="벽, 조명, 소품을 구체적으로 적어 주세요. 장면 설명에 장소 이름이 있으면 그대로 프롬프트에 들어갑니다." onChange={(event) => set({ places: bible.places.map((item, i) => (i === index ? { ...item, description: event.target.value } : item)) })} />
-                </div>
-              </article>
-            ))}
-            <div>
-              <button className="btn" type="button" onClick={() => set({ places: [...bible.places, { name: "", description: "" }] })}>
-                <Plus size={15} /> 장소 추가
-              </button>
-            </div>
-          </div>
+          {namedList("places", bible.places, "장소", "벽, 조명, 소품을 구체적으로 적어 주세요. 장면 설명에 장소 이름이 있으면 그대로 프롬프트에 들어갑니다.")}
+          {way === "r2v" && (
+            <>
+              <h3 className="sub-head">소품 (선택)</h3>
+              {namedList("props", bible.props ?? [], "소품", "모양, 재질, 색을 구체적으로 적어 주세요. 장면 설명에 소품 이름이 있으면 그 이미지가 참조로 들어갑니다.")}
+              <h3 className="sub-head">포즈 (선택)</h3>
+              {namedList("poses", bible.poses ?? [], "포즈", "몸의 자세를 적어 주세요. 장면 설명에 포즈 이름이 있으면 그 이미지가 참조로 들어갑니다.")}
+            </>
+          )}
         </>
       )}
       {importing !== null && (

@@ -1,6 +1,6 @@
 import { clipPathOf, continuesPrevious, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, safeName, slotImages, songRange, usesSong } from "../../shared/scenes.mjs";
 import type { MediaFile, Settings } from "../api";
-import { charactersIn, referencesFor, type Bible } from "../bible";
+import { charactersIn, namedPicturesIn, referencesFor, type Bible } from "../bible";
 import { roleOf } from "./refRoles";
 import { makeItem, recipeOf, stamp, type CameraSetting, type MakeItem, type Recipe, type SceneOpts } from "./mediaJobs";
 
@@ -105,7 +105,10 @@ export function sceneSeconds(scene: SceneInput): number {
 export function refsOfScene(ctx: Pick<Context, "bible" | "images" | "opts">, scene: SceneInput): string[] {
   const chosen = ctx.opts?.[scene.id]?.refs?.filter((path) => ctx.images.some((file) => file.path === path));
   if (chosen && chosen.length > 0) return chosen.slice(0, 9);
-  return referencesFor(charactersIn(ctx.bible, scene.description ?? ""), ctx.images, 8);
+  // The people first (a sheet each), then the places, props and poses the scene names, while there is room (H3 takes 9 in all).
+  const people = referencesFor(charactersIn(ctx.bible, scene.description ?? ""), ctx.images, 8);
+  const named = namedPicturesIn(ctx.bible, scene.description ?? "").map((item) => item.path).filter((path) => ctx.images.some((file) => file.path === path));
+  return [...new Set([...people, ...named])].slice(0, 8);
 }
 
 /** The text the prompt maker turns into the prompt of one first or last picture (a connected picture mentions both clips). */
@@ -131,6 +134,11 @@ export function slotRecipe(ctx: Pick<Context, "scenes" | "opts" | "bible" | "ima
   let refs = slot.role === "first" && (mode === "i2v" || mode === "s2v") ? refsOfScene(ctx, scene) : [];
   // The scene text names nobody: the first person of the project (the main one) is the reference.
   if (slot.role === "first" && (mode === "i2v" || mode === "s2v") && refs.length === 0) refs = referencesFor((ctx.bible?.characters ?? []).slice(0, 1), ctx.images, 3);
+  // The common reference pictures of the project (I2V, S2V) go in front of the first picture's references.
+  if (slot.role === "first" && (mode === "i2v" || mode === "s2v")) {
+    const common = (ctx.bible?.refs?.common ?? []).filter((path) => ctx.images.some((file) => file.path === path));
+    refs = [...new Set([...common, ...refs])].slice(0, 3);
+  }
   return { kind: "image", prompt, source: scene.id, loras: ctx.opts?.[scene.id]?.loras?.filter((lora) => lora.name), ...(refs.length > 0 ? { editRefs: refs } : {}) };
 }
 
