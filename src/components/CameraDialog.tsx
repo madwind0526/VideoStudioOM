@@ -58,11 +58,13 @@ export default function CameraDialog({ title, value, onChange, presets, onSavePr
   const levels = (level: keyof typeof CAMERA_LEVELS) => {
     const spec = CAMERA_LEVELS[level];
     const current = value[spec.key];
+    // Nothing picked reads as the normal one (no badge: it adds nothing to the prompt).
+    const isOn = (id: string) => asList(current).includes(id) || (asList(current).length === 0 && id === "normal");
     return (
       <div className="cam-levels" key={level}>
         <span>{spec.label}</span>
         {spec.options.map((option) => (
-          <button key={option.id} type="button" className={`cam-level ${asList(current).includes(option.id) ? "on" : ""}`} aria-pressed={asList(current).includes(option.id)} onClick={() => onChange({ [spec.key]: toggled(current, option.id) })}>
+          <button key={option.id} type="button" className={`cam-level ${isOn(option.id) ? "on" : ""}`} aria-pressed={isOn(option.id)} onClick={() => onChange({ [spec.key]: toggled(current, option.id) })}>
             {option.label}
             {badge(current, option.id)}
           </button>
