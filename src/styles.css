@@ -1837,7 +1837,6 @@ textarea.big {
 .edit-list {
   display: grid;
   gap: 12px;
-  max-width: 900px;
 }
 
 .edit-row {

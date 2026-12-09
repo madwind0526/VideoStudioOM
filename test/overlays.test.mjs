@@ -53,6 +53,10 @@ test("a text entrance becomes a move, a growth or a blur in the subtitle file; a
   assert.ok(ass("slide").includes(`${BS}move(202,320,240,320,0,500)`));
   assert.ok(ass("zoom").includes(`${BS}fscx50`) && ass("zoom").includes(`${BS}pos(240,320)`));
   assert.ok(ass("blur").includes(`${BS}blur12`));
+  const both = assOf(cleanOverlays({ overlays: [{ type: "text", text: "A", start: 0, end: 2, x: 0.5, y: 0.5, anim: "shrink", animOut: "blur" }] }), { width: 480, height: 640 });
+  assert.ok(both.includes(`${BS}fscx150`) && both.includes(`${BS}t(1500,2000,0.5,${BS}blur12)`), "shrink comes in, blur goes out in the last half second");
+  const slideOut = assOf(cleanOverlays({ overlays: [{ type: "text", text: "A", start: 0, end: 2, x: 0.5, y: 0.5, animOut: "slide" }] }), { width: 480, height: 640 });
+  assert.ok(!slideOut.includes(`${BS}move`) && !slideOut.includes(`${BS}t(`), "an effect that moves is no exit");
   assert.ok(!ass("spin").includes(`${BS}move`) && ass("spin").includes(`${BS}pos(240,320)`));
 });
 

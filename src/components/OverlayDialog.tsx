@@ -2,7 +2,8 @@ import { FolderOpen, Trash2, X } from "lucide-react";
 import { useEffect } from "react";
 import { mediaUrl, posterUrl } from "../api";
 import { measureLineFactor, useFonts, type FontEntry } from "../fonts";
-import { ANIM_LABELS, OVERLAY_KINDS, TYPO_LABELS, type Overlay, type TypoStyle } from "../sections/overlays";
+import { ANIMS, animIds } from "../../shared/textAnims.mjs";
+import { OVERLAY_KINDS, TYPO_LABELS, type Overlay, type TypoStyle } from "../sections/overlays";
 
 interface Props {
   projectId: string;
@@ -89,17 +90,19 @@ export default function OverlayDialog({ projectId, overlay, onChange, onPickFile
             <label>
               <input type="checkbox" checked={overlay.outline !== false} onChange={(e) => onChange({ outline: e.target.checked })} /> 외곽선
             </label>
-            <label className="wide">
-              등장 효과
-              <select value={overlay.anim ?? ""} onChange={(e) => onChange({ anim: e.target.value || undefined })}>
-                <option value="">없음 (서서히 나타남)</option>
-                {Object.entries(ANIM_LABELS).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {(["enter", "exit"] as const).map((direction) => (
+              <label className="wide" key={direction}>
+                {direction === "enter" ? "등장 효과" : "퇴장 효과"}
+                <select value={(direction === "enter" ? overlay.anim : overlay.animOut) ?? ""} onChange={(e) => onChange(direction === "enter" ? { anim: e.target.value || undefined } : { animOut: e.target.value || undefined })}>
+                  <option value="">없음 (서서히 {direction === "enter" ? "나타남" : "사라짐"})</option>
+                  {animIds(direction).map((id: string) => (
+                    <option key={id} value={id}>
+                      {(ANIMS as Record<string, { enter?: string; exit?: string }>)[id][direction]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
           </div>
         </>
       )}

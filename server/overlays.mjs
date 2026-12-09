@@ -1,14 +1,13 @@
 // Overlays of the editor (text, typography, still pictures and small videos laid over the finished video): the stored file, and the
 // ffmpeg pieces that draw them at the export. Positions are fractions of the picture (0-1, the centre of the overlay), sizes too, so the
 // preview in the browser and the export agree whatever the video size is.
+import { ANIM_SECONDS, animIds, animTags } from "../shared/textAnims.mjs";
 
 /** Where the overlays of a project are kept. */
 export const OVERLAY_FILE = "studio/overlays.json";
 
 export const TYPO_STYLES = ["title", "lower", "counter"];
-/** The entrances of a text overlay (the same ids and time as src/sections/overlays.ts). */
-export const ANIMS = ["rise", "slide", "zoom", "blur"];
-export const ANIM_SECONDS = 0.5;
+export { ANIM_SECONDS };
 
 const clamp = (value, min, max, fallback) => {
   const number = Number(value);
@@ -49,7 +48,7 @@ export function cleanOverlays(data) {
     if (item.type === "text") {
       const text = String(item.text ?? "").slice(0, 400);
       if (!text.trim()) continue;
-      out.push({ ...base, text, size: clamp(item.size, 0.01, 0.5, 0.06), color: color(item.color, "#ffffff"), bold: item.bold !== false, outline: item.outline !== false, font: fontName(item.font), lineFactor: lineFactorOf(item.lineFactor), anim: ANIMS.includes(item.anim) ? item.anim : "" });
+      out.push({ ...base, text, size: clamp(item.size, 0.01, 0.5, 0.06), color: color(item.color, "#ffffff"), bold: item.bold !== false, outline: item.outline !== false, font: fontName(item.font), lineFactor: lineFactorOf(item.lineFactor), anim: animIds("enter").includes(item.anim) ? item.anim : "", animOut: animIds("exit").includes(item.animOut) ? item.animOut : "" });
     } else if (item.type === "typo") {
       const text = String(item.text ?? "").slice(0, 200);
       if (!text.trim()) continue;
@@ -94,17 +93,6 @@ const event = (layer, start, end, tags, text) => `Dialogue: ${layer},${assTime(s
 export const COUNT_SECONDS = 1.5;
 export const countValue = (target, progress) => Math.round(target * (1 - (1 - Math.min(1, Math.max(0, progress))) ** 3));
 const COUNT_STEP = 0.08;
-
-/** The position tags of a text, with its entrance: it moves in, grows or sharpens during the first ANIM_SECONDS. */
-function enterTags(item, x, y, width, height) {
-  const ms = Math.round(Math.min(ANIM_SECONDS, (item.end - item.start) / 2) * 1000);
-  const pos = tag("pos", `(${x},${y})`);
-  if (item.anim === "rise") return tag("move", `(${x},${y + Math.round(height * 0.06)},${x},${y},0,${ms})`);
-  if (item.anim === "slide") return tag("move", `(${x - Math.round(width * 0.08)},${y},${x},${y},0,${ms})`);
-  if (item.anim === "zoom") return pos + tag("fscx", 50) + tag("fscy", 50) + tag("t", `(0,${ms},0.5,${tag("fscx", 100)}${tag("fscy", 100)})`);
-  if (item.anim === "blur") return pos + tag("blur", 12) + tag("t", `(0,${ms},0.5,${tag("blur", 0)})`);
-  return pos;
-}
 
 /** The ASS events of one typography overlay (a title, a lower-third bar, a number that counts up). */
 function typoEvents(item, width, height) {
@@ -184,7 +172,7 @@ export function assOf(items, { width, height }) {
     if (item.type === "text") {
       const size = Math.max(4, Math.round(item.size * height * (item.lineFactor || ASS_LINE_FACTOR)));
       const border = item.outline ? Math.max(1, Math.round(item.size * height * 0.06)) : 0;
-      const tags = block(tag("an", 5), enterTags(item, Math.round(item.x * width), Math.round(item.y * height), width, height), tag("fn", item.font || "Malgun Gothic"), tag("fs", size), tag("b", item.bold ? 1 : 0), tag("bord", border), tag("1c", assColor(item.color)), tag("1a", assAlpha(item.opacity)), tag("fad", `(${Math.round(item.fadeIn * 1000)},${Math.round(item.fadeOut * 1000)})`));
+      const tags = block(tag("an", 5), animTags(item, Math.round(item.x * width), Math.round(item.y * height), width, height), tag("fn", item.font || "Malgun Gothic"), tag("fs", size), tag("b", item.bold ? 1 : 0), tag("bord", border), tag("1c", assColor(item.color)), tag("1a", assAlpha(item.opacity)), tag("fad", `(${Math.round(item.fadeIn * 1000)},${Math.round(item.fadeOut * 1000)})`));
       events.push(event(0, item.start, item.end, tags, plain(item.text)));
     } else if (item.type === "typo") events.push(...typoEvents(item, width, height));
   }
