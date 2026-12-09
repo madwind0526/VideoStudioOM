@@ -1,10 +1,11 @@
-import { ImagePlus, Plus, RotateCcw, Save, Trash2, UserRound, Wand2, X } from "lucide-react";
+import { FolderOpen, ImagePlus, Plus, RotateCcw, Save, Trash2, UserRound, Wand2, X } from "lucide-react";
 import { ascending } from "../sortOptions";
 import { useState } from "react";
 import { DIRECTION_PRESETS } from "../../shared/presets.mjs";
 import { ApiError, mediaUrl } from "../api";
 import { BIBLE_FILE, emptyBible, sheetPath, type Bible, type Character } from "../bible";
 import FileNavigator from "../components/FileNavigator";
+import ImageChooser from "../components/ImageChooser";
 import Lightbox, { stepIn } from "../components/Lightbox";
 import PromptLog from "../components/PromptLog";
 import { storyApi } from "../story";
@@ -33,6 +34,8 @@ export default function CharactersSection(props: SectionProps) {
   const [extracting, setExtracting] = useState(false);
   // The character that is getting a picture from this PC (the file browser is open).
   const [importing, setImporting] = useState<number | null>(null);
+  // The character that is choosing a photo among the project's pictures (thumbnails).
+  const [choosingFor, setChoosingFor] = useState<number | null>(null);
   const bible = file.data;
   const images = detail?.media.images ?? [];
   const running = jobs.current !== null;
@@ -106,9 +109,9 @@ export default function CharactersSection(props: SectionProps) {
                 </button>
               </div>
               <textarea rows={2} value={item.description} maxLength={1000} placeholder={placeholder} onChange={(event) => change({ description: event.target.value })} />
-              {(way === "r2v" || item.image) && (
+              {(key === "places" || way === "r2v" || item.image) && (
                 <div className="field wide">
-                  <span className="hint">{noun} 이미지 (R2V 참조로 쓰입니다)</span>
+                  <span className="hint">{noun} 이미지 (글로 적거나 이미지로 넣을 수 있습니다. R2V에서는 참조 이미지로 쓰입니다)</span>
                   <PicturePicker projectId={project.id} images={images} value={item.image ? [item.image] : []} max={1} onChange={(paths) => change({ image: paths[0] })} notify={notify} onImported={onJobsChanged} />
                 </div>
               )}
@@ -230,20 +233,9 @@ export default function CharactersSection(props: SectionProps) {
                         <button className="btn" type="button" disabled={(character.photos ?? []).length >= 4} onClick={() => setImporting(index)}>
                           <ImagePlus size={15} /> 내 사진 가져오기
                         </button>
-                        <select
-                          aria-label="이미지에서 고르기"
-                          value=""
-                          onChange={(event) => event.target.value && update(index, { photos: [...(character.photos ?? []), event.target.value].slice(0, 4) })}
-                        >
-                          <option value="">프로젝트 이미지에서 고르기</option>
-                          {images
-                            .filter((image) => !image.path.includes("/sheet-") && !(character.photos ?? []).includes(image.path))
-                            .map((image) => (
-                              <option key={image.path} value={image.path}>
-                                {image.path.replace("assets/images/", "")}
-                              </option>
-                            ))}
-                        </select>
+                        <button className="btn" type="button" disabled={(character.photos ?? []).length >= 4} onClick={() => setChoosingFor(index)}>
+                          <FolderOpen size={15} /> 작업 파일에서 고르기
+                        </button>
                       </div>
                     </div>
                     <div className="field wide">
@@ -299,6 +291,20 @@ export default function CharactersSection(props: SectionProps) {
             </>
           )}
         </>
+      )}
+      {choosingFor !== null && bible && (
+        <ImageChooser
+          projectId={project.id}
+          title="작업 파일에서 사진 고르기"
+          images={images}
+          hide={[...images.filter((image) => image.path.includes("/sheet-")).map((image) => image.path), ...(bible.characters[choosingFor]?.photos ?? [])]}
+          onClose={() => setChoosingFor(null)}
+          onPick={(path) => {
+            const target = choosingFor;
+            setChoosingFor(null);
+            update(target, { photos: [...(bible.characters[target].photos ?? []), path].slice(0, 4) });
+          }}
+        />
       )}
       {importing !== null && (
         <FileNavigator

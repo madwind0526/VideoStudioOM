@@ -13,9 +13,12 @@ import type { SectionProps } from "./types";
 export default function SynopsisSection({ project, onChanged, notify }: SectionProps) {
   const file = useTextFile(project.id, "studio/synopsis.md", notify);
   const bible = useJsonFile<Bible>(project.id, BIBLE_FILE, notify).data;
-  const [idea, setIdea] = useState("");
+  // The idea and the four offered options are kept in the project (studio/synopsis_options.json), so they are still there after leaving the tab.
+  const offered = useJsonFile<{ idea: string; preset?: string; options: SynopsisOption[] }>(project.id, "studio/synopsis_options.json", notify);
+  const [typedIdea, setIdea] = useState<string | null>(null);
   const [preset, setPreset] = useState<string | null>(null);
-  const [options, setOptions] = useState<SynopsisOption[]>([]);
+  const idea = typedIdea ?? offered.data?.idea ?? "";
+  const options = offered.data?.options ?? [];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const chosenPreset = preset ?? bible?.preset ?? "";
@@ -29,7 +32,9 @@ export default function SynopsisSection({ project, onChanged, notify }: SectionP
     if (!idea.trim()) return setError("만들고 싶은 이야기를 한두 문장으로 적어 주세요.");
     setBusy(true);
     try {
-      setOptions(await storyApi.synopses(project.id, idea, chosenPreset));
+      const made = await storyApi.synopses(project.id, idea, chosenPreset);
+      offered.setData({ idea, preset: chosenPreset, options: made });
+      await offered.save({ idea, preset: chosenPreset, options: made });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "줄거리를 만들지 못했습니다.");
     } finally {
@@ -46,7 +51,7 @@ export default function SynopsisSection({ project, onChanged, notify }: SectionP
         <div className="fields">
           <div className="field wide">
             <label htmlFor="story-idea">아이디어</label>
-            <textarea id="story-idea" rows={3} value={idea} maxLength={4000} onChange={(event) => setIdea(event.target.value)} placeholder="예: 비 오는 날 우산을 두고 온 소녀가 낯선 사람과 같은 우산을 쓰게 된다" />
+            <textarea id="story-idea" rows={3} value={idea} maxLength={4000} onChange={(event) => setIdea(event.target.value)} onBlur={() => typedIdea !== null && offered.data && typedIdea !== offered.data.idea && void offered.save({ ...offered.data, idea: typedIdea })} placeholder="예: 비 오는 날 우산을 두고 온 소녀가 낯선 사람과 같은 우산을 쓰게 된다" />
           </div>
           <div className="field">
             <label htmlFor="story-preset">연출 스타일</label>
@@ -70,14 +75,14 @@ export default function SynopsisSection({ project, onChanged, notify }: SectionP
         {options.length > 0 && (
           <div className="options">
             {options.map((option, index) => (
-              <article key={index} className="option-card">
+              <article key={index} className={`option-card ${file.text.trim() === option.synopsis.trim() ? "chosen" : ""}`} aria-current={file.text.trim() === option.synopsis.trim() ? "true" : undefined}>
                 <strong>
                   {index + 1}안 · {option.title}
                 </strong>
                 <span className="muted">{option.logline}</span>
                 <p>{option.synopsis}</p>
                 <button className="btn" type="button" onClick={() => file.setText(option.synopsis)}>
-                  이 안으로 쓰기
+                  {file.text.trim() === option.synopsis.trim() ? "선택한 안 (저장하면 시나리오에 쓰입니다)" : "이 안으로 쓰기"}
                 </button>
               </article>
             ))}

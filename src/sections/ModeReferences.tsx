@@ -1,10 +1,11 @@
-import { ImagePlus, Music, X } from "lucide-react";
+import { FolderOpen, ImagePlus, Music, X } from "lucide-react";
 import { useState } from "react";
 import { firstImagePath, lastImagePath, projectOpts } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
 import { ApiError, mediaUrl, type MediaFile } from "../api";
 import type { Bible, ProjectRefs } from "../bible";
 import FileNavigator from "../components/FileNavigator";
+import ImageChooser from "../components/ImageChooser";
 import { useJsonFile } from "../useFile";
 import { arrangePictures, importAudio, importImage, importPicture, SCENE_OPTS_FILE, type SceneOpts } from "./mediaJobs";
 import type { SectionProps } from "./types";
@@ -30,6 +31,7 @@ interface PickerProps {
 /** Pictures of a reference: the chosen ones as chips, a button to bring one from this PC, and a list of the project's pictures. */
 export function PicturePicker({ projectId, images, value, max, onChange, notify, onImported }: PickerProps) {
   const [browsing, setBrowsing] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   return (
     <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
       {value.map((path) => (
@@ -43,21 +45,22 @@ export function PicturePicker({ projectId, images, value, max, onChange, notify,
       <button className="btn" type="button" disabled={value.length >= max} onClick={() => setBrowsing(true)}>
         <ImagePlus size={15} /> 내 사진 가져오기
       </button>
-      <select
-        aria-label="이미지에서 고르기"
-        value=""
-        disabled={value.length >= max}
-        onChange={(event) => event.target.value && onChange([...value, event.target.value].slice(0, max))}
-      >
-        <option value="">프로젝트 이미지에서 고르기</option>
-        {images
-          .filter((image) => !image.path.includes("/sheet-") && !value.includes(image.path))
-          .map((image) => (
-            <option key={image.path} value={image.path}>
-              {image.path.replace("assets/images/", "")}
-            </option>
-          ))}
-      </select>
+      <button className="btn" type="button" disabled={value.length >= max} onClick={() => setChoosing(true)}>
+        <FolderOpen size={15} /> 작업 파일에서 고르기
+      </button>
+      {choosing && (
+        <ImageChooser
+          projectId={projectId}
+          title="작업 파일에서 이미지 고르기"
+          images={images}
+          hide={[...value, ...images.filter((image) => image.path.includes("/sheet-")).map((image) => image.path)]}
+          onClose={() => setChoosing(false)}
+          onPick={(path) => {
+            setChoosing(false);
+            onChange([...value, path].slice(0, max));
+          }}
+        />
+      )}
       {browsing && (
         <FileNavigator
           title="사진 가져오기"
@@ -100,11 +103,13 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
   const songFile = view.effective.defaults.songFile as string;
 
   /** The first or last picture of the video: cut to the picture size, kept as a file of its own, and put where the first/last scene takes it when the scenario exists. */
-  async function placeEnd(which: "first" | "last", from: string) {
+  async function placeEnd(which: "first" | "last", from: string, inProject = false) {
     setPlacing(which);
     try {
       const own = which === "first" ? FIRST_FILE : LAST_FILE;
-      await importPicture(project.id, from, own, imageSize);
+      // A picture of the project is copied as it is; one from this PC is cut to the picture size.
+      if (inProject) await arrangePictures(project.id, { moves: [{ from, to: own }], clips: [] });
+      else await importPicture(project.id, from, own, imageSize);
       setRefs({ [which]: own });
       const scenes = (plan?.scenes ?? []) as Parameters<typeof lastImagePath>[0];
       if (scenes.length > 0) {
@@ -121,6 +126,7 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
     }
   }
   const [endFrom, setEndFrom] = useState<"first" | "last" | null>(null);
+  const [endFromProject, setEndFromProject] = useState<"first" | "last" | null>(null);
 
   const soundLabel = mode === "lipsync" ? "음악 (입 모양을 맞출 노래)" : "배경 오디오 (완성본에 깔리는 음악이나 소리)";
   const songs = audio.filter((file) => file.path.startsWith("assets/music/") || file.path.startsWith("assets/audio/"));
@@ -141,7 +147,10 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
                 <b>{which === "first" ? "F 첫 이미지" : "L 끝 이미지"}</b>
                 {refs[which] ? <img className="ref-end" src={mediaUrl(project.id, refs[which] as string, images.find((image) => image.path === refs[which])?.mtimeMs)} alt="" /> : <div className="sheet-thumb empty" style={{ width: 160, height: 100 }}>없음</div>}
                 <button className="btn" type="button" disabled={placing !== null} onClick={() => setEndFrom(which)}>
-                  <ImagePlus size={15} /> {refs[which] ? "다른 이미지로" : "이미지 넣기"}
+                  <ImagePlus size={15} /> {refs[which] ? "다른 이미지로 (내 PC)" : "이미지 넣기 (내 PC)"}
+                </button>
+                <button className="btn" type="button" disabled={placing !== null} onClick={() => setEndFromProject(which)}>
+                  <FolderOpen size={15} /> 작업 파일에서 고르기
                 </button>
               </div>
             ))}
@@ -199,6 +208,20 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
             const which = endFrom;
             setEndFrom(null);
             void placeEnd(which, from);
+          }}
+        />
+      )}
+      {endFromProject && (
+        <ImageChooser
+          projectId={project.id}
+          title={endFromProject === "first" ? "첫 이미지 고르기 (작업 파일)" : "끝 이미지 고르기 (작업 파일)"}
+          images={images}
+          hide={[FIRST_FILE, LAST_FILE]}
+          onClose={() => setEndFromProject(null)}
+          onPick={(path) => {
+            const which = endFromProject;
+            setEndFromProject(null);
+            void placeEnd(which, path, true);
           }}
         />
       )}

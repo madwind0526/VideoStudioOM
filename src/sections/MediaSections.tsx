@@ -1,5 +1,6 @@
-import { ClipboardCheck, Combine, FileText, Layers, Maximize2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, ChevronRight, ClipboardCheck, Combine, FileText, Layers, Maximize2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useContext, useState } from "react";
+import { FoldContext } from "./fold";
 import { clipPathOf, projectOpts } from "../../shared/scenes.mjs";
 import { ApiError, mediaUrl, posterUrl, type MediaFile } from "../api";
 import UpscaleDialog from "../components/UpscaleDialog";
@@ -207,6 +208,7 @@ interface HeaderProps {
 
 function Header({ props, title, count, creating, onCreating, all, refine, describeRef, join }: HeaderProps) {
   const { jobs, onJobsChanged, notify, project, view } = props;
+  const fold = useContext(FoldContext);
   const [preparing, setPreparing] = useState<string | null>(null);
   const running = jobs.current !== null || preparing !== null;
   async function makeAll() {
@@ -237,6 +239,11 @@ function Header({ props, title, count, creating, onCreating, all, refine, descri
   return (
     <div className="section-head">
       <h2>
+        {fold && (
+          <button type="button" className="fold-btn" aria-expanded={!fold.folded} aria-label={fold.folded ? `${title} 펼치기` : `${title} 접기`} title={fold.folded ? "펼치기" : "접기"} onClick={fold.toggle}>
+            {fold.folded ? <ChevronRight size={18} /> : <ChevronDown size={18} />}
+          </button>
+        )}
         {title}
         <span className="count">{count}</span>
       </h2>
