@@ -17,8 +17,8 @@ interface Props {
 const DEFAULT_FONT = "Malgun Gothic";
 
 /**
- * Pop-up to edit one overlay. The place (X, Y) comes first for every kind, then what the kind needs (words and font, a typography
- * style, a picture or video file), then the time, the fades and the opacity that all of them have. It floats at the right edge without
+ * Pop-up to edit one overlay. What the kind needs comes first (words, font, size, colour, bold and outline; a typography style; a
+ * picture or video file), then the place (X, Y) right above the time, the fades and the opacity that all of them have. It floats at the right edge without
  * a dimmed backdrop, so the preview and the timeline stay in reach: a change shows at once, and the overlay can still be dragged
  * in the preview while this is open.
  */
@@ -74,11 +74,6 @@ export default function OverlayDialog({ projectId, overlay, onChange, onPickFile
         <button className="icon-btn" type="button" title="닫기" aria-label="닫기" onClick={onClose}>
           <X size={16} />
         </button>
-      </div>
-
-      <div className="ed-ov-grid">
-        {field("가로 위치 X(%)", overlay.x * 100, (v) => onChange({ x: v / 100 }), 0, 100, 1)}
-        {field("세로 위치 Y(%)", overlay.y * 100, (v) => onChange({ y: v / 100 }), 0, 100, 1)}
       </div>
 
       {overlay.type === "text" && (
@@ -148,6 +143,10 @@ export default function OverlayDialog({ projectId, overlay, onChange, onPickFile
         </>
       )}
 
+      <div className="ed-ov-grid">
+        {field("가로 위치 X(%)", overlay.x * 100, (v) => onChange({ x: v / 100 }), 0, 100, 1)}
+        {field("세로 위치 Y(%)", overlay.y * 100, (v) => onChange({ y: v / 100 }), 0, 100, 1)}
+      </div>
       <div className="ed-ov-grid">
         {field("시작(초)", overlay.start, (v) => onChange({ start: v, end: Math.max(overlay.end, v + 0.1) }), 0, 36000, 0.1)}
         {field("끝(초)", overlay.end, (v) => onChange({ end: Math.max(v, overlay.start + 0.1) }), 0, 36000, 0.1)}
