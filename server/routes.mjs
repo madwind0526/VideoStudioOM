@@ -17,7 +17,7 @@ import { composePrompts, editInstruction, reviseImagePrompt, splitPrompt } from 
 import { defaultPool, pickCombinations, pickOne, readPool, writePool } from "./image-pool.mjs";
 import { runTool } from "./engine/tools.mjs";
 import { dialogueScript, generateBible, generateDialogueScenario, generateScenario, generateScript, generateSynopses } from "./story.mjs";
-import { cutPiece, splitAtPauses, transcribe } from "./dialogue.mjs";
+import { cutPiece, soundStart, splitAtPauses, transcribe } from "./dialogue.mjs";
 import { ALLOWED_TOOLS, prepareInputs } from "./job-inputs.mjs";
 import { folderPaths, folderStatus } from "./folders.mjs";
 import { llmStatus } from "./llm-status.mjs";
@@ -210,7 +210,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     }
     exporting.add(id);
     try {
-      await exportVideo({ ffmpegPath, video: video.target, audio: sound?.target, music: music?.target, subtitles: srt, overlays, codec, output: await resolveInside(dir, "renders/export.mp4") });
+      await exportVideo({ ffmpegPath, video: video.target, audio: sound?.target, music: music?.target, musicStart: Number(resolveSettings(await settings.get(), await projects.getSettings(id)).value.defaults.songStart) || 0, subtitles: srt, overlays, codec, output: await resolveInside(dir, "renders/export.mp4") });
     } finally {
       exporting.delete(id);
     }
@@ -463,6 +463,16 @@ export async function handleApi(req, res, url, { settings, projects, events, job
         sendJson(res, 200, await generateScript({ synopsis, scenario, bible: hasBible ? bible : null, title: detail.title }, ask));
       }
     });
+    return true;
+  }
+  // Where the song of a project begins (how long it is quiet at its start): a lip sync video starts there.
+  if (pathname === "/api/song-start") {
+    if (method !== "POST") methodNotAllowed();
+    const body = requireObject(await readJsonBody(req));
+    const file = await projects.statMedia(String(body.project ?? ""), String(body.audio ?? "")).catch(() => {
+      throw new HttpError(400, "노래 파일을 찾을 수 없습니다.");
+    });
+    sendJson(res, 200, { seconds: await soundStart((await settings.get()).connections.ffmpegPath, file.target) });
     return true;
   }
   if (pathname === "/api/prompt") {

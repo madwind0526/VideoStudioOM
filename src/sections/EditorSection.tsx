@@ -549,7 +549,7 @@ export default function EditorSection(props: SectionProps) {
   };
   const refs = refsOfScene({ bible, images, opts }, clip.scene);
   const songFile = view?.effective.defaults.songFile ?? "";
-  const song = songFile && usesSong(opts, clip.scene, songFile, charactersIn(bible, clip.scene.description ?? "").length > 0) ? (songRange(clip.scene, clip.seconds) as [number, number]) : null;
+  const song = songFile && usesSong(opts, clip.scene, songFile, charactersIn(bible, clip.scene.description ?? "").length > 0) ? (songRange(clip.scene, clip.seconds, opts) as [number, number]) : null;
   const refVideo = opts[clip.scene.id]?.refVideo ?? clip.recipe?.refVideo;
   const { items: inputs, note: modeNote } = inputsOf(clip, mode, lip, pictures, refs, refVideo, bible, song, speech, (path) => roleOf(opts[clip.scene.id], bible, path));
   const hasRefVideo = clips.some((item) => item.recipe?.refVideo);

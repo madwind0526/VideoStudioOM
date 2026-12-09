@@ -30,9 +30,9 @@ export const isLipSyncDefaults = (defaults) => defaults?.audioSource !== "s2v" &
 export const isLipSync = (opts) => opts?.["*"]?.lipSync === true;
 
 /** Scene options plus the default way, kept under the key "*" (never saved; scene ids cannot be "*"). */
-export const withProjectMode = (opts, mode, lipSync = false) => ({ ...(opts ?? {}), "*": { mode, ...(lipSync ? { lipSync: true } : {}) } });
+export const withProjectMode = (opts, mode, lipSync = false, songStart = 0) => ({ ...(opts ?? {}), "*": { mode, ...(lipSync ? { lipSync: true } : {}), ...(songStart > 0 ? { songStart } : {}) } });
 /** The scene options with what the project settings say (mode, lip sync) put under the key `*` (never saved). */
-export const projectOpts = (opts, defaults) => withProjectMode(opts, defaultMode(defaults), isLipSyncDefaults(defaults));
+export const projectOpts = (opts, defaults) => withProjectMode(opts, defaultMode(defaults), isLipSyncDefaults(defaults), Number(defaults?.songStart) || 0);
 
 /** Clips that start from the last frame of the clip before when connected (every way but fl2v, which shares a picture instead). */
 export const isChain = (mode) => mode !== "fl2v";
@@ -111,8 +111,10 @@ export const continuesPrevious = (opts, scene, index) => index > 0 && opts?.[sce
  */
 export const usesSong = (opts, scene, songFile, hasPeople) => Boolean(songFile) && modeOf(opts, scene) !== "s2v" && isLipSync(opts) && opts?.[scene.id]?.song !== false;
 
-/** [start, length] of the piece of the song a scene sounds with. */
-export const songRange = (scene, seconds) => [Math.max(0, Number(scene.start_seconds) || 0), seconds];
+/** The second of the song where the video begins (the part of the song before it is not used), from the project settings kept under "*". */
+export const songStartOf = (opts) => Number(opts?.["*"]?.songStart) || 0;
+/** [start, length] of the piece of the song a scene sounds with: the scene's time counted from where the song begins. */
+export const songRange = (scene, seconds, opts) => [Math.max(0, Number(scene.start_seconds) || 0) + songStartOf(opts), seconds];
 
 /**
  * State of the clip of one scene. `videos` are the project's video files ({ path, mtimeMs, record, versions }).
@@ -126,7 +128,7 @@ export function clipStatus({ scene, index, scenes, opts, videos, images = /** @t
   const reasons = [];
   const record = clip.record ?? {};
   // Only clips made with a song depend on where the scene sits in time.
-  if (Array.isArray(record.audioRange) && Math.abs(record.audioRange[0] - Number(scene.start_seconds)) > 0.01) reasons.push("시간대가 바뀌어 노래 구간이 달라졌습니다");
+  if (Array.isArray(record.audioRange) && Math.abs(record.audioRange[0] - (Number(scene.start_seconds) + songStartOf(opts))) > 0.01) reasons.push("시간대가 바뀌어 노래 구간이 달라졌습니다");
   if (continuesPrevious(opts, scene, index) && record.continuedFrom) {
     const before = videos.find((file) => file.path === clipPathOf(scenes[index - 1].id));
     // The clip before was made again after this one was made (a new version was chosen or the clip was replaced).

@@ -191,7 +191,7 @@ export async function hasAudioStream(ffmpegPath, file) {
  * `music`: the project's music, put under the sound of the video when no mixed sound track (`audio`) is given: half the level, and it
  * ducks (side-chain) while the video has speech or other sound. A video without sound gets the music alone at full level. The music is cut or padded to the length of the picture.
  */
-export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, overlays, codec = "h264", output }) {
+export async function exportVideo({ ffmpegPath, video, audio, music, musicStart = 0, subtitles, overlays, codec = "h264", output }) {
   const choice = CODECS[codec];
   if (!choice) throw new HttpError(400, "지원하지 않는 코덱입니다.");
   if (!(await availableCodecs(ffmpegPath)).includes(codec)) throw new HttpError(400, `이 PC의 ffmpeg에서 ${choice.label}을(를) 쓸 수 없습니다.`);
@@ -208,7 +208,8 @@ export async function exportVideo({ ffmpegPath, video, audio, music, subtitles, 
     const mixMusic = Boolean(music) && !audio;
     const videoSound = mixMusic ? await hasAudioStream(ffmpegPath, video) : false;
     if (mixMusic) {
-      args.push("-i", music);
+      // The music starts at `musicStart` seconds of the song (a lip sync video starts where the song begins).
+      args.push(...(musicStart > 0 ? ["-ss", String(musicStart)] : []), "-i", music);
       inputs += 1;
     }
     // Overlays: text and typography are drawn as subtitles (ASS), pictures and videos are overlaid; `overlays` = { items (see cleanOverlays), files: { project path: file }, width, height }.

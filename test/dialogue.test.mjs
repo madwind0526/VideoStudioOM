@@ -34,3 +34,23 @@ test("a long quiet stretch is a silent piece of its own, cut into equal parts of
   );
   assert.ok(pieces.every((piece) => piece.end - piece.start <= 15.001));
 });
+
+test("soundStart tells how long a file is quiet at its start", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { soundStart } = await import("../server/dialogue.mjs");
+  const dir = await mkdtemp(path.join(os.tmpdir(), "vsom-start-"));
+  try {
+    const file = path.join(dir, "song.wav");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-f", "lavfi", "-i", "sine=frequency=440:duration=2:sample_rate=16000", "-filter_complex", "[0:a]atrim=0:3[q];[q][1:a]concat=n=2:v=0:a=1", file]);
+    const seconds = await soundStart("", file);
+    assert.ok(seconds > 2.8 && seconds < 3.2, `quiet part is 3 s, got ${seconds}`);
+    const loud = path.join(dir, "loud.wav");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2:sample_rate=16000", loud]);
+    assert.equal(await soundStart("", loud), 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

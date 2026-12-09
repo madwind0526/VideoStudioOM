@@ -43,6 +43,8 @@ export const DEFAULTS = {
     audioSource: "input",
     // Project path of the song picked for audioSource "input" (set per project on the start page).
     songFile: "",
+    // Second of the song where the video starts (lip sync): the part before it, with no song yet, is left out.
+    songStart: 0,
     imageModel: "krea2-turbo",
   },
   video: { model: DEFAULT_VIDEO_MODEL, upscale: "rtx-2pass", finalFps: 24, seamRampSeconds: 3, codec: "h264", freeVramWhenIdle: true, continueMode: "frame", tiled: false },
@@ -149,6 +151,7 @@ const RULES = {
   "defaults.videoMode": oneOf("영상 모드", VIDEO_MODES),
   "defaults.audioSource": oneOf("오디오 원천", AUDIO_SOURCES),
   "defaults.songFile": text("노래 파일", 300),
+  "defaults.songStart": numBetween("노래 시작(초)", 0, 3600),
   "defaults.imageModel": oneOf("이미지 모델", [...IMAGE_MODELS, "h3-still"]),
   "video.model": oneOf("영상 모델", VIDEO_MODEL_IDS),
   "video.upscale": oneOf("확대 방식", UPSCALES),

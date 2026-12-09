@@ -2,7 +2,7 @@ import { FolderOpen, ImagePlus, Mic, Music, X } from "lucide-react";
 import { useState } from "react";
 import { firstImagePath, lastImagePath, projectOpts } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
-import { ApiError, mediaUrl, type MediaFile } from "../api";
+import { api, ApiError, mediaUrl, type MediaFile } from "../api";
 import type { Bible, ProjectRefs } from "../bible";
 import FileNavigator from "../components/FileNavigator";
 import ImageChooser from "../components/ImageChooser";
@@ -129,6 +129,17 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
   const [endFrom, setEndFrom] = useState<"first" | "last" | null>(null);
   const [endFromProject, setEndFromProject] = useState<"first" | "last" | null>(null);
 
+  /** The server reads how long the song is quiet at its start; the video then begins where the sound begins. */
+  async function findSongStart() {
+    try {
+      const { seconds } = await api<{ seconds: number }>("POST", "/api/song-start", { project: project.id, audio: songFile });
+      const error = await onUpdateSettings?.({ set: { defaults: { songStart: seconds } } });
+      notify(error ?? (seconds > 0 ? `노래는 ${seconds}초부터 나옵니다. 영상이 그곳부터 시작합니다.` : "노래가 처음부터 나옵니다."));
+    } catch (e) {
+      notify(e instanceof ApiError ? e.message : "노래 시작 위치를 찾지 못했습니다.");
+    }
+  }
+
   const soundLabel = mode === "lipsync" ? "음악 (입 모양을 맞출 노래)" : "배경 오디오 (완성본에 깔리는 음악이나 소리)";
   const dialogues = audio.filter((file) => file.path.startsWith("assets/audio/") && file.path !== "assets/audio/narration.wav" && file.path !== songFile);
   const songs = audio.filter((file) => file.path.startsWith("assets/music/") || file.path.startsWith("assets/audio/"));
@@ -187,6 +198,29 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
 
       {mode === "r2v" && <p className="hint">인물 시트와 참고 사진, 아래 장소·소품·포즈의 이미지가 참조 이미지로 쓰입니다. 장면 설명에 이름이 나오는 것만 그 장면의 영상에 들어갑니다.</p>}
 
+      {mode === "lipsync" && (
+        <div className="field wide">
+          <span className="hint">노래 시작 위치: 영상은 노래가 나오는 곳부터 시작하고, 그 앞의 소리 없는 부분은 쓰지 않습니다.</span>
+          <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              type="number"
+              aria-label="노래 시작(초)"
+              min={0}
+              step={0.1}
+              value={Number(view.effective.defaults.songStart) || 0}
+              style={{ width: 110 }}
+              onChange={async (event) => {
+                const error = await onUpdateSettings?.({ set: { defaults: { songStart: Math.max(0, Number(event.target.value) || 0) } } });
+                if (error) notify(error);
+              }}
+            />
+            <span className="hint">초</span>
+            <button className="btn" type="button" disabled={!songFile || !onUpdateSettings} onClick={() => void findSongStart()}>
+              노래가 나오는 곳 찾기
+            </button>
+          </div>
+        </div>
+      )}
       <div className="field wide">
         <span className="hint">{soundLabel}</span>
         <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>

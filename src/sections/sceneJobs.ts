@@ -192,7 +192,7 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
     const output = existing && asVersions ? `assets/versions/clip-${clip.slice("assets/video/clip-".length, -4)}-${stamp()}.mp4` : clip;
     const people = charactersIn(bible, scene.description ?? "").length > 0;
     const song = settings.defaults.songFile;
-    const guide = usesSong(opts, scene, song, people) ? { audio: song, audioRange: songRange(scene, seconds) as [number, number] } : {};
+    const guide = usesSong(opts, scene, song, people) ? { audio: song, audioRange: songRange(scene, seconds, opts) as [number, number] } : {};
     let recipe: Recipe | null = null;
     if (modeOf(opts, scene) === "r2v") {
       const refs = refsOfScene({ bible, images, opts }, scene);

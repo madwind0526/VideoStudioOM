@@ -142,3 +142,16 @@ test("the project's video mode is the way every clip is made unless a scene says
   const opts = withProjectMode({ "scene-2": { mode: "i2v" } }, "r2v");
   assert.deepEqual(scenes.map((scene) => modeOf(opts, scene)), ["r2v", "i2v", "r2v", "r2v"]);
 });
+
+test("a lip sync video starts where the song begins: the scene's piece of the song is counted from the song start", async () => {
+  const { projectOpts, songRange, clipStatus } = await import("../shared/scenes.mjs");
+  const defaults = { videoMode: "LIPSYNC", audioSource: "input", songStart: 12.5 };
+  const opts = projectOpts(null, defaults);
+  assert.deepEqual(songRange({ start_seconds: 5 }, 4, opts), [17.5, 4]);
+  assert.deepEqual(songRange({ start_seconds: 5 }, 4, projectOpts(null, { videoMode: "LIPSYNC", audioSource: "input" })), [5, 4]);
+  const scene = { id: "scene-1", start_seconds: 5, end_seconds: 9 };
+  const videos = [{ path: "assets/video/clip-scene-1.mp4", record: { audioRange: [17.5, 4] }, mtimeMs: 1 }];
+  assert.equal(clipStatus({ scene, index: 0, scenes: [scene], opts, videos }).state, "ready");
+  // the song start moved: the clip was made for another piece of the song
+  assert.equal(clipStatus({ scene, index: 0, scenes: [scene], opts: projectOpts(null, { ...defaults, songStart: 0 }), videos }).state, "stale");
+});

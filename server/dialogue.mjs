@@ -106,3 +106,9 @@ export async function transcribe(songyueUrl, file, { language = "auto", signal }
   if (!response.ok) throw new Error(data?.error ?? data?.message ?? `음성 인식에 실패했습니다(${response.status}). SongYUE2가 켜져 있고 다른 작업 중이 아닌지 확인하세요.`);
   return String(data.transcript ?? "").trim();
 }
+
+/** The second where the sound begins: how long the file is quiet at its start (0 when it starts with sound). */
+export async function soundStart(ffmpegPath, file, { noiseDb = -40, pause = 0.5 } = {}) {
+  const first = (await findSilences(ffmpegPath, file, { noiseDb, pause }))[0];
+  return first && first.start < 0.05 && Number.isFinite(first.end) ? Math.round(first.end * 100) / 100 : 0;
+}
