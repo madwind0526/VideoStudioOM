@@ -18,6 +18,7 @@ import { useEditorWork } from "./editorWork";
 import { CameraIcon } from "./cameraIcons";
 import { REF_ROLES, roleOf } from "./refRoles";
 import { newOverlay, OVERLAY_FILE, OVERLAY_KINDS, type Overlay, type OverlayFile, type OverlayType } from "./overlays";
+import { MODE_NAMES, projectModeOf } from "./videoWay";
 import { TRIM_FILE, type Trim, type TrimFile } from "./trims";
 import type { SectionProps } from "./types";
 
@@ -71,11 +72,6 @@ const MODE_NOTES: Record<string, string> = {
   lipsync: "참조 이미지(여러 장)와 아래 음악 트랙만 씁니다(대사 오디오는 넣지 않습니다). 프롬프트에 '입 모양이 음악과 잘 맞는 립싱크'라는 문장이 항상 들어갑니다.",
   s2v: "첫 이미지(얼굴)와 이 장면의 대사 오디오로 만듭니다. 아래 오디오 트랙(음악)은 쓰지 않습니다.",
 };
-const MODE_NAMES: Record<string, string> = { t2v: "T2V 글만", i2v: "I2V 첫 이미지", fl2v: "FL2V 첫·끝 이미지", r2v: "R2V 참조 이미지·영상", lipsync: "립싱크 참조 이미지+음악", s2v: "S2V 첫 이미지+대사 오디오" };
-/** The ways a project can make its clips, in the order of the selector (one for the whole project). */
-const PROJECT_MODES = ["t2v", "i2v", "fl2v", "r2v", "lipsync", "s2v"] as const;
-/** The project's way as the selector names it (lip sync and S2V are settings of their own: the video mode LIPSYNC, the audio source s2v). */
-const projectModeOf = (defaults: { videoMode: string; audioSource: string }): string => (defaults.audioSource === "s2v" ? "s2v" : (PROJECT_MODES.find((item) => item === defaults.videoMode.toLowerCase()) ?? "r2v"));
 
 /**
  * What the clip is made from, by the way the project makes its clips. Items with a `tag` are the ones the prompt names (<Picture 1> is
@@ -556,31 +552,6 @@ export default function EditorSection(props: SectionProps) {
   const song = songFile && usesSong(opts, clip.scene, songFile, charactersIn(bible, clip.scene.description ?? "").length > 0) ? (songRange(clip.scene, clip.seconds) as [number, number]) : null;
   const refVideo = opts[clip.scene.id]?.refVideo ?? clip.recipe?.refVideo;
   const { items: inputs, note: modeNote } = inputsOf(clip, mode, lip, pictures, refs, refVideo, bible, song, speech, (path) => roleOf(opts[clip.scene.id], bible, path));
-  /**
-   * Changes the way the whole project makes its clips (a project setting, not a choice per clip). The picture files are named by clip
-   * number, so the pictures the new way needs are moved to their places first (the same move the scenario tab does when it saves; a
-   * picture no longer used is put aside in assets/versions). S2V is the audio source "s2v"; leaving it sets the source back to "input".
-   */
-  async function changeProjectMode(next: string) {
-    if (!view || !props.onUpdateSettings || next === projectMode) return;
-    if (videos.some((file) => file.path.startsWith("assets/video/")) && !window.confirm("이미 만든 영상이 있습니다. 영상 방식을 바꾸면 앞으로 만드는 영상부터 새 방식을 따릅니다. 바꿀까요?")) return;
-    const now = view.effective.defaults;
-    // S2V is the audio source "s2v"; every other way is a video mode (lip sync is LIPSYNC) with the audio source back at "input" when it was s2v.
-    const patch = next === "s2v" ? { audioSource: "s2v" } : { videoMode: next.toUpperCase(), audioSource: now.audioSource === "s2v" ? "input" : now.audioSource };
-    const after = { ...now, ...patch };
-    try {
-      const afterOpts = projectOpts(optsFile.data, after) as SceneOpts;
-      const { moves, clips: moved } = pictureMoves(scenes, opts, scenes, afterOpts);
-      const exists = (path: string | null) => path !== null && images.some((image) => image.path === path);
-      if (moves.some((move: { from: string | null; to: string | null }) => move.from !== move.to && (exists(move.from) || exists(move.to)))) await arrangePictures(project.id, { moves, clips: moved });
-      const error = await props.onUpdateSettings({ set: { defaults: patch } });
-      if (error) return notify(error);
-      props.onJobsChanged();
-    } catch (e) {
-      notify(e instanceof Error ? e.message : "영상 방식을 바꾸지 못했습니다.");
-    }
-  }
-
   const hasRefVideo = clips.some((item) => item.recipe?.refVideo);
   const promptOf = (item: Clip) => opts[item.scene.id]?.prompt ?? item.recipe?.prompt ?? "";
   const shown = info && clip.file && info.path === clip.file.path ? info : null;
@@ -817,14 +788,8 @@ export default function EditorSection(props: SectionProps) {
     <div className="section editor">
       <div className="ed-mode">
         <label htmlFor="ed-mode">영상 방식</label>
-        <select id="ed-mode" value={projectMode} disabled={busy || !view || !props.onUpdateSettings} onChange={(e) => void changeProjectMode(e.target.value)} title="영상을 만드는 방식은 프로젝트 전체에서 하나입니다. 방식에 따라 클립마다 넣는 입력이 달라집니다.">
-          {PROJECT_MODES.map((item) => (
-            <option key={item} value={item}>
-              {MODE_NAMES[item]}
-            </option>
-          ))}
-        </select>
-        <span className="hint">프로젝트 전체에 하나입니다. 방식에 맞는 입력만 아래에 나옵니다.</span>
+        <b id="ed-mode" title="영상을 만드는 방식은 프로젝트 전체에서 하나이고, 제목 탭에서 정합니다.">{MODE_NAMES[projectMode] ?? projectMode.toUpperCase()}</b>
+        <span className="hint">제목 탭에서 정한 방식이라 바꿀 수 없습니다. 방식에 맞는 입력만 아래에 나옵니다.</span>
       </div>
       <div className="ed-top">
         <aside className="ed-side">

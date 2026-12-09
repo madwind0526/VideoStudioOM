@@ -88,7 +88,7 @@ export default function CharactersSection({ project, detail, view, jobs, onJobsC
     <div className="section">
       <div className="section-head">
         <h2>
-          등장인물<span className="count">{bible?.characters.length ?? 0}</span>
+          레퍼런스<span className="count">{bible?.characters.length ?? 0}</span>
         </h2>
         {bible && (
           <div className="row" style={{ gap: 8 }}>

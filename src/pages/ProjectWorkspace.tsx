@@ -1,7 +1,7 @@
-import { BookOpen, Check, Clapperboard, Film, Image as ImageIcon, Mic, PackageCheck, Scissors, ScrollText, Type, UserRound, type LucideIcon } from "lucide-react";
+import { BookOpen, Check, Clapperboard, Film, FolderOpen, PackageCheck, Scissors, ScrollText, Type, UserRound, type LucideIcon } from "lucide-react";
 import type { ProjectSettingsView, ProjectSummary } from "../api";
 import ProjectPicker from "../components/ProjectPicker";
-import { AudioSection, ImagesSection, VideosSection } from "../sections/MediaSections";
+import FilesSection from "../sections/FilesSection";
 import CharactersSection from "../sections/CharactersSection";
 import EditorSection from "../sections/EditorSection";
 import FinalSection from "../sections/FinalSection";
@@ -15,13 +15,11 @@ import { useJobs, useProjectDetail } from "../useProject";
 export const SECTIONS: { id: SectionId; label: string; icon: LucideIcon }[] = [
   { id: "title", label: "제목", icon: Type },
   { id: "synopsis", label: "줄거리", icon: BookOpen },
+  { id: "characters", label: "레퍼런스", icon: UserRound },
   { id: "scenario", label: "시나리오", icon: Clapperboard },
   { id: "script", label: "대본", icon: ScrollText },
-  { id: "characters", label: "등장인물", icon: UserRound },
-  { id: "edit", label: "편집", icon: Scissors },
-  { id: "images", label: "이미지", icon: ImageIcon },
-  { id: "audio", label: "오디오", icon: Mic },
-  { id: "videos", label: "동영상", icon: Film },
+  { id: "edit", label: "동영상/편집", icon: Scissors },
+  { id: "files", label: "작업 파일", icon: FolderOpen },
   { id: "finals", label: "완성본", icon: PackageCheck },
 ];
 
@@ -50,12 +48,8 @@ function ProjectPane({ project, section, view, jobTick, refreshKey, onSection, o
       case "scenario":
       case "script":
         return stage(key);
-      case "images":
-        return detail ? String(detail.media.images.length) : false;
-      case "audio":
-        return detail ? String(detail.media.audio.length) : false;
-      case "videos":
-        return detail ? String(detail.media.videos.filter((file) => file.path.startsWith("assets/video/")).length) : false;
+      case "files":
+        return detail ? String(detail.media.images.length + detail.media.audio.length + detail.media.videos.filter((file) => file.path.startsWith("assets/video/")).length) : false;
       case "finals":
         return detail ? String(detail.media.videos.filter((file) => file.path.startsWith("renders/")).length) : false;
       default:
@@ -84,9 +78,10 @@ function ProjectPane({ project, section, view, jobTick, refreshKey, onSection, o
     script: <ScriptSection {...props} />,
     characters: <CharactersSection {...props} />,
     edit: <EditorSection {...props} />,
-    images: <ImagesSection {...props} />,
-    audio: <AudioSection {...props} />,
-    videos: <VideosSection {...props} />,
+    files: <FilesSection {...props} />,
+    images: <FilesSection {...props} />,
+    audio: <FilesSection {...props} />,
+    videos: <FilesSection {...props} />,
     finals: <FinalSection {...props} />,
   }[section];
 

@@ -74,7 +74,7 @@ function parseRoute(): Route {
     return { page: "create" };
   }
   const [head, id, section] = parts;
-  if (head === "projects") return id ? { page: "project", id, section: SECTION_IDS.includes(section as SectionId) ? (section as SectionId) : "title" } : { page: "projects" };
+  if (head === "projects") return id ? { page: "project", id, section: SECTION_IDS.includes(section as SectionId) ? (section as SectionId) : ["images", "audio", "videos"].includes(section) ? "files" : "title" } : { page: "projects" };
   if (head === "library") return { page: "library", tab: LIBRARY_TABS.some((item) => item.tab === id) ? (id as LibraryTab) : "videos", group: PROMPT_GROUPS.some((item) => item.id === section) ? section : PROMPT_GROUPS[0].id };
   if (head === "database") return { page: "database", src: DB_SOURCES.some((item) => item.id === id) ? (id as DbSource) : DB_SOURCES[0].id };
   if (head === "tools") return { page: "tools", tool: TOOL_KINDS.some((item) => item.tool === id) ? (id as ToolKind) : id === "video-convert" ? "video-tools" : "image-tools" };
@@ -296,7 +296,7 @@ export default function App() {
   const sendFromLibrary = (handoff: Handoff) => {
     if (handoff.kind === "image") go({ page: "images", tab: handoff.tab });
     else if (handoff.kind === "clip") go({ page: "clips", kind: "t2v" });
-    else if (currentId) openProject(currentId, "videos");
+    else if (currentId) openProject(currentId, "files");
     else return setMessage("먼저 프로젝트를 열어 주세요.");
     sendHandoff(handoff);
   };
@@ -481,14 +481,14 @@ export default function App() {
             notify={setMessage}
             onSend={sendFromLibrary}
           />}
-        {route.page === "library" && route.tab === "videos" && <LibraryPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "videos")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onNew={() => go({ page: "create" })} onUpscale={upscaleOf} />}
+        {route.page === "library" && route.tab === "videos" && <LibraryPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "files")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onNew={() => go({ page: "create" })} onUpscale={upscaleOf} />}
         {route.page === "library" && route.tab === "clips" && (
           <div className="page">
             <ClipShelf jobTick={jobTick} notify={setMessage} />
           </div>
         )}
         {route.page === "database" && <DatabasePage key={route.src} src={route.src} notify={setMessage} onSend={sendFromLibrary} jobTick={jobTick} />}
-        {route.page === "likes" && <LikesPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "videos")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onUpscale={upscaleOf} />}
+        {route.page === "likes" && <LikesPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "files")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onUpscale={upscaleOf} />}
         {route.page === "settings" && <SettingsPage notify={setMessage} onSaved={reload} />}
         </ErrorBoundary>
         {upscaling && <UpscaleHost projectId={upscaling.id} path={upscaling.path} kind="video" jobTick={jobTick} notify={setMessage} onClose={() => setUpscaling(null)} />}
@@ -512,7 +512,7 @@ export default function App() {
           onClose={() => setDetailId(null)}
           onWork={(id) => {
             setDetailId(null);
-            openProject(id, "videos");
+            openProject(id, "files");
           }}
         />
       )}
