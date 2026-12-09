@@ -9,5 +9,7 @@ export default defineConfig({
     port: 5184,
     strictPort: true,
     proxy: { "/api": "http://127.0.0.1:4314" },
+    // Vite must not watch the project folders: on Windows a watched folder cannot be moved to the trash (EPERM), and their files are not source.
+    watch: { ignored: ["**/projects/**", "**/data/**", "**/dist/**"] },
   },
 });
