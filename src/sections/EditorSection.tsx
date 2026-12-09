@@ -461,13 +461,18 @@ export default function EditorSection(props: SectionProps) {
   // Space plays and pauses (the picture itself no longer does); Delete removes the selected overlay. Not while typing.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.target as HTMLElement).closest?.("input, textarea, select, button, [contenteditable=true]")) return;
+      const target = event.target as HTMLElement;
       const key = event.key.toLowerCase();
+      // Undo and redo also work with a button (a block that was just dragged) focused; only text fields keep their own undo.
       if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y")) {
+        if (target.closest?.("input, textarea, select, [contenteditable=true]")) return;
         event.preventDefault();
         if (key === "y" || event.shiftKey) history.redo();
         else history.undo();
-      } else if (event.code === "Space") {
+        return;
+      }
+      if (target.closest?.("input, textarea, select, button, [contenteditable=true]")) return;
+      if (event.code === "Space") {
         event.preventDefault();
         togglePlay();
       } else if ((event.key === "Delete" || event.key === "Backspace") && selOverlay) {
