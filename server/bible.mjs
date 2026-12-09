@@ -10,9 +10,9 @@ export async function readBible(projects, id) {
     const raw = typeof text === "string" ? text : text?.content;
     const data = raw ? JSON.parse(raw) : {};
     const list = (value) => (Array.isArray(value) ? value.filter((item) => item && typeof item.name === "string" && item.name.trim()) : []);
-    return { style: typeof data.style === "string" ? data.style : "", preset: typeof data.preset === "string" ? data.preset : "", characters: list(data.characters), places: list(data.places) };
+    return { style: typeof data.style === "string" ? data.style : "", preset: typeof data.preset === "string" ? data.preset : "", characters: list(data.characters), places: list(data.places), props: list(data.props), poses: list(data.poses) };
   } catch {
-    return { style: "", preset: "", characters: [], places: [] };
+    return { style: "", preset: "", characters: [], places: [], props: [], poses: [] };
   }
 }
 
@@ -33,5 +33,7 @@ export function bibleContext(bible, text) {
     lines.push(`Character "${character.name}" (S${index + 1}): ${String(character.description ?? "").trim()}${wearing}`);
   });
   for (const place of bible.places.filter((item) => mentions(text, item.name))) lines.push(`Place "${place.name}": ${String(place.description ?? "").trim()}`);
+  for (const prop of (bible.props ?? []).filter((item) => mentions(text, item.name))) lines.push(`Prop "${prop.name}": ${String(prop.description ?? "").trim()}`);
+  for (const pose of (bible.poses ?? []).filter((item) => mentions(text, item.name))) lines.push(`Pose "${pose.name}": ${String(pose.description ?? "").trim()}`);
   return lines.length ? `STORY BIBLE (authoritative, repeat verbatim):\n${lines.join("\n")}` : "";
 }

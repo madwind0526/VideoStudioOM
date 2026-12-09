@@ -84,6 +84,8 @@ const bibleLines = (bible) =>
     bible?.style ? `Visual style: ${bible.style}` : "",
     ...(bible?.characters ?? []).map((character) => `Character "${character.name}": ${character.description}`),
     ...(bible?.places ?? []).map((place) => `Place "${place.name}": ${place.description}`),
+    ...(bible?.props ?? []).map((prop) => `Prop "${prop.name}": ${prop.description}`),
+    ...(bible?.poses ?? []).map((pose) => `Pose "${pose.name}": ${pose.description}`),
   ]
     .filter(Boolean)
     .join("\n");

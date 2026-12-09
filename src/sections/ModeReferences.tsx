@@ -1,4 +1,4 @@
-import { FolderOpen, ImagePlus, Music, X } from "lucide-react";
+import { FolderOpen, ImagePlus, Mic, Music, X } from "lucide-react";
 import { useState } from "react";
 import { firstImagePath, lastImagePath, projectOpts } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
@@ -92,6 +92,7 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
   const plan = useJsonFile<{ scenes?: { id: string }[] }>(project.id, "artifacts/scene_plan.json", notify).data;
   const optsFile = useJsonFile<SceneOpts>(project.id, SCENE_OPTS_FILE, notify).data;
   const [choosingSong, setChoosingSong] = useState(false);
+  const [choosingDialogue, setChoosingDialogue] = useState(false);
   const [placing, setPlacing] = useState<"first" | "last" | null>(null);
   if (!view) return null;
   const images = detail?.media.images ?? [];
@@ -129,6 +130,7 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
   const [endFromProject, setEndFromProject] = useState<"first" | "last" | null>(null);
 
   const soundLabel = mode === "lipsync" ? "음악 (입 모양을 맞출 노래)" : "배경 오디오 (완성본에 깔리는 음악이나 소리)";
+  const dialogues = audio.filter((file) => file.path.startsWith("assets/audio/") && file.path !== "assets/audio/narration.wav" && file.path !== songFile);
   const songs = audio.filter((file) => file.path.startsWith("assets/music/") || file.path.startsWith("assets/audio/"));
 
   return (
@@ -166,7 +168,21 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
       )}
 
       {mode === "s2v" && (
-        <p className="hint">대사 오디오: 대본 구간마다 만든 음성(assets/audio)이 그 장면의 소리가 됩니다. 지금 {audio.filter((file) => file.path.startsWith("assets/audio/") && file.path !== "assets/audio/narration.wav").length}개가 있고, 오디오는 작업 파일 탭에서 만들거나 가져옵니다.</p>
+        <div className="field wide">
+          <span className="hint">대사 오디오: 영상은 이 소리에 맞춰 입을 움직입니다. 대본 구간마다 만든 음성이 그 장면의 소리가 되고, 가져온 오디오는 편집 탭에서 장면마다 고릅니다.</span>
+          {dialogues.map((file) => (
+            <div className="row" key={file.path} style={{ gap: 8, alignItems: "center" }}>
+              <span style={{ minWidth: 200 }}>{file.path.replace("assets/audio/", "")}</span>
+              <audio controls preload="none" src={mediaUrl(project.id, file.path, file.mtimeMs)} style={{ height: 32 }} />
+            </div>
+          ))}
+          {dialogues.length === 0 && <span className="muted">아직 대사 오디오가 없습니다. 대본에서 만들거나 아래에서 가져오세요.</span>}
+          <div>
+            <button className="btn" type="button" onClick={() => setChoosingDialogue(true)}>
+              <Mic size={15} /> 대사 오디오 가져오기
+            </button>
+          </div>
+        </div>
       )}
 
       {mode === "r2v" && <p className="hint">인물 시트와 참고 사진, 아래 장소·소품·포즈의 이미지가 참조 이미지로 쓰입니다. 장면 설명에 이름이 나오는 것만 그 장면의 영상에 들어갑니다.</p>}
@@ -222,6 +238,23 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
             const which = endFromProject;
             setEndFromProject(null);
             void placeEnd(which, path, true);
+          }}
+        />
+      )}
+      {choosingDialogue && (
+        <FileNavigator
+          title="대사 오디오 가져오기"
+          projectId={project.id}
+          accept={AUDIO_TYPES}
+          onClose={() => setChoosingDialogue(false)}
+          onPick={(from) => {
+            setChoosingDialogue(false);
+            importAudio(project.id, from)
+              .then(() => {
+                notify("대사 오디오를 가져왔습니다. 편집 탭에서 장면마다 고를 수 있습니다.");
+                onJobsChanged();
+              })
+              .catch((e) => notify(e instanceof ApiError ? e.message : "오디오를 가져오지 못했습니다."));
           }}
         />
       )}
