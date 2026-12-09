@@ -13,7 +13,7 @@ import PictureDialog from "../components/PictureDialog";
 import { BIBLE_FILE, charactersIn, referenceName, type Bible } from "../bible";
 import { useJsonFile } from "../useFile";
 import { arrangePictures, getVersions, importImage, importVideo, LIP_SYNC_PHRASE, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
-import { CAMERAS, cameraPhrase, dialogueOf, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
+import { asList, CAMERAS, cameraPhrase, dialogueOf, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
 import { useEditorWork } from "./editorWork";
 import { CameraIcon } from "./cameraIcons";
 import { REF_ROLES, roleOf } from "./refRoles";
@@ -577,7 +577,6 @@ export default function EditorSection(props: SectionProps) {
   }
 
   const hasRefVideo = clips.some((item) => item.recipe?.refVideo);
-  const camera = (item: Clip) => CAMERAS.find((entry) => entry.id === opts[item.scene.id]?.camera)?.label ?? "";
   const promptOf = (item: Clip) => opts[item.scene.id]?.prompt ?? item.recipe?.prompt ?? "";
   const shown = info && clip.file && info.path === clip.file.path ? info : null;
   const px = pxPerSecond;
@@ -1162,11 +1161,11 @@ export default function EditorSection(props: SectionProps) {
             "ed-cam",
             blocks(
               (item) => {
-                const entry = CAMERAS.find((candidate) => candidate.id === opts[item.scene.id]?.camera);
+                const entries = asList(opts[item.scene.id]?.camera).map((id) => CAMERAS.find((candidate) => candidate.id === id)).filter((entry): entry is (typeof CAMERAS)[number] => Boolean(entry));
                 const phrase = cameraPhrase(opts[item.scene.id]);
                 return phrase ? (
-                  <span className="ed-camicon" {...bindBubble(<><b>{entry?.label ?? "카메라"}</b><span>{phrase}</span></>)}>
-                    {entry ? <CameraIcon id={entry.id} size={20} /> : <Camera size={20} aria-hidden />}
+                  <span className="ed-camicon" {...bindBubble(<><b>{entries.map((entry) => entry.label).join(" → ") || "카메라"}</b><span>{phrase}</span></>)}>
+                    {entries.length > 0 ? entries.map((entry) => <CameraIcon key={entry.id} id={entry.id} size={20} />) : <Camera size={20} aria-hidden />}
                   </span>
                 ) : null;
               },

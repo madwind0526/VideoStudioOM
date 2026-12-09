@@ -2,7 +2,7 @@ import { BookmarkPlus, BookMarked, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CameraIcon } from "../sections/cameraIcons";
 import type { CameraSetting } from "../sections/mediaJobs";
-import { BUILTIN_CAMERA_PRESETS, CAMERAS, CAMERA_LEVELS, cameraPhrase } from "../sections/sceneJobs";
+import { asList, BUILTIN_CAMERA_PRESETS, CAMERAS, CAMERA_LEVELS, cameraPhrase } from "../sections/sceneJobs";
 import { useBubble } from "./Bubble";
 
 export interface CameraPreset {
@@ -26,9 +26,10 @@ interface Props {
 const CLEARED: CameraSetting = { camera: undefined, cameraSpeed: undefined, cameraAmount: undefined, cameraLens: undefined };
 
 /**
- * Pop-up to choose the camera of one clip: the movement as icons, then speed, amount and lens as three buttons each (one of them),
- * and presets (a movement with its speed, amount and lens under a name) from the bookmark icon. Its English phrase is added to the
- * clip prompt when the video is made.
+ * Pop-up to choose the camera of one clip: the movements as icons, then speed, amount and lens as three buttons each. Several of each
+ * can be picked: a badge shows the order they happen in ("pan left, then zoom in"; "wide lens, then telephoto"). Presets (a whole
+ * choice under a name) are listed from the bookmark icon at the right end. The English phrase is added to the clip prompt when the
+ * video is made.
  */
 export default function CameraDialog({ title, value, onChange, presets, onSavePreset, onDeletePreset, onClose }: Props) {
   useEffect(() => {
@@ -40,18 +41,30 @@ export default function CameraDialog({ title, value, onChange, presets, onSavePr
   const [name, setName] = useState("");
   const { bind, bubble } = useBubble();
   const phrase = cameraPhrase(value);
-  const any = Boolean(value.camera || value.cameraSpeed || value.cameraAmount || value.cameraLens);
+  const any = [value.camera, value.cameraSpeed, value.cameraAmount, value.cameraLens].some((choice) => asList(choice).length > 0);
+  /** Picks `id` as the next one, or takes it out of the picked ones (the others keep their order). */
+  const toggled = (choice: string | string[] | undefined, id: string) => {
+    const list = asList(choice);
+    const next = list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+    return next.length > 0 ? next : undefined;
+  };
+  /** The order number badge of a picked button. */
+  const badge = (choice: string | string[] | undefined, id: string) => {
+    const at = asList(choice).indexOf(id);
+    return at >= 0 ? <i className="cam-badge">{at + 1}</i> : null;
+  };
 
   /** One of three buttons ("normal" is the same as nothing chosen). */
   const levels = (level: keyof typeof CAMERA_LEVELS) => {
     const spec = CAMERA_LEVELS[level];
-    const current = value[spec.key] ?? "normal";
+    const current = value[spec.key];
     return (
       <div className="cam-levels" key={level}>
         <span>{spec.label}</span>
         {spec.options.map((option) => (
-          <button key={option.id} type="button" className={`cam-level ${current === option.id ? "on" : ""}`} aria-pressed={current === option.id} onClick={() => onChange({ [spec.key]: option.id === "normal" ? undefined : option.id })}>
+          <button key={option.id} type="button" className={`cam-level ${asList(current).includes(option.id) ? "on" : ""}`} aria-pressed={asList(current).includes(option.id)} onClick={() => onChange({ [spec.key]: toggled(current, option.id) })}>
             {option.label}
+            {badge(current, option.id)}
           </button>
         ))}
       </div>
@@ -87,21 +100,22 @@ export default function CameraDialog({ title, value, onChange, presets, onSavePr
               <button
                 key={entry.id}
                 type="button"
-                className={`cam-btn ${value.camera === entry.id ? "on" : ""}`}
+                className={`cam-btn ${asList(value.camera).includes(entry.id) ? "on" : ""}`}
                 aria-label={entry.label}
-                aria-pressed={value.camera === entry.id}
+                aria-pressed={asList(value.camera).includes(entry.id)}
                 {...bind(
                   <>
                     <b>{entry.label}</b>
                     <span>{entry.phrase}</span>
                   </>,
                 )}
-                onClick={() => onChange({ camera: value.camera === entry.id ? undefined : entry.id })}
+                onClick={() => onChange({ camera: toggled(value.camera, entry.id) })}
               >
                 <CameraIcon id={entry.id} size={20} />
+                {badge(value.camera, entry.id)}
               </button>
             ))}
-            <button type="button" className={`cam-btn ${listing ? "on" : ""}`} aria-label="프리셋" aria-pressed={listing} {...bind(<b>프리셋 목록</b>)} onClick={() => setListing(!listing)}>
+            <button type="button" className={`cam-btn preset ${listing ? "on" : ""}`} aria-label="프리셋" aria-pressed={listing} {...bind(<b>프리셋 목록</b>)} onClick={() => setListing(!listing)}>
               <BookMarked size={20} aria-hidden />
             </button>
           </div>
@@ -115,7 +129,7 @@ export default function CameraDialog({ title, value, onChange, presets, onSavePr
 
           {(["lens", "speed", "amount"] as const).map(levels)}
 
-          <p className="hint">{phrase ? `영상을 만들 때 프롬프트에 "${phrase}"가 들어갑니다. 아이콘을 한 번 더 누르면 해제됩니다.` : "고른 카메라는 다음에 영상을 만들 때 프롬프트에 들어갑니다."}</p>
+          <p className="hint">{phrase ? `영상을 만들 때 프롬프트에 "${phrase}"가 들어갑니다. 여러 개를 차례로 누르면 그 순서대로 이어지고, 한 번 더 누르면 해제됩니다.` : "고른 카메라는 다음에 영상을 만들 때 프롬프트에 들어갑니다."}</p>
 
           <form
             className="cam-save"

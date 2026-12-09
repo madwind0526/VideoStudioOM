@@ -45,29 +45,48 @@ export const CAMERAS = [
   { id: "orbit", label: "돌며 촬영", phrase: "camera orbits around the subject" },
 ] as const;
 
-/** Speed, amount (strength) and lens of the camera, three choices each; "normal" adds nothing to the prompt. */
+/** Speed, amount (strength) and lens of the camera, three choices each; "name" is how the lens is called when the lens changes. */
 export const CAMERA_LEVELS = {
-  speed: { key: "cameraSpeed", label: "속도", options: [{ id: "slow", label: "느리게", phrase: "slow" }, { id: "normal", label: "보통", phrase: "" }, { id: "fast", label: "빠르게", phrase: "fast" }] },
-  amount: { key: "cameraAmount", label: "세기", options: [{ id: "slight", label: "약하게", phrase: "subtle" }, { id: "normal", label: "보통", phrase: "" }, { id: "strong", label: "세게", phrase: "sweeping" }] },
-  lens: { key: "cameraLens", label: "렌즈", options: [{ id: "wide", label: "광각 24mm", phrase: "shot on a 24mm wide-angle lens" }, { id: "normal", label: "표준 50mm", phrase: "" }, { id: "tele", label: "망원 85mm", phrase: "shot on an 85mm telephoto lens" }] },
+  speed: { key: "cameraSpeed", label: "속도", options: [{ id: "slow", label: "느리게", word: "slow" }, { id: "normal", label: "보통", word: "steady" }, { id: "fast", label: "빠르게", word: "fast" }] },
+  amount: { key: "cameraAmount", label: "세기", options: [{ id: "slight", label: "약하게", word: "subtle" }, { id: "normal", label: "보통", word: "moderate" }, { id: "strong", label: "세게", word: "sweeping" }] },
+  lens: { key: "cameraLens", label: "렌즈", options: [{ id: "wide", label: "광각 24mm", word: "24mm wide-angle" }, { id: "normal", label: "표준 50mm", word: "50mm standard" }, { id: "tele", label: "망원 85mm", word: "85mm telephoto" }] },
 } as const;
 
-/** The English phrase of the camera choices ("" when nothing is chosen): the movement, how fast and how much, then the lens. */
+/** A choice of the camera as the list of its ids in the order they were picked (an old file holds one id as a string). */
+export const asList = (value: string | string[] | undefined): string[] => (Array.isArray(value) ? value : value ? [value] : []);
+
+/**
+ * The English phrase of the camera choices ("" when nothing is chosen). Movements follow each other ("..., then ..."); speed and amount
+ * say how it moves (one alone, or changing: "slow then fast"); a lens alone is "shot on a ... lens", several are a lens change.
+ * A lone normal speed, amount or lens adds nothing.
+ */
 export function cameraPhrase(setting: CameraSetting | undefined): string {
   if (!setting) return "";
-  const phraseOf = (level: keyof typeof CAMERA_LEVELS, id: string | undefined) => (CAMERA_LEVELS[level].options as readonly { id: string; phrase: string }[]).find((item) => item.id === id)?.phrase ?? "";
-  const base = CAMERAS.find((item) => item.id === setting.camera)?.phrase;
-  const manner = setting.camera === "static" ? [] : [phraseOf("speed", setting.cameraSpeed), phraseOf("amount", setting.cameraAmount)].filter(Boolean);
-  const lens = phraseOf("lens", setting.cameraLens);
-  return [base && manner.length ? `${base}, ${manner.join(" and ")} movement` : base, lens].filter(Boolean).join(", ");
+  const moves = asList(setting.camera).map((id) => CAMERAS.find((item) => item.id === id)?.phrase).filter(Boolean) as string[];
+  const words = (level: keyof typeof CAMERA_LEVELS, value: string | string[] | undefined) => {
+    const ids = asList(value);
+    if (ids.length === 1 && ids[0] === "normal") return [];
+    return ids.map((id) => (CAMERA_LEVELS[level].options as readonly { id: string; word: string }[]).find((item) => item.id === id)?.word).filter(Boolean) as string[];
+  };
+  const still = asList(setting.camera).length > 0 && asList(setting.camera).every((id) => id === "static");
+  const manner = still ? [] : [words("speed", setting.cameraSpeed), words("amount", setting.cameraAmount)].filter((list) => list.length > 0).map((list) => list.join(" then "));
+  const lens = words("lens", setting.cameraLens);
+  const motion = moves.length > 0 ? moves.join(", then ") + (manner.length > 0 ? `, ${manner.join(" and ")} movement` : "") : "";
+  const lensPhrase = lens.length === 0 ? "" : lens.length === 1 ? `shot on a ${lens[0]} lens` : `lens shifts from ${lens.join(" to ")}`;
+  return [motion, lensPhrase].filter(Boolean).join(", ");
 }
 
 /** Camera presets that come with the app (a project can add its own, see CameraDialog). */
 export const BUILTIN_CAMERA_PRESETS: { id: string; name: string; setting: CameraSetting }[] = [
-  { id: "builtin-push", name: "천천히 다가가기", setting: { camera: "dolly-in", cameraSpeed: "slow", cameraAmount: "slight" } },
-  { id: "builtin-reveal", name: "넓게 보여주기", setting: { camera: "zoom-out", cameraSpeed: "slow", cameraLens: "wide" } },
-  { id: "builtin-follow", name: "빠르게 따라가기", setting: { camera: "tracking", cameraSpeed: "fast", cameraAmount: "strong" } },
-  { id: "builtin-portrait", name: "인물 클로즈업", setting: { camera: "static", cameraLens: "tele" } },
+  { id: "builtin-push", name: "천천히 다가가기", setting: { camera: ["dolly-in"], cameraSpeed: ["slow"], cameraAmount: ["slight"] } },
+  { id: "builtin-reveal", name: "넓게 보여주기", setting: { camera: ["zoom-out"], cameraSpeed: ["slow"], cameraLens: ["wide"] } },
+  { id: "builtin-follow", name: "빠르게 따라가기", setting: { camera: ["tracking"], cameraSpeed: ["fast"], cameraAmount: ["strong"] } },
+  { id: "builtin-portrait", name: "인물 클로즈업", setting: { camera: ["static"], cameraLens: ["tele"] } },
+  { id: "builtin-pan-zoom", name: "왼쪽 회전 + 줌인", setting: { camera: ["pan-left", "zoom-in"], cameraSpeed: ["slow"] } },
+  { id: "builtin-rise", name: "다가가며 올려다보기", setting: { camera: ["dolly-in", "tilt-up"], cameraSpeed: ["slow", "normal"], cameraAmount: ["slight"] } },
+  { id: "builtin-orbit-out", name: "돌다가 멀어지기", setting: { camera: ["orbit", "zoom-out"], cameraSpeed: ["normal", "slow"], cameraLens: ["wide"] } },
+  { id: "builtin-ramp", name: "점점 빨라지는 추적", setting: { camera: ["tracking"], cameraSpeed: ["slow", "fast"], cameraAmount: ["slight", "strong"] } },
+  { id: "builtin-lens-pull", name: "광각에서 망원으로", setting: { camera: ["zoom-in"], cameraLens: ["wide", "tele"] } },
 ];
 
 /** The prompt with the camera choices of the scene added (once: a prompt that already holds the phrase is left as it is). */

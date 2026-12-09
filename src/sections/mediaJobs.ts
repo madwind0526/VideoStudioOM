@@ -50,19 +50,19 @@ export interface SceneOpt {
   /** Reference video of this scene (R2V): the new clip follows its motion and camera. */
   refVideo?: string;
   /** Camera movement chosen for this scene (an id of CAMERAS in sceneJobs.ts); its phrase is added to the clip prompt. */
-  camera?: string;
-  /** Speed, amount and lens of the camera (ids of CAMERA_LEVELS in sceneJobs.ts); unset means the normal one. */
-  cameraSpeed?: string;
-  cameraAmount?: string;
-  cameraLens?: string;
+  camera?: string | string[];
+  /** Speed, amount and lens of the camera (ids of CAMERA_LEVELS in sceneJobs.ts); unset means the normal one. Several make a sequence. */
+  cameraSpeed?: string | string[];
+  cameraAmount?: string | string[];
+  cameraLens?: string | string[];
 }
 
 /** The camera choices of one scene; a camera preset holds the same four. */
 export interface CameraSetting {
-  camera?: string;
-  cameraSpeed?: string;
-  cameraAmount?: string;
-  cameraLens?: string;
+  camera?: string | string[];
+  cameraSpeed?: string | string[];
+  cameraAmount?: string | string[];
+  cameraLens?: string | string[];
 }
 export type SceneOpts = Record<string, SceneOpt>;
 
