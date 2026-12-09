@@ -2,7 +2,7 @@ import { FolderOpen, Trash2, X } from "lucide-react";
 import { useEffect } from "react";
 import { mediaUrl, posterUrl } from "../api";
 import { measureLineFactor, useFonts, type FontEntry } from "../fonts";
-import { OVERLAY_KINDS, TYPO_LABELS, type Overlay, type TypoStyle } from "../sections/overlays";
+import { ANIM_LABELS, OVERLAY_KINDS, TYPO_LABELS, type Overlay, type TypoStyle } from "../sections/overlays";
 
 interface Props {
   projectId: string;
@@ -88,6 +88,17 @@ export default function OverlayDialog({ projectId, overlay, onChange, onPickFile
             </label>
             <label>
               <input type="checkbox" checked={overlay.outline !== false} onChange={(e) => onChange({ outline: e.target.checked })} /> 외곽선
+            </label>
+            <label className="wide">
+              등장 효과
+              <select value={overlay.anim ?? ""} onChange={(e) => onChange({ anim: e.target.value || undefined })}>
+                <option value="">없음 (서서히 나타남)</option>
+                {Object.entries(ANIM_LABELS).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
         </>

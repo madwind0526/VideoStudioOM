@@ -47,6 +47,15 @@ test("a chosen font reaches the subtitle file, and the font list puts the favour
   assert.deepEqual(others.map((f) => f.name), ["Alpha", "Zeta"]);
 });
 
+test("a text entrance becomes a move, a growth or a blur in the subtitle file; an unknown one is dropped", () => {
+  const ass = (anim) => assOf(cleanOverlays({ overlays: [{ type: "text", text: "A", start: 0, end: 2, x: 0.5, y: 0.5, anim }] }), { width: 480, height: 640 });
+  assert.ok(ass("rise").includes(`${BS}move(240,358,240,320,0,500)`));
+  assert.ok(ass("slide").includes(`${BS}move(202,320,240,320,0,500)`));
+  assert.ok(ass("zoom").includes(`${BS}fscx50`) && ass("zoom").includes(`${BS}pos(240,320)`));
+  assert.ok(ass("blur").includes(`${BS}blur12`));
+  assert.ok(!ass("spin").includes(`${BS}move`) && ass("spin").includes(`${BS}pos(240,320)`));
+});
+
 test("imageGraph chains the pictures over the base picture", () => {
   const items = cleanOverlays({ overlays: [0, 1].map((i) => ({ type: "image", image: "assets/images/a.png", start: i, end: i + 2, size: 0.25, fadeIn: 0.2 })) });
   const { filter, label } = pictureGraph(items, { width: 480, first: 3 });

@@ -39,6 +39,8 @@ export interface Overlay {
   /** text, typo: the font family (English name, empty = Malgun Gothic) and how many font sizes a line of it takes (measured, 0 = not measured). */
   font?: string;
   lineFactor?: number;
+  /** text: how the words come in (an id of ANIM_LABELS; empty = they only fade in). */
+  anim?: string;
 }
 
 export interface OverlayFile {
@@ -93,6 +95,22 @@ export function counterAt(item: Overlay, t: number): string {
   const progress = count > 0 ? Math.min(1, Math.max(0, (t - item.start) / count)) : 1;
   const eased = 1 - (1 - progress) ** 3;
   return Number.isInteger(target) ? String(Math.round(target * eased)) : (Math.round(target * 10 * eased) / 10).toFixed(1);
+}
+
+/** The entrances of a text and how long they take (the same as server/overlays.mjs). */
+export const ANIM_LABELS: Record<string, string> = { rise: "아래에서 올라옴", slide: "옆에서 밀려옴", zoom: "확대되며 나타남", blur: "흐릿하다 또렷해짐" };
+export const ANIM_SECONDS = 0.5;
+
+/** The transform and blur of a text at second `t` of the picture while it comes in (nothing once it has come in or when it has no entrance). */
+export function enterStyle(item: Overlay, t: number): { transform?: string; filter?: string } {
+  if (item.type !== "text" || !item.anim || !(item.anim in ANIM_LABELS)) return {};
+  const p = Math.min(1, Math.max(0, (t - item.start) / Math.min(ANIM_SECONDS, (item.end - item.start) / 2)));
+  if (p >= 1) return {};
+  const ease = Math.sqrt(p);
+  if (item.anim === "rise") return { transform: `translate(-50%, -50%) translateY(${(1 - p) * 6}cqh)` };
+  if (item.anim === "slide") return { transform: `translate(-50%, -50%) translateX(${-(1 - p) * 8}cqw)` };
+  if (item.anim === "zoom") return { transform: `translate(-50%, -50%) scale(${0.5 + 0.5 * ease})` };
+  return { filter: `blur(${(1 - ease) * 1.9}cqh)` };
 }
 
 export const isFileOverlay = (item: Overlay) => item.type === "image" || item.type === "video";

@@ -2,7 +2,7 @@ import { clipPathOf, continuesPrevious, firstImagePath, isLipSync, lastImagePath
 import type { MediaFile, Settings } from "../api";
 import { charactersIn, referencesFor, type Bible } from "../bible";
 import { roleOf } from "./refRoles";
-import { makeItem, recipeOf, stamp, type MakeItem, type Recipe, type SceneOpts } from "./mediaJobs";
+import { makeItem, recipeOf, stamp, type CameraSetting, type MakeItem, type Recipe, type SceneOpts } from "./mediaJobs";
 
 export interface SceneInput {
   id: string;
@@ -45,9 +45,34 @@ export const CAMERAS = [
   { id: "orbit", label: "돌며 촬영", phrase: "camera orbits around the subject" },
 ] as const;
 
-/** The prompt with the camera movement of the scene added (once: a prompt that already holds the phrase is left as it is). */
-export function withCamera(prompt: string, cameraId: string | undefined): string {
-  const phrase = CAMERAS.find((item) => item.id === cameraId)?.phrase;
+/** Speed, amount (strength) and lens of the camera, three choices each; "normal" adds nothing to the prompt. */
+export const CAMERA_LEVELS = {
+  speed: { key: "cameraSpeed", label: "속도", options: [{ id: "slow", label: "느리게", phrase: "slow" }, { id: "normal", label: "보통", phrase: "" }, { id: "fast", label: "빠르게", phrase: "fast" }] },
+  amount: { key: "cameraAmount", label: "세기", options: [{ id: "slight", label: "약하게", phrase: "subtle" }, { id: "normal", label: "보통", phrase: "" }, { id: "strong", label: "세게", phrase: "sweeping" }] },
+  lens: { key: "cameraLens", label: "렌즈", options: [{ id: "wide", label: "광각 24mm", phrase: "shot on a 24mm wide-angle lens" }, { id: "normal", label: "표준 50mm", phrase: "" }, { id: "tele", label: "망원 85mm", phrase: "shot on an 85mm telephoto lens" }] },
+} as const;
+
+/** The English phrase of the camera choices ("" when nothing is chosen): the movement, how fast and how much, then the lens. */
+export function cameraPhrase(setting: CameraSetting | undefined): string {
+  if (!setting) return "";
+  const phraseOf = (level: keyof typeof CAMERA_LEVELS, id: string | undefined) => (CAMERA_LEVELS[level].options as readonly { id: string; phrase: string }[]).find((item) => item.id === id)?.phrase ?? "";
+  const base = CAMERAS.find((item) => item.id === setting.camera)?.phrase;
+  const manner = setting.camera === "static" ? [] : [phraseOf("speed", setting.cameraSpeed), phraseOf("amount", setting.cameraAmount)].filter(Boolean);
+  const lens = phraseOf("lens", setting.cameraLens);
+  return [base && manner.length ? `${base}, ${manner.join(" and ")} movement` : base, lens].filter(Boolean).join(", ");
+}
+
+/** Camera presets that come with the app (a project can add its own, see CameraDialog). */
+export const BUILTIN_CAMERA_PRESETS: { id: string; name: string; setting: CameraSetting }[] = [
+  { id: "builtin-push", name: "천천히 다가가기", setting: { camera: "dolly-in", cameraSpeed: "slow", cameraAmount: "slight" } },
+  { id: "builtin-reveal", name: "넓게 보여주기", setting: { camera: "zoom-out", cameraSpeed: "slow", cameraLens: "wide" } },
+  { id: "builtin-follow", name: "빠르게 따라가기", setting: { camera: "tracking", cameraSpeed: "fast", cameraAmount: "strong" } },
+  { id: "builtin-portrait", name: "인물 클로즈업", setting: { camera: "static", cameraLens: "tele" } },
+];
+
+/** The prompt with the camera choices of the scene added (once: a prompt that already holds the phrase is left as it is). */
+export function withCamera(prompt: string, setting: CameraSetting | undefined): string {
+  const phrase = cameraPhrase(setting);
   return phrase && !prompt.includes(phrase) ? `${prompt.trim().replace(/[.\s]+$/, "")}. ${phrase}.` : prompt;
 }
 
@@ -135,7 +160,7 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
     const idea = opts?.[scene.id]?.idea?.trim();
     const fresh = Boolean(saved) && (!idea || opts?.[scene.id]?.promptFrom === idea);
     const fromIdea = !fresh && Boolean(idea);
-    const prompt = withCamera((fresh ? saved : undefined) || (fromIdea ? idea : undefined) || kept || scene.description?.trim() || "부드러운 카메라 이동으로 다음 장면으로 이어진다.", opts?.[scene.id]?.camera);
+    const prompt = withCamera((fresh ? saved : undefined) || (fromIdea ? idea : undefined) || kept || scene.description?.trim() || "부드러운 카메라 이동으로 다음 장면으로 이어진다.", opts?.[scene.id]);
     const loras = opts?.[scene.id]?.loras?.filter((lora) => lora.name);
     const output = existing && asVersions ? `assets/versions/clip-${clip.slice("assets/video/clip-".length, -4)}-${stamp()}.mp4` : clip;
     const people = charactersIn(bible, scene.description ?? "").length > 0;

@@ -51,6 +51,18 @@ export interface SceneOpt {
   refVideo?: string;
   /** Camera movement chosen for this scene (an id of CAMERAS in sceneJobs.ts); its phrase is added to the clip prompt. */
   camera?: string;
+  /** Speed, amount and lens of the camera (ids of CAMERA_LEVELS in sceneJobs.ts); unset means the normal one. */
+  cameraSpeed?: string;
+  cameraAmount?: string;
+  cameraLens?: string;
+}
+
+/** The camera choices of one scene; a camera preset holds the same four. */
+export interface CameraSetting {
+  camera?: string;
+  cameraSpeed?: string;
+  cameraAmount?: string;
+  cameraLens?: string;
 }
 export type SceneOpts = Record<string, SceneOpt>;
 

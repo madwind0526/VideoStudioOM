@@ -1,7 +1,7 @@
 import { Bold, Minus, Plus, Settings2, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { mediaUrl } from "../api";
-import { alphaAt, counterAt, isFileOverlay, isOn, type Overlay } from "../sections/overlays";
+import { alphaAt, counterAt, enterStyle, isFileOverlay, isOn, type Overlay } from "../sections/overlays";
 
 interface Props {
   projectId: string;
@@ -209,7 +209,7 @@ export default function OverlayLayer({ projectId, overlays, time, playing, selec
         const isSelected = item.id === selected;
         if (!on && !isSelected) return null;
         const shown = look(item);
-        const style: CSSProperties = { left: `${item.x * 100}%`, top: `${item.y * 100}%`, opacity: isSelected ? Math.max(0.35, on ? alphaAt(item, time) : 0) : alphaAt(item, time), pointerEvents: "auto", ...shown.style };
+        const style: CSSProperties = { left: `${item.x * 100}%`, top: `${item.y * 100}%`, opacity: isSelected ? Math.max(0.35, on ? alphaAt(item, time) : 0) : alphaAt(item, time), pointerEvents: "auto", ...enterStyle(item, time), ...shown.style };
         return (
           <div
             key={item.id}

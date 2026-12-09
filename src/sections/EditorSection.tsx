@@ -1,9 +1,9 @@
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Eye, EyeOff, Check, Film, Image as ImageIcon, Music, Pause, Play, Plus, Trash2, Type, Undo2, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, Camera, Magnet, Redo2, ChevronLeft, ChevronRight, Eye, EyeOff, Check, Film, Image as ImageIcon, Music, Pause, Play, Plus, Trash2, Type, Undo2, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
 import { useBubble } from "../components/Bubble";
-import CameraDialog from "../components/CameraDialog";
+import CameraDialog, { type CameraPreset } from "../components/CameraDialog";
 import ClipPromptDialog from "../components/ClipPromptDialog";
 import OverlayDialog from "../components/OverlayDialog";
 import OverlayLayer from "../components/OverlayLayer";
@@ -13,7 +13,7 @@ import PictureDialog from "../components/PictureDialog";
 import { BIBLE_FILE, charactersIn, referenceName, type Bible } from "../bible";
 import { useJsonFile } from "../useFile";
 import { arrangePictures, getVersions, importImage, importVideo, LIP_SYNC_PHRASE, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
-import { CAMERAS, dialogueOf, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
+import { CAMERAS, cameraPhrase, dialogueOf, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
 import { useEditorWork } from "./editorWork";
 import { CameraIcon } from "./cameraIcons";
 import { REF_ROLES, roleOf } from "./refRoles";
@@ -169,6 +169,7 @@ export default function EditorSection(props: SectionProps) {
   const [picking, setPicking] = useState<{ kind: "slot" | "ref" | "video" | "overlay-image" | "overlay-video"; path: string } | null>(null);
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [editingCamera, setEditingCamera] = useState(false);
+  const presetFile = useJsonFile<{ presets: CameraPreset[] }>(project.id, "studio/camera_presets.json", notify);
   // Compare view: the reference video or another version beside the clip.
   // Overlays (text, pictures) laid over the video: kept in studio/overlays.json, picked by id.
   const overlayFile = useJsonFile<OverlayFile>(project.id, OVERLAY_FILE, notify);
@@ -187,6 +188,8 @@ export default function EditorSection(props: SectionProps) {
   const [lengths, setLengths] = useState<Record<string, number>>({});
   // The clip block that is being moved along the timeline, and how far (pixels).
   const [moving, setMoving] = useState<{ index: number; dx: number } | null>(null);
+  // Snapping: blocks that are dragged stick to the playhead and to the ends of other blocks.
+  const [snapOn, setSnapOn] = useState(true);
   const [comparing, setComparing] = useState(false);
   const [compareMode, setCompareMode] = useState<"side" | "wipe">("side");
   const [versions, setVersions] = useState<{ path: string; entry: Awaited<ReturnType<typeof getVersions>> } | null>(null);
@@ -248,6 +251,7 @@ export default function EditorSection(props: SectionProps) {
         if (moves.some((move: { from: string | null; to: string | null }) => move.from !== move.to && (exists(move.from) || exists(move.to)))) await arrangePictures(project.id, { moves, clips: movedPictures });
         ok = (await planFile.save({ ...(plan ?? {}), scenes: next })) && ok;
         if (ok) {
+          forgetHistory();
           setOrder(null);
           setLengths({});
           props.onChanged();
@@ -263,6 +267,7 @@ export default function EditorSection(props: SectionProps) {
     }
   }
   function revertDraft() {
+    forgetHistory();
     overlayFile.revert();
     trimFile.revert();
     setOrder(null);
@@ -270,6 +275,73 @@ export default function EditorSection(props: SectionProps) {
     setSelOverlay(null);
     setOverlayOpen(false);
   }
+
+  // Undo and redo of the drafts (overlays, trims, order, lengths): snapshots of them; quick changes (a drag) count as one step.
+  const hist = useRef({ past: [] as string[], future: [] as string[], current: "", at: 0, quiet: 0, started: false, restoring: false });
+  const [, setHistoryTick] = useState(0);
+  const snapshotNow = JSON.stringify({ overlays: overlayFile.data, trims: trimFile.data, order, lengths });
+  useEffect(() => {
+    if (!overlayFile.ready || !trimFile.ready) return;
+    const h = hist.current;
+    if (!h.started) {
+      h.started = true;
+      h.quiet = Date.now() + 1000;
+    }
+    if (snapshotNow === h.current) return;
+    if (h.restoring) h.restoring = false;
+    else if (Date.now() < h.quiet) {
+      h.past = [];
+      h.future = [];
+    } else {
+      if (Date.now() - h.at > 500) h.past = [...h.past, h.current].slice(-50);
+      h.future = [];
+      h.at = Date.now();
+    }
+    h.current = snapshotNow;
+    setHistoryTick((n) => n + 1);
+  }, [snapshotNow, overlayFile.ready, trimFile.ready]);
+  useEffect(() => {
+    hist.current = { past: [], future: [], current: "", at: 0, quiet: 0, started: false, restoring: false };
+  }, [project.id]);
+  /** Forget the steps (the drafts were applied or dropped); the change that follows is not a step. */
+  const forgetHistory = () => {
+    hist.current.quiet = Date.now() + 800;
+    hist.current.past = [];
+    hist.current.future = [];
+  };
+  const restore = (text: string) => {
+    const h = hist.current;
+    const shot = JSON.parse(text) as { overlays: OverlayFile | null; trims: TrimFile | null; order: string[] | null; lengths: Record<string, number> };
+    h.restoring = true;
+    overlayFile.setData(shot.overlays);
+    trimFile.setData(shot.trims);
+    setOrder(shot.order);
+    setLengths(shot.lengths);
+    setSelOverlay(null);
+    setOverlayOpen(false);
+  };
+  const history = {
+    canUndo: hist.current.past.length > 0,
+    canRedo: hist.current.future.length > 0,
+    undo: () => {
+      const h = hist.current;
+      const back = h.past[h.past.length - 1];
+      if (back === undefined) return;
+      h.past = h.past.slice(0, -1);
+      h.future = [...h.future, h.current];
+      h.at = 0;
+      restore(back);
+    },
+    redo: () => {
+      const h = hist.current;
+      const next = h.future[h.future.length - 1];
+      if (next === undefined) return;
+      h.future = h.future.slice(0, -1);
+      h.past = [...h.past, h.current];
+      h.at = 0;
+      restore(next);
+    },
+  };
 
   const overlays = overlayFile.data?.overlays ?? [];
   /**
@@ -390,7 +462,12 @@ export default function EditorSection(props: SectionProps) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.target as HTMLElement).closest?.("input, textarea, select, button, [contenteditable=true]")) return;
-      if (event.code === "Space") {
+      const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y")) {
+        event.preventDefault();
+        if (key === "y" || event.shiftKey) history.redo();
+        else history.undo();
+      } else if (event.code === "Space") {
         event.preventDefault();
         togglePlay();
       } else if ((event.key === "Delete" || event.key === "Backspace") && selOverlay) {
@@ -586,6 +663,18 @@ export default function EditorSection(props: SectionProps) {
     target.addEventListener("pointerup", stop);
   }
 
+  /** Seconds that blocks stick to: the start, the end, the playhead, the ends of the overlays (except `skip`) and, unless `clipEdges` is false, of the clips. */
+  const snapPoints = (skip?: string, clipEdges = true) => [0, total, time, ...overlays.filter((item) => item.id !== skip).flatMap((item) => [item.start, item.end]), ...(clipEdges ? clips.flatMap((item) => [item.start, item.start + item.seconds]) : [])];
+  /** The change (seconds) that puts one of `edges` on the nearest snap point within 8 pixels; 0 when snapping is off or nothing is near. */
+  const snapDelta = (edges: number[], skip?: string, clipEdges = true) => {
+    if (!snapOn) return 0;
+    const points = snapPoints(skip, clipEdges);
+    let best = 8 / px;
+    let delta = 0;
+    for (const edge of edges) for (const point of points) if (Math.abs(point - edge) < Math.abs(best)) { best = Math.abs(point - edge); delta = point - edge; }
+    return delta;
+  };
+
   /** The row of each overlay in the P1 lane: overlays that overlap in time are put one under the other. */
   const overlayRows = (() => {
     const ends: number[] = [];
@@ -647,7 +736,7 @@ export default function EditorSection(props: SectionProps) {
                   if (grip) {
                     // The right edge: shorter = a trim; longer than the file = a longer scene (the rest is empty until it is made again).
                     dragBlock(event, 3, (dx) => {
-                      const wanted = Math.max(0.5, round(from.length + dx / px));
+                      const wanted = Math.max(0.5, round(from.length + dx / px + snapDelta([item.start + from.length + dx / px], undefined, false)));
                       if (wanted <= avail + 0.05) {
                         setLength(item.scene.id, null);
                         setTrim(item, { start: item.trimStart, length: Math.min(wanted, avail) });
@@ -982,6 +1071,15 @@ export default function EditorSection(props: SectionProps) {
         </button>
         <span className="muted ed-state">{current ? `만드는 중 ${percent}%${props.jobs.pending > 0 ? ` · 대기 ${props.jobs.pending}` : ""}` : work.working ? "준비 중..." : ""}</span>
         <span className="ed-zoom">
+          <button type="button" aria-label="실행 취소" title="실행 취소 (Ctrl+Z)" disabled={!history.canUndo} onClick={history.undo}>
+            <Undo2 size={15} />
+          </button>
+          <button type="button" aria-label="다시 실행" title="다시 실행 (Ctrl+Y)" disabled={!history.canRedo} onClick={history.redo}>
+            <Redo2 size={15} />
+          </button>
+          <button type="button" className={`ed-snap ${snapOn ? "on" : ""}`} aria-pressed={snapOn} title="켜 두면 끄는 블록이 재생선과 다른 블록의 끝에 달라붙습니다." onClick={() => setSnapOn(!snapOn)}>
+            <Magnet size={14} /> 스냅
+          </button>
           <button type="button" aria-label="축소" title="축소" onClick={() => setPxPerSecond((v) => Math.max(10, v - 10))}>
             <ZoomOut size={15} />
           </button>
@@ -995,7 +1093,7 @@ export default function EditorSection(props: SectionProps) {
         </span>
         <span className="ed-applybar">
           <button type="button" className="ed-act" disabled={!draft || applying} title="바꾼 것을 버리고 저장된 상태로 돌아갑니다" onClick={revertDraft}>
-            <Undo2 size={14} /> 되돌리기
+            <Undo2 size={14} /> 모두 되돌리기
           </button>
           <button type="button" className="ed-act ed-apply" disabled={!draft || applying} title={draft ? "영상 길이·순서·쓰는 부분과 오버레이의 변경을 저장합니다. 이어 붙이기와 내보내기에는 저장된 것만 반영됩니다." : "바꾼 것이 없습니다"} onClick={() => void applyDraft()}>
             <Check size={14} /> {applying ? "적용 중..." : "적용"}
@@ -1035,9 +1133,9 @@ export default function EditorSection(props: SectionProps) {
                   const round = (n: number) => Math.round(n * 10) / 10;
                   dragBlock(event, 3, (dx) => {
                     const dt = dx / px;
-                    if (grip) patchOverlay(item.id, { end: round(Math.max(from.start + 0.1, from.end + dt)) });
+                    if (grip) patchOverlay(item.id, { end: round(Math.max(from.start + 0.1, from.end + dt + snapDelta([from.end + dt], item.id))) });
                     else {
-                      const shift = Math.max(-from.start, round(dt));
+                      const shift = Math.max(-from.start, round(dt + snapDelta([from.start + dt, from.end + dt], item.id)));
                       patchOverlay(item.id, { start: round(from.start + shift), end: round(from.end + shift) });
                     }
                   }, () => setOverlayOpen(true));
@@ -1065,9 +1163,10 @@ export default function EditorSection(props: SectionProps) {
             blocks(
               (item) => {
                 const entry = CAMERAS.find((candidate) => candidate.id === opts[item.scene.id]?.camera);
-                return entry ? (
-                  <span className="ed-camicon" {...bindBubble(<><b>{entry.label}</b><span>{entry.phrase}</span></>)}>
-                    <CameraIcon id={entry.id} size={20} />
+                const phrase = cameraPhrase(opts[item.scene.id]);
+                return phrase ? (
+                  <span className="ed-camicon" {...bindBubble(<><b>{entry?.label ?? "카메라"}</b><span>{phrase}</span></>)}>
+                    {entry ? <CameraIcon id={entry.id} size={20} /> : <Camera size={20} aria-hidden />}
                   </span>
                 ) : null;
               },
@@ -1185,7 +1284,17 @@ export default function EditorSection(props: SectionProps) {
         />
       )}
       {bubble}
-      {editingCamera && <CameraDialog title={`${clip.scene.id} 카메라`} value={opts[clip.scene.id]?.camera} onChange={(id) => setOpt(clip.scene.id, { camera: id })} onClose={() => setEditingCamera(false)} />}
+      {editingCamera && (
+        <CameraDialog
+          title={`${clip.scene.id} 카메라`}
+          value={opts[clip.scene.id] ?? {}}
+          onChange={(patch) => setOpt(clip.scene.id, patch)}
+          presets={presetFile.data?.presets ?? []}
+          onSavePreset={(name, setting) => void presetFile.save({ presets: [...(presetFile.data?.presets ?? []), { id: `p-${Date.now()}`, name, setting }] })}
+          onDeletePreset={(id) => void presetFile.save({ presets: (presetFile.data?.presets ?? []).filter((preset) => preset.id !== id) })}
+          onClose={() => setEditingCamera(false)}
+        />
+      )}
       {editingPrompt && (
         <ClipPromptDialog
           title={`${clip.scene.id} 프롬프트`}
