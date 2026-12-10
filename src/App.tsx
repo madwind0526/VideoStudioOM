@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Clapperboard, Database, FileText, Film, FolderOpen, Heart, Image as ImageIcon, Library, Moon, Plus, Settings as SettingsIcon, Sparkles, Sun, Trash2, Wrench, type LucideIcon } from "lucide-react";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, mediaUrl, type ProjectSettingsView, type ProjectSummary } from "./api";
 import { BRAND } from "./brand";
 import Logo from "./components/Logo";
@@ -148,6 +148,8 @@ export default function App() {
   const [upscaling, setUpscaling] = useState<{ id: string; path: string } | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [projectView, setProjectView] = useState<ProjectSettingsView | null>(null);
+  // The project the settings in `projectView` were loaded for.
+  const viewOf = useRef<string | null>(null);
   const [message, setMessage] = useState("준비됨");
   // Pressing the refresh icon beside a make screen's title remounts that screen (the counter is part of its key).
   const [resets, setResets] = useState(0);
@@ -212,9 +214,16 @@ export default function App() {
       setProjectView(null);
       return;
     }
+    // Another project was opened: the settings of the one before must not show while these load (they would name the wrong video way).
+    if (viewOf.current !== currentId) setProjectView(null);
+    viewOf.current = currentId;
+    let alive = true;
     api<ProjectSettingsView>("GET", `/api/projects/${encodeURIComponent(currentId)}/settings`)
-      .then(setProjectView)
-      .catch(() => setProjectView(null));
+      .then((view) => alive && setProjectView(view))
+      .catch(() => alive && setProjectView(null));
+    return () => {
+      alive = false;
+    };
   }, [currentId, refreshKey]);
 
   const go = (next: Route) => {

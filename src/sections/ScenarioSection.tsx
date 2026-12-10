@@ -105,11 +105,11 @@ export default function ScenarioSection(props: SectionProps) {
     const refs = bible?.refs;
     if (!refs || scenes.length === 0 || !settings || projectModeOf(settings.defaults) !== "fl2v") return;
     const has = (path: string | undefined) => path !== undefined && images.some((file) => file.path === path);
-    const moves: { from: string; to: string }[] = [];
+    const moves: { from: string; to: string; copy: boolean }[] = [];
     const firstSlot = firstImagePath(0);
     const lastSlot = lastImagePath(scenes, projectOpts(opts.data, settings.defaults), scenes.length - 1);
-    if (refs.first && has(refs.first) && !has(firstSlot)) moves.push({ from: refs.first, to: firstSlot });
-    if (refs.last && has(refs.last) && !has(lastSlot)) moves.push({ from: refs.last, to: lastSlot });
+    if (refs.first && has(refs.first) && !has(firstSlot)) moves.push({ from: refs.first, to: firstSlot, copy: true });
+    if (refs.last && has(refs.last) && !has(lastSlot)) moves.push({ from: refs.last, to: lastSlot, copy: true });
     if (moves.length > 0) arrangePictures(project.id, { moves, clips: [] }).then(() => props.onJobsChanged()).catch(() => undefined);
   }, [bible?.refs?.first, bible?.refs?.last, scenes.length, images.length]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The scene options with the way clips are made (the project's video mode, chosen on the start page) filled in. */

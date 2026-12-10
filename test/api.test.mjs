@@ -174,6 +174,10 @@ test("arranging pictures: a picture follows its scene, the one that stood there 
       // 2-1 was emptied (its picture stands at 3-1 and 2-2), 1-1 stayed where it was
       assert.deepEqual(names.filter((name) => !name.includes("versions")).sort(), ["assets/images/1-1.png", "assets/images/2-2.png", "assets/images/3-1.png"]);
       assert.equal((await call("POST", `/api/projects/${id}/arrange`, { moves: [{ from: "assets/images/../x.png", to: "assets/images/1-1.png" }] })).status, 400);
+      // a copy leaves its source in place (a reference picture put on a slot stays a reference picture)
+      const copied = await call("POST", `/api/projects/${id}/arrange`, { moves: [{ from: "assets/images/1-1.png", to: "assets/images/4-1.png", copy: true }], clips: [] });
+      assert.equal(copied.body.copied, 1);
+      assert.ok((await readFile(at("1-1.png"))).length > 0 && (await readFile(at("4-1.png"))).length === (await readFile(at("1-1.png"))).length);
     } finally {
       await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }

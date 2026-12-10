@@ -109,14 +109,14 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
     try {
       const own = which === "first" ? FIRST_FILE : LAST_FILE;
       // A picture of the project is copied as it is; one from this PC is cut to the picture size.
-      if (inProject) await arrangePictures(project.id, { moves: [{ from, to: own }], clips: [] });
+      if (inProject) await arrangePictures(project.id, { moves: [{ from, to: own, copy: true }], clips: [] });
       else await importPicture(project.id, from, own, imageSize);
       setRefs({ [which]: own });
       const scenes = (plan?.scenes ?? []) as Parameters<typeof lastImagePath>[0];
       if (scenes.length > 0) {
         const opts = projectOpts(optsFile, view?.effective.defaults);
         const to = which === "first" ? firstImagePath(0) : lastImagePath(scenes, opts, scenes.length - 1);
-        await arrangePictures(project.id, { moves: [{ from: own, to }], clips: [] });
+        await arrangePictures(project.id, { moves: [{ from: own, to, copy: true }], clips: [] });
       }
       notify(`${which === "first" ? "첫" : "끝"} 이미지를 넣었습니다.`);
       onJobsChanged();

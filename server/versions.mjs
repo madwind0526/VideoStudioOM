@@ -96,7 +96,7 @@ export function createVersionStore({ projectDir, mutex, readAssets, updateAssets
 
     /**
      * Puts the first/last pictures of the scenes where the scene list now wants them (the names follow the clip numbers).
-     * `moves` are [{ from, to }]: `to` gets a copy of `from` (same time stamp, so clips are not marked out of date); `from` null only
+     * `moves` are [{ from, to, copy? }]: `to` gets a copy of `from` (with `copy: true` the source is left alone) (same time stamp, so clips are not marked out of date); `from` null only
      * empties the spot, `to` null only puts `from` aside; from === to stays untouched. Whatever stood at a spot is put into
      * assets/versions first, so nothing is deleted. `clips` are [{ clip, first, last }]: the pictures the made clips are recorded with.
      * shortcut: the version history of a picture that is put aside is dropped (its files stay), when it matters keep the entry under the archive name.
@@ -108,7 +108,8 @@ export function createVersionStore({ projectDir, mutex, readAssets, updateAssets
       if (!Array.isArray(clips) || clips.length > 200 || clips.some((item) => !/^assets\/video\/[\p{L}\p{N}._-]+\.mp4$/u.test(item?.clip) || bad(item.first) || bad(item.last))) throw new HttpError(400, "영상 기록 목록이 올바르지 않습니다.");
       return locked(id, async (dir, manifest) => {
         const keep = new Set(moves.filter((move) => move.from && move.from === move.to).map((move) => move.to));
-        const spots = [...new Set(moves.flatMap((move) => [move.from, move.to]).filter((rel) => rel && !keep.has(rel)))];
+        // A move with `copy: true` only copies: its source stays where it is (a reference picture put on a slot must not disappear).
+        const spots = [...new Set(moves.flatMap((move) => [move.copy === true ? null : move.from, move.to]).filter((rel) => rel && !keep.has(rel)))];
         const stamp = Date.now().toString(36);
         const aside = new Map();
         await mkdir(path.join(dir, "assets", "versions"), { recursive: true });
