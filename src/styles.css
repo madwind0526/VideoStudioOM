@@ -3968,3 +3968,11 @@ button.scene-slot:hover .slot-thumb {
 .audio-player input.ap-volume { width: 80px; flex: none; background: var(--border); }
 .audio-player .ap-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #f5a524; pointer-events: none; }
 .audio-player .ap-here { padding: 0 10px; border: 1px solid var(--border); font-size: 12px; white-space: nowrap; }
+
+/* Nothing in the left column may run under the pictures at the right: its parts shrink (long file names are cut with …) and wrap. */
+.mode-ref-main, .mode-ref-main .field, .mode-ref-main .row { min-width: 0; }
+.mode-ref-main select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.mode-ref-main .row > select { flex: 1 1 160px; }
+.mode-ref .audio-player { flex-wrap: wrap; min-width: 0; }
+.mode-ref .audio-player .ap-seek { flex: 1 1 160px; }
+.mode-ref-pics { min-width: 0; }
