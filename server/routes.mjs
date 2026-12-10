@@ -499,7 +499,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
       seen = { first: looked[wanted[0]], last: looked[wanted[1]], refs: refPaths.map((rel) => looked[rel]), video: clip[refVideo] };
     }
     const prompt = await withPromptLog(projects, body.project, `prompt-${body.target}`, askWith((await settings.get()).llm), (ask) =>
-      makePrompt({ target: body.target, mode: body.mode, imageModel: typeof body.imageModel === "string" ? body.imageModel.slice(0, 60) : undefined, text: body.text, duration: body.duration, title: detail.title, refs, bible: bibleText, sheetSystem, firstPrompt: typeof body.first === "string" ? recipeOf(body.first) : undefined, lastPrompt: typeof body.last === "string" ? recipeOf(body.last) : undefined, seen }, ask),
+      makePrompt({ target: body.target, mode: body.mode, imageModel: typeof body.imageModel === "string" ? body.imageModel.slice(0, 60) : undefined, text: body.text, duration: body.duration, title: detail.title, refs, bible: bibleText, sheetSystem, continues: body.continues === true, firstPrompt: typeof body.first === "string" ? recipeOf(body.first) : undefined, lastPrompt: typeof body.last === "string" ? recipeOf(body.last) : undefined, seen }, ask),
     );
     sendJson(res, 200, { prompt });
     return true;

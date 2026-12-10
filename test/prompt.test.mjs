@@ -147,3 +147,14 @@ test("the character-sheet system prompt comes from the setting; empty means the 
   assert.equal(seen, await defaultSheetPrompt());
   assert.match(seen, /CHARACTER REFERENCE SHEET/);
 });
+
+test("video prompt: a clip that continues the previous one is told to open on the same shot", async () => {
+  const userOf = async (continues) => {
+    let seen = "";
+    await makePrompt({ target: "video", mode: "i2v", text: "x", duration: 5, continues }, async (_system, user) => ((seen = user), `Sure!
+${H3_OK}`));
+    return seen;
+  };
+  assert.match(await userOf(true), /CONTINUATION/);
+  assert.doesNotMatch(await userOf(false), /CONTINUATION/);
+});

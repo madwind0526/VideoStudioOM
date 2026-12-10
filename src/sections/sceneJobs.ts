@@ -219,7 +219,10 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
       const sound = modeOf(opts, scene) === "s2v";
       // S2V: the spoken audio of the scene (the whole file; no spoken audio, no clip). The music is not used.
       const speech = sound ? dialogueOf(opts, scene, audio) : undefined;
-      if ((own ? hasImage(first) : previous) && (!sound || speech)) recipe = { kind: sound ? "s2v" : "i2v", prompt, ...(own ? { first } : { continuedFrom: previous }), duration: seconds, source: scene.id, loras, ...(sound ? { audio: speech } : guide) };
+      // A chained speech clip also gets the pictures of its people, so the face is anchored again in every clip (the last frame alone drifts to another person).
+      const people = sound && !own && previous && speech ? refsOfScene({ bible, images, opts }, scene) : [];
+      if (people.length > 0) recipe = { kind: "r2v", prompt, refs: people, duration: seconds, source: scene.id, loras, audio: speech, refRoles: people.map((path) => roleOf(opts?.[scene.id], bible, path)), continuedFrom: previous };
+      else if ((own ? hasImage(first) : previous) && (!sound || speech)) recipe = { kind: sound ? "s2v" : "i2v", prompt, ...(own ? { first } : { continuedFrom: previous }), duration: seconds, source: scene.id, loras, ...(sound ? { audio: speech } : guide) };
     }
     if (!recipe) return;
     const item = makeItem(settings, recipe, output);

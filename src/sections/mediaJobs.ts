@@ -363,7 +363,7 @@ export async function startItems(projectId: string, items: MakeItem[]): Promise<
 }
 
 /** Asks the LLM to write a model-ready prompt (Krea 2 for images, MiniMax H3 for video, English for sound effects). */
-export async function makePrompt(projectId: string, body: { target: "image" | "video" | "sfx" | "sheet"; mode?: string; imageModel?: string; text: string; duration?: number; hasAudio?: boolean; first?: string; last?: string; refs?: string[]; refPaths?: string[]; refVideo?: string }): Promise<string> {
+export async function makePrompt(projectId: string, body: { target: "image" | "video" | "sfx" | "sheet"; mode?: string; imageModel?: string; text: string; duration?: number; hasAudio?: boolean; first?: string; last?: string; refs?: string[]; refPaths?: string[]; refVideo?: string; continues?: boolean }): Promise<string> {
   const { prompt } = await api<{ prompt: string }>("POST", "/api/prompt", { project: projectId, ...body });
   return prompt;
 }
@@ -420,7 +420,7 @@ export async function refineItem(projectId: string, settings: Settings, item: Ma
   const recipe = item.record;
   const target = recipe.kind === "image" ? "image" : recipe.kind === "t2v" || recipe.kind === "fl2v" || recipe.kind === "i2v" || recipe.kind === "s2v" || recipe.kind === "r2v" ? "video" : recipe.kind === "sfx" && /[^\x00-\x7F]/.test(recipe.prompt) ? "sfx" : null;
   if (!target) return item;
-  const prompt = await makePrompt(projectId, { target, mode: recipe.kind, text: recipe.prompt, duration: recipe.duration, first: recipe.first ?? recipe.continuedFrom, last: recipe.last, refs: recipe.refs && describeRef ? recipe.refs.map((path, i) => withRole(describeRef(path), recipe.refRoles?.[i])) : undefined, refPaths: recipe.refs, refVideo: recipe.refVideo });
+  const prompt = await makePrompt(projectId, { target, mode: recipe.kind, text: recipe.prompt, duration: recipe.duration, first: recipe.first ?? recipe.continuedFrom, last: recipe.last, refs: recipe.refs && describeRef ? recipe.refs.map((path, i) => withRole(describeRef(path), recipe.refRoles?.[i])) : undefined, refPaths: recipe.refs, refVideo: recipe.refVideo, continues: Boolean(recipe.continuedFrom) });
   const next = makeItem(settings, { ...recipe, prompt, idea: recipe.prompt }, String(item.inputs.output_path));
   return typeof next === "string" ? item : next;
 }

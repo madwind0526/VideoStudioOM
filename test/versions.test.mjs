@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -68,3 +68,28 @@ async function mkdirVersions(dir) {
   const { mkdir } = await import("node:fs/promises");
   await mkdir(path.join(dir, "assets", "versions"), { recursive: true });
 }
+
+test("the saved motion of a clip (.latent) moves with the clip file when another version is chosen", async () => {
+  const { root, store, cleanup } = await setup();
+  try {
+    const { id } = await store.create("demo");
+    const dir = path.join(root, id);
+    await mkdirVersions(dir);
+    await mkdir(path.join(dir, "assets", "video"), { recursive: true });
+    await writeFile(path.join(dir, "assets", "video", "clip.mp4"), "old");
+    await writeFile(path.join(dir, "assets", "video", "clip.latent"), "old-latent");
+    await store.setAssetRecord(id, "assets/video/clip.mp4", { kind: "r2v", prompt: "old" });
+    await writeFile(path.join(dir, "assets", "versions", "clip-2.mp4"), "new");
+    await writeFile(path.join(dir, "assets", "versions", "clip-2.latent"), "new-latent");
+    await writeFile(path.join(dir, "assets", "versions", "clip-2.latent-lo"), "new-lo");
+    await store.addVersion(id, "assets/video/clip.mp4", { file: "assets/versions/clip-2.mp4", record: { kind: "r2v", prompt: "new" } });
+    const entry = await store.selectVersion(id, "assets/video/clip.mp4", "v2");
+    assert.equal(await readFile(path.join(dir, "assets", "video", "clip.mp4"), "utf8"), "new");
+    assert.equal(await readFile(path.join(dir, "assets", "video", "clip.latent"), "utf8"), "new-latent", "the new clip has its own motion next to it");
+    assert.equal(await readFile(path.join(dir, "assets", "video", "clip.latent-lo"), "utf8"), "new-lo");
+    const archived = entry.versions.find((item) => item.id === "v1").file;
+    assert.equal(await readFile(path.join(dir, archived.replace(/\.mp4$/, ".latent")), "utf8"), "old-latent", "the old clip keeps its motion with it");
+  } finally {
+    await cleanup();
+  }
+});

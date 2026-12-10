@@ -26,6 +26,11 @@ export async function readVersions(dir) {
  * live in assets/versions/ and are never deleted. Choosing a version swaps the two files, so a choice can be undone later.
  * `readAssets`/`updateAssets` give access to studio/assets.json (how each file was made); `mutex` serialises writes.
  */
+/** Files that sit next to a clip and belong to it: the saved motion of a clip (see h3_reference_video). */
+const SIDECARS = [".latent", ".latent-lo"];
+const withoutExt = (file) => file.slice(0, file.length - path.extname(file).length);
+const moveIfThere = (from, to) => rename(from, to).catch((error) => (error?.code === "ENOENT" ? undefined : Promise.reject(error)));
+
 export function createVersionStore({ projectDir, mutex, readAssets, updateAssets, checkAssetPath }) {
   async function locked(id, work) {
     const dir = await projectDir(id);
@@ -174,6 +179,12 @@ export function createVersionStore({ projectDir, mutex, readAssets, updateAssets
         const [mainPath, archivePath, chosenPath] = await Promise.all([main, archive, chosen.file].map((rel_) => resolveInside(dir, rel_)));
         await rename(mainPath, archivePath);
         await rename(chosenPath, mainPath);
+        // The saved motion (<clip>.latent and .latent-lo, see h3_reference_video) belongs to the clip file: it moves with it, or the clip after this one
+        // would find nothing next to the file it continues from and quietly fall back to the single last picture.
+        for (const suffix of SIDECARS) {
+          await moveIfThere(withoutExt(mainPath) + suffix, withoutExt(archivePath) + suffix);
+          await moveIfThere(withoutExt(chosenPath) + suffix, withoutExt(mainPath) + suffix);
+        }
         await updateAssets(dir, (records) => {
           delete records[chosen.file];
           if (current.record) records[archive] = current.record;
