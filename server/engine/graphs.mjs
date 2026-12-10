@@ -543,7 +543,8 @@ export function h3RefGraph({ prompt, width = 736, height = 416, seconds = 5, ste
   // The song gets its own guide node, the way the image-to-video graph pins it; one node for picture and sound did not lip-sync.
   if (guideAudio) {
     wf[61] = { class_type: "LoadAudio", inputs: { audio: guideAudio } };
-    wf[62] = { class_type: "MiniMaxH3AddGuide", inputs: { positive, latent: ["6", 1], frame_idx: 0, audio_vae: ["4", 0], audio: ["61", 0] } };
+    // After motion continuation the first frames are the pinned ones of the clip before (cut off again at the end): the sound starts after them, or the mouth would run ahead of it (as in h3Graph).
+    wf[62] = { class_type: "MiniMaxH3AddGuide", inputs: { positive, latent: ["6", 1], frame_idx: motion ? (motion.length ?? 39) : 0, audio_vae: ["4", 0], audio: ["61", 0] } };
     positive = ["62", 0];
   }
   const unpinned = positive;

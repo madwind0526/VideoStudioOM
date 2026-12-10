@@ -908,3 +908,12 @@ test("edit graphs: LoRAs of the screen are chained after the model's own", () =>
   assert.deepEqual(flux[6].inputs.model, ["9201", 0]);
   assert.deepEqual(flux2EditGraph({ images: ["a.png"], prompt: "p", seed: 1, models: { unet: "u", clip: "c", vae: "v" } })[6].inputs.model, ["1", 0]);
 });
+
+test("a lip sync clip that continues the clip before starts its song piece after the pinned frames", () => {
+  const motion = { video: "prev.mp4", total: 124, latent: "C:/x/prev.safetensors" };
+  const withMotion = h3RefGraph({ prompt: "p", seed: 1, model: "turbo", images: ["a.png"], guideAudio: "g.wav", motion });
+  assert.equal(withMotion[62].inputs.frame_idx, 39, "the sound starts after the 39 pinned frames (they are cut off again)");
+  const first = h3RefGraph({ prompt: "p", seed: 1, model: "turbo", images: ["a.png"], guideAudio: "g.wav" });
+  assert.equal(first[62].inputs.frame_idx, 0, "the first clip has nothing pinned: the sound starts at once");
+  assert.equal(h3RefGraph({ prompt: "p", seed: 1, model: "turbo", images: ["a.png"], guideAudio: "g.wav", motion: { ...motion, length: 25 } })[62].inputs.frame_idx, 25);
+});
