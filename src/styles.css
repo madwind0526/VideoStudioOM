@@ -3941,3 +3941,15 @@ button.scene-slot:hover .slot-thumb {
 .image-chooser button:hover { border-color: var(--primary); }
 .image-chooser img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--muted); display: block; }
 .image-chooser span { padding: 0 4px 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Reference tab, references of the video way: the words and buttons at the left, the pictures large at the right. */
+.mode-ref { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(0, 1.3fr); gap: 28px; align-items: start; }
+.mode-ref.single { grid-template-columns: minmax(0, 1fr); }
+.mode-ref-main { display: grid; gap: 14px; min-width: 0; }
+.mode-ref-pics { display: flex; flex-wrap: wrap; gap: 16px; align-content: flex-start; }
+.ref-big { width: 220px; margin: 0; display: grid; gap: 6px; }
+.ref-big-box { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; background: #000; border: 1px solid var(--border); overflow: hidden; }
+.ref-big-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ref-big-box button { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: #000a; color: #fff; cursor: pointer; }
+.ref-big figcaption { font-size: 12px; color: var(--muted-fg); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1000px) { .mode-ref { grid-template-columns: minmax(0, 1fr); } }

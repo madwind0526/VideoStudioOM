@@ -3,7 +3,7 @@ import { useState } from "react";
 import { firstImagePath, lastImagePath, projectOpts } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
 import { api, ApiError, mediaUrl, type MediaFile } from "../api";
-import type { Bible, ProjectRefs } from "../bible";
+import { sheetPath, type Bible, type ProjectRefs } from "../bible";
 import FileNavigator from "../components/FileNavigator";
 import ImageChooser from "../components/ImageChooser";
 import { useJsonFile } from "../useFile";
@@ -26,15 +26,17 @@ interface PickerProps {
   onChange: (paths: string[]) => void;
   notify: (text: string) => void;
   onImported?: () => void;
+  /** The chosen pictures are shown elsewhere (large, beside the buttons): leave the small chips out. */
+  hideChips?: boolean;
 }
 
 /** Pictures of a reference: the chosen ones as chips, a button to bring one from this PC, and a list of the project's pictures. */
-export function PicturePicker({ projectId, images, value, max, onChange, notify, onImported }: PickerProps) {
+export function PicturePicker({ projectId, images, value, max, onChange, notify, onImported, hideChips }: PickerProps) {
   const [browsing, setBrowsing] = useState(false);
   const [choosing, setChoosing] = useState(false);
   return (
     <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-      {value.map((path) => (
+      {!hideChips && value.map((path) => (
         <span key={path} className="photo-chip">
           <img src={mediaUrl(projectId, path, images.find((image) => image.path === path)?.mtimeMs)} alt="" />
           <button type="button" aria-label="빼기" title="빼기 (파일은 그대로)" onClick={() => onChange(value.filter((item) => item !== path))}>
@@ -142,6 +144,22 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
 
   const soundLabel = mode === "lipsync" ? "음악 (입 모양을 맞출 노래)" : "배경 오디오 (완성본에 깔리는 음악이나 소리)";
   const dialogues = audio.filter((file) => file.path.startsWith("assets/audio/") && file.path !== "assets/audio/narration.wav" && file.path !== songFile);
+  /** The pictures of this video way shown large beside the buttons. */
+  const has = (path: string | undefined): path is string => path !== undefined && images.some((image) => image.path === path);
+  const pictures: { key: string; path?: string; label: string; remove?: () => void }[] =
+    mode === "fl2v"
+      ? [
+          { key: "first", path: refs.first, label: "F 첫 이미지" },
+          { key: "last", path: refs.last, label: "L 끝 이미지" },
+        ]
+      : mode === "i2v"
+        ? (refs.common ?? []).map((path) => ({ key: path, path, label: "공통 참고", remove: () => setRefs({ common: (refs.common ?? []).filter((item) => item !== path) }) }))
+        : mode === "r2v"
+          ? [
+              ...bible.characters.flatMap((character) => [sheetPath(character), ...(character.photos ?? [])].filter(has).map((path) => ({ key: path, path, label: character.name || "인물" }))),
+              ...[...bible.places, ...(bible.props ?? []), ...(bible.poses ?? [])].filter((item) => has(item.image)).map((item) => ({ key: item.image as string, path: item.image, label: item.name || "이미지" })),
+            ]
+          : [];
   const songs = audio.filter((file) => file.path.startsWith("assets/music/") || file.path.startsWith("assets/audio/"));
 
   return (
@@ -151,30 +169,29 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
       </h3>
       <p className="hint">영상 방식은 제목 탭에서 정했고 바꿀 수 없습니다. 이 방식이 쓰는 레퍼런스만 아래에 나옵니다.</p>
 
+      <div className={`mode-ref ${pictures.length === 0 ? "single" : ""}`}>
+        <div className="mode-ref-main">
       {mode === "fl2v" && (
         <div className="field wide">
           <span className="hint">전체 영상의 첫 이미지(F)와 끝 이미지(L). 첫 이미지는 첫 장면의 시작, 끝 이미지는 마지막 장면의 끝이 됩니다. 가운데 장면의 그림은 시나리오 뒤에 장면별로 만들거나 넣습니다.</span>
-          <div className="row" style={{ gap: 24, flexWrap: "wrap" }}>
-            {(["first", "last"] as const).map((which) => (
-              <div key={which} style={{ display: "grid", gap: 6 }}>
-                <b>{which === "first" ? "F 첫 이미지" : "L 끝 이미지"}</b>
-                {refs[which] ? <img className="ref-end" src={mediaUrl(project.id, refs[which] as string, images.find((image) => image.path === refs[which])?.mtimeMs)} alt="" /> : <div className="sheet-thumb empty" style={{ width: 160, height: 100 }}>없음</div>}
-                <button className="btn" type="button" disabled={placing !== null} onClick={() => setEndFrom(which)}>
-                  <ImagePlus size={15} /> {refs[which] ? "다른 이미지로 (내 PC)" : "이미지 넣기 (내 PC)"}
-                </button>
-                <button className="btn" type="button" disabled={placing !== null} onClick={() => setEndFromProject(which)}>
-                  <FolderOpen size={15} /> 작업 파일에서 고르기
-                </button>
-              </div>
-            ))}
-          </div>
+          {(["first", "last"] as const).map((which) => (
+            <div key={which} className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <b style={{ minWidth: 96 }}>{which === "first" ? "F 첫 이미지" : "L 끝 이미지"}</b>
+              <button className="btn" type="button" disabled={placing !== null} onClick={() => setEndFrom(which)}>
+                <ImagePlus size={15} /> {refs[which] ? "다른 이미지로 (내 PC)" : "이미지 넣기 (내 PC)"}
+              </button>
+              <button className="btn" type="button" disabled={placing !== null} onClick={() => setEndFromProject(which)}>
+                <FolderOpen size={15} /> 작업 파일에서 고르기
+              </button>
+            </div>
+          ))}
         </div>
       )}
 
       {mode === "i2v" && (
         <div className="field wide">
           <span className="hint">모든 장면의 첫 이미지를 만들 때 공통으로 참고하는 이미지 (인물이나 분위기, 최대 3장)</span>
-          <PicturePicker projectId={project.id} images={images} value={refs.common ?? []} max={3} onChange={(paths) => setRefs({ common: paths })} notify={notify} onImported={onJobsChanged} />
+          <PicturePicker projectId={project.id} images={images} value={refs.common ?? []} max={3} hideChips onChange={(paths) => setRefs({ common: paths })} notify={notify} onImported={onJobsChanged} />
         </div>
       )}
 
@@ -246,6 +263,25 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
             오디오 가져오기
           </button>
         </div>
+      </div>
+        </div>
+        {pictures.length > 0 && (
+          <div className="mode-ref-pics" aria-label="등록한 이미지">
+            {pictures.map((picture) => (
+              <figure key={picture.key} className="ref-big">
+                <div className="ref-big-box">
+                  {picture.path ? <img src={mediaUrl(project.id, picture.path, images.find((image) => image.path === picture.path)?.mtimeMs)} alt={picture.label} /> : <span className="muted">없음</span>}
+                  {picture.remove && (
+                    <button type="button" aria-label="빼기" title="빼기 (파일은 그대로)" onClick={picture.remove}>
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+                <figcaption>{picture.label}</figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
       </div>
 
       {endFrom && (
