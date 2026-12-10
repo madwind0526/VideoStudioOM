@@ -3987,3 +3987,14 @@ button.scene-slot:hover .slot-thumb {
 .mode-ref-main .song-row { padding-right: 13px; }
 .audio-player .ap-here { margin-left: auto; }
 .section > h3.sub-head { margin: 30px 0 10px; }
+
+/* Editor input panel: two equal columns that cannot be pushed wider; a square black box per picture, one line for each name (cut with ...), the role boxes all of one size. */
+.ed-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.ed-inputs li { min-width: 0; }
+.ed-inputs .ed-input { aspect-ratio: 1; overflow: hidden; background: #000; border-radius: 4px; display: grid; place-items: center; }
+.ed-inputs .ed-input img { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.ed-inputs .ed-input.ed-add { background: transparent; }
+.ed-inputs .ed-audio-tile { aspect-ratio: 1; }
+.ed-inputs .ed-tag, .ed-inputs .ed-label-line, .ed-inputs .ed-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.ed-inputs .ed-role { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; min-height: 28px; padding: 0 22px 0 8px; font-size: 11px; text-overflow: ellipsis; }
+.ed-inputs .ed-wide select { box-sizing: border-box; min-width: 0; height: 28px; min-height: 28px; padding: 0 22px 0 8px; text-overflow: ellipsis; }

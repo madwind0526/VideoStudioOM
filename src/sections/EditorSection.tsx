@@ -884,11 +884,11 @@ export default function EditorSection(props: SectionProps) {
                       </span>
                     )}
                     {item.tag && <code className="ed-tag">{item.tag}</code>}
-                    <span>
+                    <span className="ed-label-line" title={item.label}>
                       {item.label}
                       {item.shared ? " ↔" : ""}
                     </span>
-                    {item.name && <span className="ed-name">{item.name}</span>}
+                    {item.name && <span className="ed-name" title={item.name}>{item.name}</span>}
                     {item.role && (
                       <select className="ed-role" value={item.role} disabled={busy} aria-label={`${item.label} 역할`} title="이 이미지를 어디에 쓰는지: 인물(얼굴·머리·체형), 옷, 포즈, 배경 ... 프롬프트 메이커가 역할대로 씁니다." onChange={(e) => setOpt(clip.scene.id, { refRoles: { ...(optsFile.data?.[clip.scene.id]?.refRoles ?? {}), [item.path]: e.target.value } })}>
                         {REF_ROLES.map((role) => (
