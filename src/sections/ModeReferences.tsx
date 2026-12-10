@@ -4,6 +4,7 @@ import { firstImagePath, lastImagePath, projectOpts } from "../../shared/scenes.
 import { resolveSize } from "../../shared/settings.mjs";
 import { api, ApiError, mediaUrl, type MediaFile } from "../api";
 import { sheetPath, type Bible, type ProjectRefs } from "../bible";
+import AudioPlayer from "../components/AudioPlayer";
 import FileNavigator from "../components/FileNavigator";
 import ImageChooser from "../components/ImageChooser";
 import { useJsonFile } from "../useFile";
@@ -200,8 +201,10 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
           <span className="hint">대사 오디오: 영상은 이 소리에 맞춰 입을 움직입니다. 대본 구간마다 만든 음성이 그 장면의 소리가 되고, 가져온 오디오는 편집 탭에서 장면마다 고릅니다.</span>
           {dialogues.map((file) => (
             <div className="row" key={file.path} style={{ gap: 8, alignItems: "center" }}>
-              <span style={{ minWidth: 200 }}>{file.path.replace("assets/audio/", "")}</span>
-              <audio controls preload="none" src={mediaUrl(project.id, file.path, file.mtimeMs)} style={{ height: 32 }} />
+              <span style={{ minWidth: 120 }}>{file.path.replace("assets/audio/", "")}</span>
+              <div style={{ flex: 1 }}>
+                <AudioPlayer src={mediaUrl(project.id, file.path, file.mtimeMs)} />
+              </div>
             </div>
           ))}
           {dialogues.length === 0 && <span className="muted">아직 대사 오디오가 없습니다. 대본에서 만들거나 아래에서 가져오세요.</span>}
@@ -263,6 +266,20 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
             오디오 가져오기
           </button>
         </div>
+        {songFile && (
+          <AudioPlayer
+            src={mediaUrl(project.id, songFile, audio.find((file) => file.path === songFile)?.mtimeMs)}
+            mark={mode === "lipsync" ? Number(view.effective.defaults.songStart) || 0 : undefined}
+            onMarkHere={
+              mode === "lipsync" && onUpdateSettings
+                ? async (seconds) => {
+                    const error = await onUpdateSettings({ set: { defaults: { songStart: seconds } } });
+                    notify(error ?? `영상이 노래의 ${seconds}초부터 시작합니다.`);
+                  }
+                : undefined
+            }
+          />
+        )}
       </div>
         </div>
         {pictures.length > 0 && (

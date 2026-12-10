@@ -3953,3 +3953,18 @@ button.scene-slot:hover .slot-thumb {
 .ref-big-box button { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: #000a; color: #fff; cursor: pointer; }
 .ref-big figcaption { font-size: 12px; color: var(--muted-fg); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1000px) { .mode-ref { grid-template-columns: minmax(0, 1fr); } }
+
+/* Music player (reference tab): the controls of the players of SongYUE2 and MusicAutomation in one row. */
+.audio-player { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.audio-player button { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); cursor: pointer; }
+.audio-player button:hover:not(:disabled) { background: var(--muted); }
+.audio-player .ap-main { width: 34px; height: 34px; border-radius: 50%; background: var(--primary); color: var(--primary-fg); }
+.audio-player .ap-main:hover:not(:disabled) { background: var(--primary); filter: brightness(1.1); }
+.audio-player .ap-time { min-width: 38px; font-size: 12px; color: var(--muted-fg); text-align: center; font-variant-numeric: tabular-nums; }
+.audio-player .ap-seek { position: relative; flex: 1; min-width: 120px; display: grid; }
+.audio-player input[type="range"] { appearance: none; min-height: 0; height: 4px; padding: 0; border: 0; border-radius: 2px; cursor: pointer; margin: 0; outline: 0; }
+.audio-player input[type="range"]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--primary); }
+.audio-player .ap-seek input[type="range"] { width: 100%; }
+.audio-player input.ap-volume { width: 80px; flex: none; background: var(--border); }
+.audio-player .ap-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #f5a524; pointer-events: none; }
+.audio-player .ap-here { padding: 0 10px; border: 1px solid var(--border); font-size: 12px; white-space: nowrap; }
