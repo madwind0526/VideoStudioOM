@@ -3771,7 +3771,8 @@ button.scene-slot:hover .slot-thumb {
 .ed-mv { position: absolute; top: 3px; left: 3px; display: flex; gap: 2px; }
 .ed-mv button { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 3px; background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }
 .ed-mv button:disabled { opacity: 0.3; cursor: default; }
-.ed-audio-tile { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 4px; background: var(--muted); color: var(--muted-fg); }
+.ed-audio-tile { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 4px; border: 0; background: var(--muted); color: var(--muted-fg); cursor: pointer; }
+.ed-audio-tile:hover, .ed-audio-tile[aria-pressed="true"] { color: var(--primary); }
 .ed-info select { max-width: 100%; font-size: 11px; }
 .ed-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
 .ed-tags button { display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--fg); font-size: 11px; cursor: pointer; }

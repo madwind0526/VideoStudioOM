@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
 import { useBubble } from "../components/Bubble";
+import Lightbox from "../components/Lightbox";
+import VideoPlayer from "../components/VideoPlayer";
 import CameraDialog, { type CameraPreset } from "../components/CameraDialog";
 import ClipPromptDialog from "../components/ClipPromptDialog";
 import OverlayDialog from "../components/OverlayDialog";
@@ -162,6 +164,11 @@ export default function EditorSection(props: SectionProps) {
   const [info, setInfo] = useState<{ path: string; width: number | null; height: number | null; fps: number | null; seconds: number | null; codec: string | null } | null>(null);
   // Dialogs: the picture of a slot, the file browser (for a slot or a reference), the prompt of the picked clip.
   const [viewing, setViewing] = useState<string | null>(null);
+  // A reference picture or reference video of the input panel shown large, and the piece of the song of the picked clip while it plays.
+  const [lookAt, setLookAt] = useState<{ kind: "image" | "video"; path: string } | null>(null);
+  const songAudio = useRef<HTMLAudioElement | null>(null);
+  const [songPlaying, setSongPlaying] = useState(false);
+  useEffect(() => () => songAudio.current?.pause(), []);
   const [picking, setPicking] = useState<{ kind: "slot" | "ref" | "video" | "overlay-image" | "overlay-video"; path: string } | null>(null);
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [editingCamera, setEditingCamera] = useState(false);
@@ -550,6 +557,29 @@ export default function EditorSection(props: SectionProps) {
   const refs = refsOfScene({ bible, images, opts }, clip.scene);
   const songFile = view?.effective.defaults.songFile ?? "";
   const song = songFile && usesSong(opts, clip.scene, songFile, charactersIn(bible, clip.scene.description ?? "").length > 0) ? (songRange(clip.scene, clip.seconds, opts) as [number, number]) : null;
+  /** Plays the piece of the song this clip uses (from its start to its end), or stops it. */
+  function playSong(path: string, range: [number, number] | null) {
+    const current = songAudio.current;
+    if (current && !current.paused) {
+      current.pause();
+      return;
+    }
+    const audio = current ?? new Audio();
+    songAudio.current = audio;
+    audio.src = mediaUrl(project.id, path);
+    const [from, length] = range ?? [0, 0];
+    const to = length > 0 ? from + length : Infinity;
+    audio.onloadedmetadata = () => {
+      audio.currentTime = from;
+      void audio.play().catch(() => setSongPlaying(false));
+    };
+    audio.ontimeupdate = () => audio.currentTime >= to && audio.pause();
+    audio.onplay = () => setSongPlaying(true);
+    audio.onpause = () => setSongPlaying(false);
+    audio.onended = () => setSongPlaying(false);
+    if (audio.readyState >= 1) audio.onloadedmetadata?.(new Event("loadedmetadata"));
+    else audio.load();
+  }
   const refVideo = opts[clip.scene.id]?.refVideo ?? clip.recipe?.refVideo;
   const { items: inputs, note: modeNote } = inputsOf(clip, mode, lip, pictures, refs, refVideo, bible, song, speech, (path) => roleOf(opts[clip.scene.id], bible, path));
   const hasRefVideo = clips.some((item) => item.recipe?.refVideo);
@@ -814,16 +844,15 @@ export default function EditorSection(props: SectionProps) {
                 return (
                   <li key={`${item.tag ?? item.label}/${item.path}/${at}`}>
                     {item.kind === "audio" ? (
-                      <span className="ed-input ed-audio-tile">
-                        <Music size={20} />
-                      </span>
+                      <button type="button" className="ed-input ed-audio-tile" title={songPlaying ? "멈추기" : "이 장면에 쓰는 노래 구간 듣기"} aria-label="노래 구간 듣기" aria-pressed={songPlaying} onClick={() => playSong(songFile, song)}>
+                        {songPlaying ? <Pause size={20} /> : <Play size={20} />}
+                      </button>
                     ) : (
                       <button
                         type="button"
                         className="ed-input"
                         title={item.kind === "slot" ? `${item.path.replace("assets/images/", "")}: 눌러서 보기·새로 만들기·파일에서 읽기${item.shared ? " (앞뒤 클립이 함께 쓰는 이미지)" : ""}` : item.path}
-                        disabled={item.kind === "video"}
-                        onClick={() => (item.kind === "slot" ? setViewing(item.path) : undefined)}
+                        onClick={() => (item.kind === "slot" ? setViewing(item.path) : setLookAt({ kind: item.kind === "video" ? "video" : "image", path: item.path }))}
                       >
                         {item.kind === "video" ? <img src={posterUrl(project.id, item.path)} alt={item.label} loading="lazy" /> : file ? <img src={mediaUrl(project.id, item.path, file.mtimeMs)} alt={item.label} loading="lazy" /> : <span className="ed-empty">{making ? "만드는 중" : "없음"}</span>}
                       </button>
@@ -1253,6 +1282,8 @@ export default function EditorSection(props: SectionProps) {
         />
       )}
       {bubble}
+      {lookAt?.kind === "image" && <Lightbox src={mediaUrl(project.id, lookAt.path, images.find((entry) => entry.path === lookAt.path)?.mtimeMs)} alt={lookAt.path} onClose={() => setLookAt(null)} />}
+      {lookAt?.kind === "video" && <VideoPlayer src={mediaUrl(project.id, lookAt.path)} title={lookAt.path} onClose={() => setLookAt(null)} />}
       {editingCamera && (
         <CameraDialog
           title={`${clip.scene.id} 카메라`}
