@@ -79,7 +79,7 @@ export default function UpscaleDialog({ projectId = "", file, jobs = NO_JOBS, no
       try {
         await startItems(projectId, [clip]);
         setOutput(String(clip.inputs.output_path));
-        notify("영상 확대를 시작했습니다. 결과는 같은 프로젝트의 영상 목록에 새 파일로 들어갑니다.");
+        notify(file.path.startsWith("renders/") ? "완성본 확대를 시작했습니다. 결과는 완성본 목록에 새 파일로 들어갑니다." : "영상 확대를 시작했습니다. 결과는 같은 프로젝트의 영상 목록에 새 파일로 들어갑니다.");
         onJobsChanged();
       } catch (e) {
         setError(e instanceof ApiError ? e.message : "확대를 시작하지 못했습니다.");
@@ -115,7 +115,7 @@ export default function UpscaleDialog({ projectId = "", file, jobs = NO_JOBS, no
         </div>
         <div className="modal-body">
           <div className="fields">
-            {kind === "video" && <p className="hint">영상은 RTX 2패스, 업스케일 모델(프레임마다), SeedVR2로 확대합니다. 소리는 그대로 유지됩니다. 모델과 SeedVR2는 가벼운 것부터 무거운 순서입니다.</p>}
+            {kind === "video" && <p className="hint" style={{ gridColumn: "1 / -1" }}>영상은 RTX 2패스, 업스케일 모델(프레임마다), SeedVR2로 확대합니다. 소리는 그대로 유지됩니다. 모델과 SeedVR2는 가벼운 것부터 무거운 순서입니다.</p>}
             <div className="field wide">
               <label htmlFor="up-workflow">1. 확대 워크플로</label>
               <select
@@ -194,7 +194,7 @@ export default function UpscaleDialog({ projectId = "", file, jobs = NO_JOBS, no
                 <div style={{ width: `${state === "done" ? 100 : percent}%`, height: "100%", background: state === "failed" ? "var(--danger, #f87171)" : "var(--accent, #7c6af7)", transition: "width .3s" }} />
               </div>
               {state === "failed" && mine?.error && <p className="error">{mine.error}</p>}
-              {state === "done" && <span className="hint">{kind === "video" ? "같은 프로젝트의 영상 목록에 새 파일로 들어갔습니다." : "이 그림의 새 버전으로 들어갔습니다. 그림 위의 버전 버튼에서 비교하고 고를 수 있습니다."}</span>}
+              {state === "done" && <span className="hint">{kind === "video" ? (file?.path.startsWith("renders/") ? "완성본 목록에 새 파일로 들어갔습니다." : "같은 프로젝트의 영상 목록에 새 파일로 들어갔습니다.") : "이 그림의 새 버전으로 들어갔습니다. 그림 위의 버전 버튼에서 비교하고 고를 수 있습니다."}</span>}
             </div>
           )}
           {error && <p className="error">{error}</p>}

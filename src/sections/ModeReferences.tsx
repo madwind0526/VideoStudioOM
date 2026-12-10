@@ -85,6 +85,30 @@ export function PicturePicker({ projectId, images, value, max, onChange, notify,
   );
 }
 
+/** One picture shown large (a 3:4 black box, the picture whole inside); a click on it (`onOpen`) enlarges it, `onRemove` takes it out of the list. */
+export function BigPicture({ projectId, images, path, label, empty = "없음", onOpen, onRemove }: { projectId: string; images: MediaFile[]; path?: string; label: string; empty?: string; onOpen?: () => void; onRemove?: () => void }) {
+  const picture = path ? <img src={mediaUrl(projectId, path, images.find((image) => image.path === path)?.mtimeMs)} alt={label} /> : <span className="muted">{empty}</span>;
+  return (
+    <figure className="ref-big">
+      <div className="ref-big-box">
+        {onOpen && path ? (
+          <button type="button" className="ref-big-open" title="크게 보기" onClick={onOpen}>
+            {picture}
+          </button>
+        ) : (
+          picture
+        )}
+        {onRemove && (
+          <button type="button" className="ref-big-remove" aria-label="빼기" title="빼기 (파일은 그대로)" onClick={onRemove}>
+            <X size={14} />
+          </button>
+        )}
+      </div>
+      <figcaption>{label}</figcaption>
+    </figure>
+  );
+}
+
 /**
  * The references the project's video way needs, on top of the reference tab: FL2V the first and the last picture of the whole video,
  * I2V common reference pictures, S2V (and the rest) what sound it takes, R2V the pictures of people, places, props and poses (below),
@@ -244,7 +268,7 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
       )}
       <div className="field wide">
         <span className="hint">{soundLabel}</span>
-        <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="row song-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <Music size={16} />
           <select
             aria-label={mode === "lipsync" ? "음악" : "배경 오디오"}
@@ -286,17 +310,7 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
         {pictures.length > 0 && (
           <div className="mode-ref-pics" aria-label="등록한 이미지">
             {pictures.map((picture) => (
-              <figure key={picture.key} className="ref-big">
-                <div className="ref-big-box">
-                  {picture.path ? <img src={mediaUrl(project.id, picture.path, images.find((image) => image.path === picture.path)?.mtimeMs)} alt={picture.label} /> : <span className="muted">없음</span>}
-                  {picture.remove && (
-                    <button type="button" aria-label="빼기" title="빼기 (파일은 그대로)" onClick={picture.remove}>
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-                <figcaption>{picture.label}</figcaption>
-              </figure>
+              <BigPicture key={picture.key} projectId={project.id} images={images} path={picture.path} label={picture.label} onRemove={picture.remove} />
             ))}
           </div>
         )}

@@ -6,6 +6,15 @@ import { isValidProjectId } from "./paths.mjs";
 const MAX_CLIENTS = 20;
 const HEARTBEAT_MS = 25_000;
 
+/** Writes to a stream; a stream that is already gone is ignored (its own close or error handler removes it). */
+function safeWrite(res, payload) {
+  try {
+    if (!res.destroyed && !res.writableEnded) res.write(payload);
+  } catch {
+    // the connection is gone
+  }
+}
+
 /** Server-sent events: one stream per open browser tab. */
 export function createEventHub() {
   const clients = new Set();
@@ -15,7 +24,7 @@ export function createEventHub() {
     },
     broadcast(type, data) {
       const payload = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
-      for (const res of clients) res.write(payload);
+      for (const res of clients) safeWrite(res, payload);
     },
     /** Handles GET /api/events. Returns false when the connection limit is hit. */
     attach(req, res) {

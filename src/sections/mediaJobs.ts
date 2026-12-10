@@ -343,7 +343,7 @@ export function upscaleItem(file: string, record: Recipe, scale: number, how: { 
 /** The job that enlarges a video (RTX 2-pass); the result is a new file next to the clip. */
 export function videoUpscaleItem(file: string, scale: number, how: { workflow?: string; model?: string; target?: number } = {}): MakeItem {
   const name = file.slice(file.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "");
-  return { tool: "video_upscale", label: how.target ? `영상 확대 ${how.target}px` : `영상 확대 ×${scale}`, record: { kind: "video", prompt: "" } as never, inputs: { video_path: file, ...(how.target ? { target: how.target } : { scale }),...(how.workflow && how.workflow !== "rtx" ? { workflow: how.workflow, model: how.model } : {}), output_path: `assets/video/up-${name}-${stamp()}.mp4` } } as MakeItem;
+  return { tool: "video_upscale", label: how.target ? `영상 확대 ${how.target}px` : `영상 확대 ×${scale}`, record: { kind: "video", prompt: "" } as never, inputs: { video_path: file, ...(how.target ? { target: how.target } : { scale }),...(how.workflow && how.workflow !== "rtx" ? { workflow: how.workflow, model: how.model } : {}), output_path: file.startsWith("renders/") ? `renders/${name}-up-${stamp()}.mp4` : `assets/video/up-${name}-${stamp()}.mp4` } } as MakeItem;
 }
 
 /** How a picture is enlarged: the scale, and the workflow with its model (RTX when none). */

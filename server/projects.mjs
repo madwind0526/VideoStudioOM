@@ -402,7 +402,8 @@ export function createProjectStore({ getRoot, probeDuration = async () => null }
      * its record); without one (tests) it is erased.
      */
     async deleteMedia(id, rel, { trash } = {}) {
-      checkAssetPath(rel);
+      // A media file under assets/, or a finished video (renders/<name>.mp4: the joined, the exported and the enlarged ones).
+      if (!/^renders[\\/][^\\/]+\.mp4$/i.test(String(rel))) checkAssetPath(rel);
       const dir = await projectDir(id);
       const file = await resolveInside(dir, rel);
       const info = await stat(file).catch(() => null);

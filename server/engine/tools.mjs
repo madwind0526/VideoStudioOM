@@ -248,7 +248,8 @@ async function runVideoGraph(context, rtx, graph, node, dest) {
   else await rtx.download(item, dest);
 }
 
-const cleanup = (files) => Promise.all(files.map((file) => rm(file, { force: true })));
+// A leftover temp file is better than a failed job: Windows may still hold a file a moment after its program ended (EBUSY), so it is tried again and then left.
+const cleanup = (files) => Promise.all(files.map((file) => rm(file, { force: true, maxRetries: 8, retryDelay: 250 }).catch(() => undefined)));
 
 /** The extra LoRAs of a video job ({name, strength}), checked against the ones ComfyUI has. */
 async function videoLoras(comfy, inputs) {

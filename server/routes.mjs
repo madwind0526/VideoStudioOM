@@ -362,7 +362,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
       for (const raw of items) {
         const item = requireObject(raw);
         if (!ALLOWED_TOOLS.has(item.tool)) throw new HttpError(400, "지원하지 않는 도구입니다.");
-        const prepared_ = applyEngine(effective, { tool: item.tool, inputs: await prepareInputs(dir, item.inputs) });
+        const prepared_ = applyEngine(effective, { tool: item.tool, inputs: await prepareInputs(dir, item.inputs, item.tool) });
         // `record` is how the file was made (prompt, scene, ...); it is saved so the file can be made again.
         // `output` (project-relative) lets the screen find the result; `label` is only for the job list.
         const record = item.record === undefined ? undefined : requireObject(item.record);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -147,6 +147,19 @@ test("a picture is put at a fixed name, cut to the size without stretching, and 
     } finally {
       await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
+  }));
+
+test("a finished video (renders/<name>.mp4) can be sent to the trash; other files outside assets/ cannot", () =>
+  withServer(async (call, { root }) => {
+    const { body } = await call("POST", "/api/projects", { title: "finals" });
+    const id = encodeURIComponent(body.project.id);
+    const dir = path.join(root, body.project.id, "renders");
+    await mkdir(dir, { recursive: true });
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-pix_fmt", "yuv420p", path.join(dir, "export-up-x.mp4")]);
+    assert.equal((await call("DELETE", `/api/projects/${id}/media?path=${encodeURIComponent("renders/../project.json")}`)).status, 400);
+    assert.equal((await call("DELETE", `/api/projects/${id}/media?path=${encodeURIComponent("renders/subtitles.srt")}`)).status, 400);
+    assert.equal((await call("DELETE", `/api/projects/${id}/media?path=${encodeURIComponent("renders/export-up-x.mp4")}`)).status, 200);
+    await assert.rejects(readFile(path.join(dir, "export-up-x.mp4")));
   }));
 
 test("arranging pictures: a picture follows its scene, the one that stood there is put aside, a name outside assets/images is refused", () =>

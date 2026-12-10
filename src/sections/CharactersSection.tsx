@@ -11,7 +11,7 @@ import PromptLog from "../components/PromptLog";
 import { storyApi } from "../story";
 import { useJsonFile } from "../useFile";
 import { deleteMedia, importImage, makeItem, makePrompt, startItems } from "./mediaJobs";
-import ModeReferences, { PicturePicker } from "./ModeReferences";
+import ModeReferences, { BigPicture, PicturePicker } from "./ModeReferences";
 import type { SectionProps } from "./types";
 import { projectModeOf } from "./videoWay";
 
@@ -98,7 +98,8 @@ export default function CharactersSection(props: SectionProps) {
         const change = (patch: Partial<{ name: string; description: string; image?: string }>) => set({ [key]: list.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) });
         return (
           <article className="edit-row" key={index}>
-            <div className="edit-body">
+            <div className="edit-body mode-ref">
+              <div className="mode-ref-main">
               <div className="edit-line">
                 <label>
                   <span>{noun} 이름</span>
@@ -112,9 +113,13 @@ export default function CharactersSection(props: SectionProps) {
               {(key === "places" || way === "r2v" || item.image) && (
                 <div className="field wide">
                   <span className="hint">{noun} 이미지 (글로 적거나 이미지로 넣을 수 있습니다. R2V에서는 참조 이미지로 쓰입니다)</span>
-                  <PicturePicker projectId={project.id} images={images} value={item.image ? [item.image] : []} max={1} onChange={(paths) => change({ image: paths[0] })} notify={notify} onImported={onJobsChanged} />
+                  <PicturePicker projectId={project.id} images={images} value={item.image ? [item.image] : []} max={1} hideChips onChange={(paths) => change({ image: paths[0] })} notify={notify} onImported={onJobsChanged} />
                 </div>
               )}
+              </div>
+              <div className="mode-ref-pics">
+                <BigPicture projectId={project.id} images={images} path={item.image} label={item.name || noun} empty="이미지 없음" onOpen={item.image ? () => setOpen(item.image as string) : undefined} onRemove={item.image ? () => change({ image: undefined }) : undefined} />
+              </div>
             </div>
           </article>
         );
@@ -208,7 +213,8 @@ export default function CharactersSection(props: SectionProps) {
               return (
                 <article className="edit-row" key={character.id}>
                   <span className="no">{index + 1}</span>
-                  <div className="edit-body">
+                  <div className="edit-body mode-ref">
+                    <div className="mode-ref-main">
                     <div className="edit-line">
                       <label>
                         <span>이름 (장면 설명에 쓰는 이름 그대로)</span>
@@ -222,14 +228,7 @@ export default function CharactersSection(props: SectionProps) {
                     <div className="field wide">
                       <span className="hint">참고 사진 (실제 인물이나 설계한 얼굴 사진: 시트와 함께 영상의 참조로 쓰입니다)</span>
                       <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                        {(character.photos ?? []).map((photo) => (
-                          <span key={photo} className="photo-chip">
-                            <img src={mediaUrl(project.id, photo, images.find((image) => image.path === photo)?.mtimeMs)} alt="" />
-                            <button type="button" aria-label="사진 빼기" title="이 인물에서 빼기 (파일은 그대로)" onClick={() => update(index, { photos: (character.photos ?? []).filter((item) => item !== photo) })}>
-                              <X size={12} />
-                            </button>
-                          </span>
-                        ))}
+                        
                         <button className="btn" type="button" disabled={(character.photos ?? []).length >= 4} onClick={() => setImporting(index)}>
                           <ImagePlus size={15} /> 내 사진 가져오기
                         </button>
@@ -256,13 +255,7 @@ export default function CharactersSection(props: SectionProps) {
                       </div>
                     </div>
                     <div className="row" style={{ gap: 12, alignItems: "flex-start" }}>
-                      {sheet ? (
-                        <button type="button" className="sheet-thumb" onClick={() => setOpen(sheet.path)} title="크게 보기">
-                          <img src={mediaUrl(project.id, sheet.path, sheet.mtimeMs)} alt={`${character.name} 캐릭터 시트`} loading="lazy" />
-                        </button>
-                      ) : (
-                        <div className="sheet-thumb empty">시트 없음</div>
-                      )}
+                      
                       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                         <button className="btn primary" type="button" disabled={busy || running || file.dirty} title={file.dirty ? "먼저 저장하세요." : running ? "다른 작업이 끝난 뒤에 할 수 있습니다." : undefined} onClick={() => void makeSheet(character)}>
                           <Wand2 size={15} /> {busy ? "프롬프트 만드는 중..." : sheet ? "시트 다시 만들기" : "캐릭터 시트 만들기"}
@@ -273,6 +266,13 @@ export default function CharactersSection(props: SectionProps) {
                           </button>
                         )}
                       </div>
+                    </div>
+                    </div>
+                    <div className="mode-ref-pics">
+                      <BigPicture projectId={project.id} images={images} path={sheet?.path} label={`${character.name || "인물"} 캐릭터 시트`} empty="시트 없음" onOpen={sheet ? () => setOpen(sheet.path) : undefined} />
+                      {(character.photos ?? []).map((photo) => (
+                        <BigPicture key={photo} projectId={project.id} images={images} path={photo} label="참고 사진" onOpen={() => setOpen(photo)} onRemove={() => update(index, { photos: (character.photos ?? []).filter((item) => item !== photo) })} />
+                      ))}
                     </div>
                   </div>
                 </article>
