@@ -5,6 +5,7 @@ import path from "node:path";
 import { UPSCALE_WORKFLOWS } from "../shared/upscale.mjs";
 import { createComfy } from "./engine/comfy.mjs";
 import { loadApiWorkflow, missingModels, missingNodes, WorkflowError } from "./engine/workflow-patch.mjs";
+import { INPUT } from "./database.mjs";
 import { HttpError } from "./http.mjs";
 
 const MAX_ENTRIES = 500;
@@ -76,6 +77,9 @@ async function pickerShortcuts(projectsDir, projectDir) {
     { label: "문서", path: path.join(home, "Documents") },
     { label: "다운로드", path: path.join(home, "Downloads") },
     ...(projectDir ? [{ label: "현재 프로젝트", path: projectDir }] : []),
+    // The downloaded pictures and clips of the DB-이미지 and DB-동영상 menus.
+    { label: "DB-이미지", path: path.join(INPUT, "Image") },
+    { label: "DB-동영상", path: path.join(INPUT, "Movie") },
     { label: "ComfyUI 워크플로", path: path.join(home, "Documents", "ComfyUI", "user", "default", "workflows") },
     ...(projectsDir ? [{ label: "프로젝트 폴더", path: projectsDir }] : []),
   ];

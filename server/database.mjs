@@ -10,7 +10,7 @@ import { HttpError } from "./http.mjs";
 import { ffmpegFor } from "./concat.mjs";
 import { runCapture } from "./post.mjs";
 
-const INPUT = process.env.VSOM_INPUT_DIR ?? "G:\\input";
+export const INPUT = process.env.VSOM_INPUT_DIR ?? "G:\\input";
 // df: the picture gallery (prompt inside the PNG); the others keep a prompts.json in every day folder (prompt and everything that came with it).
 export const SOURCES = {
   df: { root: path.join(INPUT, "Image", "Krea2-Photo"), kind: "image" },
