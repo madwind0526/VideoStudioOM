@@ -980,11 +980,13 @@ p {
   box-shadow: 0 0 0 3px var(--primary, #2f9e7e);
 }
 
+/* The whole picture is shown, whatever its shape (a portrait is not cut to a wide window): a window of fixed height, the picture inside it. */
 .thumbs img {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
+  height: 220px;
+  object-fit: contain;
+  background: var(--muted);
 }
 
 .videos {
@@ -2406,7 +2408,7 @@ textarea.big {
 .photo-chip img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .photo-chip button {
@@ -2929,7 +2931,7 @@ details.prompt-log textarea {
 .slot-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .slot-empty {
@@ -3663,7 +3665,7 @@ button.scene-slot:hover .slot-thumb {
 .ed-preview video { width: 100%; max-height: 560px; }
 .ed-inputs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ed-inputs li { display: grid; gap: 3px; font-size: 11px; color: var(--muted-fg); }
-.ed-inputs img, .ed-empty { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: var(--muted); }
+.ed-inputs img, .ed-empty { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 4px; background: var(--muted); }
 .ed-empty { display: grid; place-items: center; border: 1px dashed var(--border); }
 .ed-info { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0 0 8px; font-size: 12px; }
 .ed-info dt { color: var(--muted-fg); }
@@ -3837,7 +3839,7 @@ button.scene-slot:hover .slot-thumb {
 .ov-menu button:hover { background: var(--muted); }
 .ov-menu button span { font-size: 10px; color: var(--muted-fg); }
 .ov-file { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
-.ov-file img, .ov-file .ed-empty { width: 84px; height: 64px; object-fit: cover; border-radius: 4px; flex: none; }
+.ov-file img, .ov-file .ed-empty { width: 84px; height: 64px; object-fit: contain; border-radius: 4px; flex: none; }
 .ov-pop select, .ov-pop .ed-ov-text input { width: 100%; box-sizing: border-box; font-size: 12px; }
 .ov-pop .ed-ov-text { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; font-size: 11px; }
 .ed-ov-grid label.wide { grid-column: 1 / -1; }
@@ -3890,7 +3892,7 @@ button.scene-slot:hover .slot-thumb {
 .files-part.folded > .section > :not(.section-head) { display: none; }
 .fold-btn { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 6px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); cursor: pointer; vertical-align: middle; }
 .fold-btn:hover { background: var(--muted); }
-.ref-end { width: 160px; height: 100px; object-fit: cover; border: 1px solid var(--border); }
+.ref-end { width: 160px; height: 200px; object-fit: contain; background: var(--muted); border: 1px solid var(--border); }
 
 /* Scenario: the result of each scene beside its text */
 .scene-output { flex: 0 0 240px; display: grid; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--border); background: var(--muted); }
@@ -3898,7 +3900,7 @@ button.scene-slot:hover .slot-thumb {
 .scene-output-empty { display: grid; place-items: center; height: 100px; border: 1px dashed var(--border); color: var(--muted-fg); font-size: 12px; }
 .scene-output-refs { display: flex; flex-wrap: wrap; gap: 6px; }
 .scene-output-refs span { position: relative; display: block; width: 56px; height: 56px; }
-.scene-output-refs img { width: 100%; height: 100%; object-fit: cover; border: 1px solid var(--border); }
+.scene-output-refs img { width: 100%; height: 100%; object-fit: contain; background: var(--muted); border: 1px solid var(--border); }
 .scene-output-refs i { position: absolute; left: 0; bottom: 0; padding: 0 4px; background: #000a; color: #fff; font-size: 10px; font-style: normal; }
 .scene-output label { display: grid; gap: 2px; font-size: 12px; color: var(--muted-fg); }
 .scene-output audio { width: 100%; height: 32px; }
@@ -3908,5 +3910,5 @@ button.scene-slot:hover .slot-thumb {
 .image-chooser { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; max-height: 60vh; overflow: auto; }
 .image-chooser button { display: grid; gap: 4px; padding: 0; border: 1px solid var(--border); background: transparent; color: var(--fg); cursor: pointer; text-align: left; }
 .image-chooser button:hover { border-color: var(--primary); }
-.image-chooser img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.image-chooser img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--muted); display: block; }
 .image-chooser span { padding: 0 4px 4px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
