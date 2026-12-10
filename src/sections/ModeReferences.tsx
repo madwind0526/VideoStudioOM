@@ -97,6 +97,9 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
   const [choosingSong, setChoosingSong] = useState(false);
   const [choosingDialogue, setChoosingDialogue] = useState(false);
   const [placing, setPlacing] = useState<"first" | "last" | null>(null);
+  // The file browsers of the first and last picture (a hook must come before the early return below).
+  const [endFrom, setEndFrom] = useState<"first" | "last" | null>(null);
+  const [endFromProject, setEndFromProject] = useState<"first" | "last" | null>(null);
   if (!view) return null;
   const images = detail?.media.images ?? [];
   const audio = detail?.media.audio ?? [];
@@ -129,8 +132,6 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
       setPlacing(null);
     }
   }
-  const [endFrom, setEndFrom] = useState<"first" | "last" | null>(null);
-  const [endFromProject, setEndFromProject] = useState<"first" | "last" | null>(null);
 
   /** The server reads how long the song is quiet at its start; the video then begins where the sound begins. */
   async function findSongStart() {
