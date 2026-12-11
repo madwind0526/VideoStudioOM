@@ -3999,9 +3999,11 @@ button.scene-slot:hover .slot-thumb {
 .ed-inputs .ed-role { box-sizing: border-box; width: 100%; min-width: 0; height: 28px; min-height: 28px; padding: 0 22px 0 8px; font-size: 11px; text-overflow: ellipsis; }
 .ed-inputs .ed-wide select { box-sizing: border-box; min-width: 0; height: 28px; min-height: 28px; padding: 0 22px 0 8px; text-overflow: ellipsis; }
 
-/* The link icon of the V1 label sits under the eye; linked clips change their version together. */
-.ed-label { flex-wrap: wrap; align-content: center; row-gap: 2px; }
-.ed-label .ed-link.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+/* The eye and, under it, the link icon of the V1 label: light sky blue when the clips are linked (their versions change together), grey when not. */
+.ed-label-tools { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.ed-label .ed-link { color: #8a919b; }
+.ed-label .ed-link:hover { color: #b5bcc6; }
+.ed-label .ed-link.on { color: #7dd3fc; background: rgba(125, 211, 252, 0.18); }
 
 /* The empty part of a card's button row opens the details, so it shows the hand cursor. */
 .pcard .pacts { cursor: pointer; }

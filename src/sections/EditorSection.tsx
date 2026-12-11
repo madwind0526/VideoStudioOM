@@ -724,10 +724,12 @@ export default function EditorSection(props: SectionProps) {
       <div className={`ed-row ${tall ? "tall" : ""}`} key={id} style={height ? { height } : undefined}>
         <span className="ed-label">
           <b>{label}</b>
+          <span className="ed-label-tools">
           <button type="button" aria-label={off ? "줄 보이기" : "줄 숨기기"} title={off ? "줄 보이기" : "줄 숨기기"} onClick={() => setHidden((now) => new Set(off ? [...now].filter((x) => x !== id) : [...now, id]))}>
             {off ? <EyeOff size={13} /> : <Eye size={13} />}
           </button>
           {labelExtra}
+          </span>
         </span>
         <div className={`ed-lane ${className} ${off ? "off" : ""}`} style={{ width: laneWidth }} onPointerDown={(e) => {
             laneDown.current = e.clientX;
