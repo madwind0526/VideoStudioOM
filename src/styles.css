@@ -4002,3 +4002,7 @@ button.scene-slot:hover .slot-thumb {
 /* The link icon of the V1 label sits under the eye; linked clips change their version together. */
 .ed-label { flex-wrap: wrap; align-content: center; row-gap: 2px; }
 .ed-label .ed-link.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+
+/* The empty part of a card's button row opens the details, so it shows the hand cursor. */
+.pcard .pacts { cursor: pointer; }
+.pcard .pacts button { cursor: pointer; }

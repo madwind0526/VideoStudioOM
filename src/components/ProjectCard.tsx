@@ -84,7 +84,8 @@ export default function ProjectCard({ project, isCurrent, playing, onPlay, onOpe
         </span>
       </button>
 
-      <div className="pacts">
+      {/* The empty part of the button row (and the time) opens the details too, like the title above it. */}
+      <div className="pacts" onClick={(event) => { const el = event.target as HTMLElement; if (el === event.currentTarget || el.closest(".ptime")) onOpenDetail(project.id); }}>
         <button className={project.favorite ? "act-btn on" : "act-btn"} type="button" title={project.favorite ? "즐겨찾기 해제" : "즐겨찾기"} aria-pressed={project.favorite} onClick={() => onFavorite(project.id, !project.favorite)}>
           <Heart size={15} fill={project.favorite ? "currentColor" : "none"} />
         </button>
