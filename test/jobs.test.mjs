@@ -285,9 +285,12 @@ test("a batch that stops keeps the rest (the stopped item first); resume makes i
     for (let i = 0; i < 200 && ((await f.queue.list()).current || (await f.queue.list()).pending > 0); i += 1) await sleep(50);
     assert.equal((await f.queue.list()).paused, 2);
     // Resuming runs the bad item again (fails again) and keeps "c" paused behind it.
+    const firstBatch = (await f.queue.list()).history.find((job) => job.meta.batch)?.meta.batch.id;
     await f.queue.resume();
     for (let i = 0; i < 200 && ((await f.queue.list()).current || (await f.queue.list()).pending > 0); i += 1) await sleep(50);
     assert.equal((await f.queue.list()).paused, 2);
+    // The resumed jobs remember the batch they came from.
+    assert.equal((await f.queue.list()).history[0].meta.resumedFromBatch, firstBatch);
     await f.queue.discardPaused();
     assert.equal((await f.queue.list()).paused, 0);
     await assert.rejects(f.queue.resume(), { status: 404 });

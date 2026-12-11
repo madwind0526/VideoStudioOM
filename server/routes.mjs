@@ -49,14 +49,18 @@ async function withPromptLog(projects, id, stage, ask, run) {
     return await run(logged);
   } finally {
     if (calls.length) {
-      try {
-        const { content, mtimeMs } = await projects.readText(id, PROMPT_LOG, { optional: true });
-        const all = { ...JSON.parse(content || "{}"), [stage]: { at: new Date().toISOString(), calls } };
-        await projects.writeText(id, PROMPT_LOG, `${JSON.stringify(all, null, 2)}
+      // Another request may have written the log meanwhile: read it again and merge, a few times, before giving up.
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        try {
+          const { content, mtimeMs } = await projects.readText(id, PROMPT_LOG, { optional: true });
+          const all = { ...JSON.parse(content || "{}"), [stage]: { at: new Date().toISOString(), calls } };
+          await projects.writeText(id, PROMPT_LOG, `${JSON.stringify(all, null, 2)}
 `, mtimeMs);
-      } catch (error) {
-        // The log is a convenience; it must never fail the generation itself, but the reason is kept in the server console.
-        console.error(`프롬프트 기록을 저장하지 못했습니다 (${id}/${stage}): ${error instanceof Error ? error.message : error}`);
+          break;
+        } catch (error) {
+          // The log is a convenience; it must never fail the generation itself, but the reason is kept in the server console.
+          if (attempt === 3) console.error(`프롬프트 기록을 저장하지 못했습니다 (${id}/${stage}): ${error instanceof Error ? error.message : error}`);
+        }
       }
     }
   }

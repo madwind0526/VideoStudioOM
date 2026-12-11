@@ -39,8 +39,9 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
       try {
         await mkdir(dir, { recursive: true });
         await writeFileAtomic(queueFile, `${JSON.stringify({ current: currentItem, pending, paused }, null, 2)}\n`);
-      } catch {
+      } catch (error) {
         // The next change writes it again.
+        console.warn("[jobs] could not save the queue:", error.message);
       }
     });
 
@@ -49,8 +50,9 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
       try {
         await mkdir(dir, { recursive: true });
         await writeFileAtomic(file, `${JSON.stringify(history.slice(0, HISTORY_LIMIT), null, 2)}\n`);
-      } catch {
+      } catch (error) {
         // The next change writes it again.
+        console.warn("[jobs] could not save the job history:", error.message);
       }
     });
 
@@ -97,8 +99,10 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
     if (job.status === "done") {
       try {
         await onFinished?.(job, result);
-      } catch {
+      } catch (error) {
         // Not being able to save the record must not stop the batch; the file itself exists.
+        console.warn(`[jobs] could not save the record of job ${job.id} (${job.tool}):`, error.message);
+        job.warning = "결과 파일은 있지만 기록(다시 만들기/버전 정보)을 저장하지 못했습니다.";
       }
     }
     if (job.status !== "done" && job.meta?.batch && currentItem) {
@@ -228,7 +232,7 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
       paused = [];
       await persistQueue();
       try {
-        return await this.startBatch(items.map(({ meta, ...item }) => ({ ...item, meta: { ...meta, batch: undefined } })));
+        return await this.startBatch(items.map(({ meta, ...item }) => ({ ...item, meta: { ...meta, batch: undefined, ...(meta?.batch ? { resumedFromBatch: meta.batch.id } : {}) } })));
       } catch (error) {
         paused = items;
         await persistQueue();

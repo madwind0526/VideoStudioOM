@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { createWriteStream } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 /** A problem the user can read: ComfyUI refused the graph, a node or model is missing, the run failed or was cancelled. */
 export class ComfyError extends Error {
@@ -189,7 +192,9 @@ export function createComfy(baseUrl, { fetchImpl = fetch, WebSocketImpl = global
       const res = await fetchImpl(`${url}/view?${query}`, { signal: AbortSignal.timeout(300_000) });
       if (!res.ok) throw new ComfyError(`결과 파일을 받지 못했습니다 (${res.status}): ${item.filename}`);
       await mkdir(path.dirname(dest), { recursive: true });
-      await writeFile(dest, Buffer.from(await res.arrayBuffer()));
+      // Streamed to the file so a long clip is not held in memory (a body-less response, as in the tests, is written whole).
+      if (res.body) await pipeline(Readable.fromWeb(res.body), createWriteStream(dest));
+      else await writeFile(dest, Buffer.from(await res.arrayBuffer()));
       return dest;
     },
 
