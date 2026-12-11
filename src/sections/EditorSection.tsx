@@ -22,6 +22,7 @@ import { REF_ROLES, roleOf } from "./refRoles";
 import { newOverlay, OVERLAY_FILE, OVERLAY_KINDS, type Overlay, type OverlayFile, type OverlayType } from "./overlays";
 import { MODE_NAMES, projectModeOf } from "./videoWay";
 import { TRIM_FILE, type Trim, type TrimFile } from "./trims";
+import { useVersionDialog } from "./MediaSections";
 import type { SectionProps } from "./types";
 
 const sizeLabel = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
@@ -215,6 +216,8 @@ export default function EditorSection(props: SectionProps) {
   const opts = projectOpts(optsFile.data, view?.effective.defaults) as SceneOpts;
   const setOpt = (id: string, patch: Partial<SceneOpt>) => optsFile.setData({ ...(optsFile.data ?? {}), [id]: { ...(optsFile.data?.[id] ?? {}), ...patch } } as SceneOpts);
   const work = useEditorWork({ props, scenes, opts, setOpt, bible, images, videos });
+  // The versions of a clip (every time it was made again): compare them and choose the one that is used.
+  const versionDialog = useVersionDialog(props, "video", videos.filter((file) => file.path.startsWith("assets/video/")));
 
   // Edits of the scene options (prompt, camera, references) are saved a moment after the last one.
   useEffect(() => {
@@ -1068,9 +1071,14 @@ export default function EditorSection(props: SectionProps) {
             )}
           </dl>
           <div className="btn-row">
-            <button className="btn primary" type="button" disabled={work.working !== null} title={clip.file ? "새 버전으로 다시 만듭니다 (끝나면 동영상 탭에서 고르세요)" : "이 장면의 영상을 만듭니다"} onClick={() => void work.makeClips(clip.index)}>
+            <button className="btn primary" type="button" disabled={work.working !== null} title={clip.file ? "새 버전으로 다시 만듭니다 (끝나면 아래 '버전'에서 비교하고 고르세요)" : "이 장면의 영상을 만듭니다"} onClick={() => void work.makeClips(clip.index)}>
               <Wand2 size={14} /> {clip.file ? "다시 만들기" : "영상 만들기"}
             </button>
+            {clip.file && (clip.file.versions ?? 0) > 1 && (
+              <button className="btn" type="button" title="이 클립을 다시 만들 때마다 생긴 버전을 비교하고, 쓸 버전을 고릅니다" onClick={() => versionDialog.open(clip.file!.path, "versions")}>
+                버전 {clip.file.versions}개 · 비교하고 고르기
+              </button>
+            )}
           </div>
         </aside>
       </div>
@@ -1222,6 +1230,7 @@ export default function EditorSection(props: SectionProps) {
         </div>
       </div>
 
+      {versionDialog.dialog}
       {viewing && (
         <PictureDialog
           title={`${viewing.replace("assets/images/", "").replace(".png", "")} · ${viewing.endsWith("-1.png") ? "시작" : "끝"} 이미지`}

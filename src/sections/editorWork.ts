@@ -100,7 +100,7 @@ export function useEditorWork({ props, scenes, opts, setOpt, bible, images, vide
       const items: MakeItem[] = [];
       for (const item of made) items.push(item.final ? item : { ...(await refineItem(project.id, ctx.settings, item, describe).catch(() => item)), candidateOf: item.candidateOf });
       await startItems(project.id, items);
-      notify(`${items.length}개 영상을 차례로 만듭니다.${again ? " 끝나면 동영상 탭에서 비교하고 고르세요." : ""}`);
+      notify(`${items.length}개 영상을 차례로 만듭니다.${again ? " 끝나면 클립 정보의 '버전'에서 비교하고 고르세요." : ""}`);
       props.onJobsChanged();
     });
 

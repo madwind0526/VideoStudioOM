@@ -220,7 +220,7 @@ export default function ScenarioSection(props: SectionProps) {
         else items.push({ ...(await refineItem(project.id, settings, item, describe).catch(() => item)), candidateOf: item.candidateOf });
       }
       await startItems(project.id, items);
-      notify(`${items.length}개 장면을 새 버전으로 차례로 만듭니다. 끝나면 동영상 화면에서 비교하고 고르세요.`);
+      notify(`${items.length}개 장면을 새 버전으로 차례로 만듭니다. 끝나면 동영상/편집 탭의 클립 정보 '버전'에서 비교하고 고르세요.`);
       props.onJobsChanged();
     } catch (e) {
       notify(e instanceof ApiError ? e.message : "다시 만들지 못했습니다.");
