@@ -8,6 +8,7 @@ import SettingField from "../components/SettingField";
 import SizePicker from "../components/SizePicker";
 import { FIELDS, getIn, PROJECT_ONLY_PATHS } from "../fields";
 import { importAudio } from "../sections/mediaJobs";
+import { MODE_NAMES, modePatch, PROJECT_MODES, projectModeOf } from "../sections/videoWay";
 
 type Update = (path: string, value: unknown) => Promise<string | null>;
 
@@ -28,6 +29,37 @@ interface Props {
 
 // Fields on the start page, in the order they are used (docs/design.md 4.2). The LLM is chosen in Settings.
 const START_PATHS = ["defaults.durationSeconds", "defaults.videoMode", "defaults.audioSource", "defaults.imageModel"];
+
+/** The way the clips are made, as the title tab names it (T2V, I2V, FL2V, R2V, lip sync and S2V): lip sync and S2V are two settings together (video mode, audio source). */
+function WayField({ view, onSet }: { view: ProjectSettingsView; onSet: Update }) {
+  const [error, setError] = useState("");
+  const defaults = view.effective.defaults as { videoMode: string; audioSource: string };
+  const way = projectModeOf(defaults);
+  async function choose(next: string) {
+    const patch = modePatch(next, defaults) as { videoMode?: string; audioSource?: string };
+    let failed: string | null = null;
+    // One setting at a time (the video mode first, then the audio source), the way every other field of this page is saved.
+    for (const [key, value] of Object.entries(patch)) {
+      if ((defaults as Record<string, string>)[key] === value) continue;
+      failed = (await onSet(`defaults.${key}`, value)) ?? failed;
+    }
+    setError(failed ?? "");
+  }
+  return (
+    <div className="field">
+      <label htmlFor="start-way">영상 방식</label>
+      <select id="start-way" value={way} onChange={(event) => void choose(event.target.value)}>
+        {PROJECT_MODES.map((item) => (
+          <option key={item} value={item}>
+            {MODE_NAMES[item]}
+          </option>
+        ))}
+      </select>
+      <span className="hint">프로젝트 전체에 하나입니다. S2V는 첫 이미지와 대사 오디오로, 립싱크는 인물 참조와 음악으로 만듭니다.</span>
+      {error && <span className="error">{error}</span>}
+    </div>
+  );
+}
 
 /** One setting of the selected project: shows whether it follows the global default and saves on change. */
 function ProjectField({ path, view, onSet, onReset, note }: { path: string; view: ProjectSettingsView; onSet: Update; onReset: Props["onReset"]; note?: string }) {
@@ -233,6 +265,7 @@ export default function StartPage({ projects, currentId, view, onWork, onOpenDet
                 <ProjectSize view={view} onSet={onSet} />
                 {START_PATHS.map((path) => (
                   <Fragment key={path}>
+                    {path === "defaults.videoMode" ? <WayField view={view} onSet={onSet} /> : (
                     <ProjectField
                       path={path}
                       view={view}
@@ -240,6 +273,7 @@ export default function StartPage({ projects, currentId, view, onWork, onOpenDet
                       onReset={onReset}
                       note={path === "defaults.durationSeconds" && snapped ? `실제 길이 ${snapped.seconds.toFixed(1)}초 (${snapped.frames}프레임)` : undefined}
                     />
+                    )}
                     {path === "defaults.audioSource" && (settings.defaults.audioSource === "input" || settings.defaults.audioSource === "s2v") && <SongPicker projectId={current.id} view={view} onSet={onSet} notify={notify} />}
                   </Fragment>
                 ))}

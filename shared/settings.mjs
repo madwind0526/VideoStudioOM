@@ -47,7 +47,7 @@ export const DEFAULTS = {
     songStart: 0,
     imageModel: "krea2-turbo",
   },
-  video: { model: DEFAULT_VIDEO_MODEL, upscale: "rtx-2pass", finalFps: 24, seamRampSeconds: 3, codec: "h264", freeVramWhenIdle: true, continueMode: "frame", tiled: false },
+  video: { model: DEFAULT_VIDEO_MODEL, upscale: "rtx-2pass", finalFps: 24, seamRampSeconds: 3, codec: "h264", freeVramWhenIdle: true, continueMode: "motion", tiled: false },
   audio: { musicFormat: "flac", voice: { tool: "qwen3_tts", name: "Sohee", language: "ko" } },
   llm: {
     provider: "claude-cli",

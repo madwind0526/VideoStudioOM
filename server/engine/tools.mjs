@@ -814,11 +814,14 @@ const HANDLERS = {
     const output = await prepareOutput(inputs);
     const stem = output.slice(0, -path.extname(output).length);
     // reference_video_range [start, length] (seconds): only that piece of the reference video is used (a scene's part of a longer video).
-    const refPart = `${stem}.refpart.mp4`;
+    // The piece is also scaled down to at most 1280 px on its long side: a 2880 px reference made ComfyUI fail while reading it (HostBuffer.read_file_slice).
+    // reference_video_keep_path: the piece is kept as a file of the project (a reference piece per clip); else it is a temporary file.
+    const keepPart = Boolean(inputs.reference_video_keep_path);
+    const refPart = inputs.reference_video_keep_path ?? `${stem}.refpart.mp4`;
     if (video && inputs.reference_video_range) {
       const [from, length] = inputs.reference_video_range.map(Number);
       if (!(from >= 0 && length > 0 && length <= 30)) throw new ToolError("reference_video_range는 [시작 초, 길이 초] 형식이어야 합니다.", "bad_input");
-      await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-ss", String(from), "-t", String(length), "-i", video, "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", refPart]);
+      await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-ss", String(from), "-t", String(length), "-i", video, "-vf", "scale=w='if(gt(iw,ih),min(1280,iw),-2)':h='if(gt(iw,ih),-2,min(1280,ih))'", "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", refPart]);
       if (!((await stat(refPart).catch(() => null))?.size > 2000)) throw new ToolError("참조 영상의 그 구간이 비어 있습니다(영상 길이를 넘었을 수 있습니다).", "bad_input");
       // A cut inside the piece (another shot starts) cannot be followed: the model keeps the framing of the first shot and plays on its own
       // after the cut. The piece is cut at the first cut (when at least 1.5 s of the first shot are left) so the clip follows one shot.
@@ -844,7 +847,7 @@ const HANDLERS = {
     const finalSize = Array.isArray(inputs.final_size) ? shape(...inputs.final_size.map(Number)) : null;
     const upscale = inputs.upscale ?? !twoStage;
     const seed = inputs.seed ?? randomSeed();
-    const temps = [`${stem}.lo.mp4`, `${stem}.up.mp4`, `${stem}.first.png`, `${stem}.last.png`, `${stem}.guide.wav`, `${stem}.cont.png`, `${stem}.first-full.png`, `${stem}.last-full.png`, refPart];
+    const temps = [`${stem}.lo.mp4`, `${stem}.up.mp4`, `${stem}.first.png`, `${stem}.last.png`, `${stem}.guide.wav`, `${stem}.cont.png`, `${stem}.first-full.png`, `${stem}.last-full.png`, ...(keepPart ? [] : [refPart])];
     // Motion continuation (settings: video.continueMode "motion"): every clip saves its latent next to itself (<clip>.latent) and a clip that
     // continues another one pins that clip's last frames and latent. Without the other clip's latent it falls back to the last picture.
     const wantsMotion = inputs.continue_mode === "motion";

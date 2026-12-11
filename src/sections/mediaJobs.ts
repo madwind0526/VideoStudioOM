@@ -96,8 +96,12 @@ export interface Recipe {
   refVideo?: string;
   /** R2V with a reference video: a character swap (the prompt is the swap prompt and is not rewritten by the LLM). */
   swap?: boolean;
+  /** The next clip starts from the last frames of this one (the prompt must not end on a settled pose). */
+  continuedBy?: boolean;
   /** [start, length] of the piece of the reference video that belongs to this clip. */
   refVideoRange?: [number, number];
+  /** Where that piece is kept as a file of its own (assets/video/source-ref-<scene>.mp4). */
+  refVideoKeep?: string;
   duration?: number;
   /** Scene or script section this file belongs to. */
   source?: string;
@@ -302,6 +306,7 @@ function buildItem(settings: Settings, recipe: Recipe, output: string): MakeItem
     if (settings.video.continueMode === "motion") inputs.continue_mode = "motion";
     if (recipe.refVideo) inputs.reference_video_path = recipe.refVideo;
     if (recipe.refVideo && recipe.refVideoRange) inputs.reference_video_range = recipe.refVideoRange;
+    if (recipe.refVideo && recipe.refVideoRange && recipe.refVideoKeep) inputs.reference_video_keep_path = recipe.refVideoKeep;
     if (recipe.audio) {
       // The song (or a piece of it, see audioRange) moves the mouth of the people in the clip.
       inputs.audio_path = recipe.audio;
@@ -368,7 +373,7 @@ export async function startItems(projectId: string, items: MakeItem[]): Promise<
 }
 
 /** Asks the LLM to write a model-ready prompt (Krea 2 for images, MiniMax H3 for video, English for sound effects). */
-export async function makePrompt(projectId: string, body: { target: "image" | "video" | "sfx" | "sheet"; mode?: string; imageModel?: string; text: string; duration?: number; hasAudio?: boolean; first?: string; last?: string; refs?: string[]; refPaths?: string[]; refVideo?: string; continues?: boolean }): Promise<string> {
+export async function makePrompt(projectId: string, body: { target: "image" | "video" | "sfx" | "sheet"; mode?: string; imageModel?: string; text: string; duration?: number; hasAudio?: boolean; first?: string; last?: string; refs?: string[]; refPaths?: string[]; refVideo?: string; continues?: boolean; continuedBy?: boolean }): Promise<string> {
   const { prompt } = await api<{ prompt: string }>("POST", "/api/prompt", { project: projectId, ...body });
   return prompt;
 }
@@ -431,7 +436,7 @@ export async function refineItem(projectId: string, settings: Settings, item: Ma
   if (recipe.swap) return item;
   const target = recipe.kind === "image" ? "image" : recipe.kind === "t2v" || recipe.kind === "fl2v" || recipe.kind === "i2v" || recipe.kind === "s2v" || recipe.kind === "r2v" ? "video" : recipe.kind === "sfx" && /[^\x00-\x7F]/.test(recipe.prompt) ? "sfx" : null;
   if (!target) return item;
-  const prompt = await makePrompt(projectId, { target, mode: recipe.kind, text: recipe.prompt, duration: recipe.duration, first: recipe.first ?? recipe.continuedFrom, last: recipe.last, refs: recipe.refs && describeRef ? recipe.refs.map((path, i) => withRole(describeRef(path), recipe.refRoles?.[i])) : undefined, refPaths: recipe.refs, refVideo: recipe.refVideo, continues: Boolean(recipe.continuedFrom) });
+  const prompt = await makePrompt(projectId, { target, mode: recipe.kind, text: recipe.prompt, duration: recipe.duration, first: recipe.first ?? recipe.continuedFrom, last: recipe.last, refs: recipe.refs && describeRef ? recipe.refs.map((path, i) => withRole(describeRef(path), recipe.refRoles?.[i])) : undefined, refPaths: recipe.refs, refVideo: recipe.refVideo, continues: Boolean(recipe.continuedFrom), continuedBy: Boolean(recipe.continuedBy) });
   const next = makeItem(settings, { ...recipe, prompt, idea: recipe.prompt }, String(item.inputs.output_path));
   return typeof next === "string" ? item : next;
 }

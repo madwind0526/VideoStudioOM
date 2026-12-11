@@ -168,3 +168,11 @@ test("r2v prompt: a reference clip is always named to the LLM, described or not"
   await makePrompt({ target: "video", mode: "r2v", text: "x", duration: 5, refs: ["a"] }, ask);
   assert.doesNotMatch(user, /<Video 1> =/);
 });
+
+test("video prompt: a clip in the middle of a chain is told not to hold its opening nor to settle at its end", async () => {
+  let seen = "";
+  await makePrompt({ target: "video", mode: "i2v", text: "x", duration: 5, continues: true, continuedBy: true }, async (_system, user) => ((seen = user), `Sure!
+${H3_OK}`));
+  assert.match(seen, /does NOT apply here: the action and the camera move/);
+  assert.match(seen, /NEXT CLIP: another clip starts right after this one/);
+});

@@ -672,7 +672,8 @@ export default function EditorSection(props: SectionProps) {
     else audio.load();
   }
   const refVideo = opts[clip.scene.id]?.refVideo ?? clip.recipe?.refVideo ?? bible?.refs?.video;
-  const { items: inputs, note: modeNote } = inputsOf(clip, mode, lip, pictures, refs, refVideo, bible, song, speech, (path) => roleOf(opts[clip.scene.id], bible, path));
+  const refShown = videos.find((file) => file.path === `assets/video/source-ref-${clip.scene.id}.mp4`)?.path ?? refVideo;
+  const { items: inputs, note: modeNote } = inputsOf(clip, mode, lip, pictures, refs, refShown, bible, song, speech, (path) => roleOf(opts[clip.scene.id], bible, path));
   const hasRefVideo = clips.some((item) => item.recipe?.refVideo);
   const promptOf = (item: Clip) => opts[item.scene.id]?.prompt ?? item.recipe?.prompt ?? "";
   const shown = info && clip.file && info.path === clip.file.path ? info : null;
@@ -689,7 +690,9 @@ export default function EditorSection(props: SectionProps) {
       const now = wholes.find((item) => item.id === "current")?.id ?? wholes[0]?.id ?? "";
       return all.length > 0 && now ? { list: all, left: refVideo ? "ref" : (wholes.find((item) => item.id !== now)?.id ?? null), right: now } : null;
     }
-    if (refVideo) list.push({ id: "ref", label: "참조", src: mediaUrl(project.id, refVideo) });
+    // The piece of the reference video that belongs to this clip (made when the clip was made), else the whole reference video.
+    const piece = videos.find((file) => file.path === `assets/video/source-ref-${clip.scene.id}.mp4`);
+    if (refVideo) list.push({ id: "ref", label: piece ? "참조(이 장면 구간)" : "참조", src: mediaUrl(project.id, piece?.path ?? refVideo, piece?.mtimeMs) });
     const all = entry && entry.versions.length > 0 ? entry.versions : [{ id: "v1", file: clip.file.path, record: null, createdAt: clip.file.mtimeMs }];
     const current = entry?.selected ?? all[0].id;
     for (const version of all) list.push({ id: version.id, label: version.id === current ? "생성" : version.id, src: mediaUrl(project.id, version.file, version.id === current ? clip.file.mtimeMs : version.createdAt) });

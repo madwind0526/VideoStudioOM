@@ -211,7 +211,7 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
         const nameOf = (path: string) => [...(bible?.places ?? []), ...(bible?.props ?? []), ...(bible?.poses ?? [])].find((item) => item.image === path)?.name;
         const text = swapPrompt({ pictures: swapRefs.map((_, i) => ({ role: roles[i], who: bible?.characters.find((c) => sheetPath(c) === swapRefs[i] || c.photos?.includes(swapRefs[i]))?.id, name: roles[i] === "identity" ? undefined : nameOf(swapRefs[i]) })) });
         const own = Boolean(opts?.[scene.id]?.refVideo);
-        recipe = { kind: "r2v", prompt: text, refs: swapRefs, source: scene.id, loras, refVideo, swap: true, refRoles: roles, duration: seconds, refVideoRange: [own ? 0 : Number(scene.start_seconds) || 0, seconds] };
+        recipe = { kind: "r2v", prompt: text, refs: swapRefs, source: scene.id, loras, refVideo, swap: true, refRoles: roles, duration: seconds, refVideoRange: [own ? 0 : Number(scene.start_seconds) || 0, seconds], refVideoKeep: `assets/video/source-ref-${scene.id}.mp4` };
       } else if (refs.length > 0) recipe = { kind: "r2v", prompt, refs, duration: seconds, source: scene.id, loras, ...(refVideo ? { refVideo } : {}), refRoles: refs.map((path) => roleOf(opts?.[scene.id], bible, path)), ...guide, ...(isLipSync(opts) ? { lipSync: true } : {}), ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
     } else if (modeOf(opts, scene) === "fl2v") {
       // FL2V: a connected clip shares its first picture with the end of the clip before (see lastImagePath in shared/scenes.mjs).
@@ -238,6 +238,9 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
       else if ((own ? hasImage(first) : previous) && (!sound || speech)) recipe = { kind: sound ? "s2v" : "i2v", prompt, ...(own ? { first } : { continuedFrom: previous }), duration: seconds, source: scene.id, loras, ...(sound ? { audio: speech } : guide) };
     }
     if (!recipe) return;
+    // The scene after this one continues from its last frames: this clip must not end on a settled pose (see prompt-maker CONTINUES_ON).
+    const nextScene = scenes[index + 1];
+    if (nextScene && !recipe.swap && modeOf(opts, nextScene) !== "fl2v" && continuesPrevious(opts, nextScene, index + 1)) recipe = { ...recipe, continuedBy: true };
     const item = makeItem(settings, recipe, output);
     if (typeof item === "string") return;
     outputs.set(scene.id, output);

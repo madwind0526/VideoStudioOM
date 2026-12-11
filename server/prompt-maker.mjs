@@ -38,6 +38,10 @@ const FIRST_FRAME = "For the target video, at 0.00 seconds into the target video
 // so this project writes FL2V the same way (the user's choice, 2026-12-08).
 /** Added to the idea of a clip that goes on from the clip before: models keep a first picture better when the prompt says the shot goes on (the technique people report for H3). */
 const CONTINUATION = "CONTINUATION: this clip continues the previous clip without a cut. Its first frame is the last frame of the previous clip. Start with the same framing, subject position, pose, camera angle, lighting and colour grade, and let the described action and any camera move develop gradually from there; never open on a different shot size, angle, place or light. This overrides any shot size, angle or place named in the idea: if the idea asks for a different shot size (a close-up after a wide shot), open on the previous framing and reach the new one only by a slow camera move or by the subject moving.";
+// A stall at a join comes from two rules of the writing guides: "open by holding the opening arrangement for about a second" and "settle on
+// a stable arrangement about two seconds before the end". In a chain both would be a pause at the cut, so these two notes override them.
+const NO_HOLD = " The guide rule about holding the opening arrangement does NOT apply here: the action and the camera move that were in progress at the end of the previous clip go on at once, at the same speed and in the same direction, from the very first frame (no held pose, no pause).";
+const CONTINUES_ON = "NEXT CLIP: another clip starts right after this one without a cut. The guide rule about settling on a stable arrangement before the end does NOT apply here: keep the action and the camera moving at the same pace until the last frame, ending in the middle of the motion (no final pose, no stop, no pause, no wrap-up).";
 const firstAndLast = (seconds) =>
   `How the reference pictures align with the target video — <Picture 1> (from [Shot 1]) aligns with the 0.00-second mark of the target video; <Picture 2> (from [Shot 1]) aligns with the ${seconds.toFixed(2)}-second mark of the target video.`;
 
@@ -62,12 +66,12 @@ const serial = (job) => {
  * Writes the prompt for one image, video clip or sound effect from the user's short idea.
  * `ask(system, user)` returns the LLM text (the server passes askLlm bound to the settings; tests pass a fake).
  */
-export async function makePrompt({ target, mode, imageModel, text, duration, title, firstPrompt, lastPrompt, refs = [], seen = {}, bible = "", sheetSystem = "", continues = false, hasVideo = false }, ask) {
+export async function makePrompt({ target, mode, imageModel, text, duration, title, firstPrompt, lastPrompt, refs = [], seen = {}, bible = "", sheetSystem = "", continues = false, continuedBy = false, hasVideo = false }, ask) {
   if (!TARGETS.includes(target)) throw new HttpError(400, "만들 대상이 올바르지 않습니다.");
   if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new HttpError(400, "설명은 1~4000자로 입력하세요.");
   // `seen` is what a vision model sees in the real pictures; it beats the prompt a picture was made from (an imported picture has none).
   const looks = (label, value) => (value ? `${label} (a vision model looked at it; trust what it names, ignore small guesses): ${String(value).slice(0, 3000)}` : "");
-  const context = [title ? `Project title: ${title}` : "", firstPrompt ? `Prompt of <Picture 1> (what the first frame shows): ${firstPrompt}` : "", lastPrompt ? `Prompt of <Picture 2> (what the last frame shows): ${lastPrompt}` : "", looks("What <Picture 1> shows", seen.first), looks("What <Picture 2> shows", seen.last), bible, continues ? CONTINUATION : ""].filter(Boolean).join("\n");
+  const context = [title ? `Project title: ${title}` : "", firstPrompt ? `Prompt of <Picture 1> (what the first frame shows): ${firstPrompt}` : "", lastPrompt ? `Prompt of <Picture 2> (what the last frame shows): ${lastPrompt}` : "", looks("What <Picture 1> shows", seen.first), looks("What <Picture 2> shows", seen.last), bible, continues ? CONTINUATION + NO_HOLD : "", continuedBy ? CONTINUES_ON : ""].filter(Boolean).join("\n");
   // Reference pictures of an R2V clip, in the order they are given to the model.
   const refLines = [
     ...refs.map((ref, index) => `<Picture ${index + 1}> = ${ref}${seen.refs?.[index] ? `\n  (a vision model looked at it; trust what it names, ignore small guesses): ${String(seen.refs[index]).slice(0, 3000)}` : ""}`),
