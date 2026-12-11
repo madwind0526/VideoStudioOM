@@ -1,11 +1,12 @@
 // The prompt of a character swap: <Video 1> is the master video and its person is replaced by the person of the reference pictures.
 // `pictures` are the reference pictures in the order they are given to the model: [{ role, name? }] (role: identity, clothing,
-// background, prop, pose, style, anchor); `outfit` and `look` describe the person in words (they keep the clothes the same in every frame).
+// background, prop, pose, style, anchor). The prompt names pictures, never the clothes or the looks in words: the picture is the
+// truth, so another picture needs no other text.
 
 const named = (picture, fallback) => (picture.name ? `${fallback} "${picture.name}"` : fallback);
 
-/** @param {{ pictures?: { role: string; name?: string; who?: string }[]; look?: string; outfit?: string }} options */
-export function swapPrompt({ pictures = [], look = "", outfit = "" }) {
+/** @param {{ pictures?: { role: string; name?: string; who?: string }[] }} options */
+export function swapPrompt({ pictures = [] }) {
   const at = (role) => pictures.map((picture, index) => ({ ...picture, tag: `<Picture ${index + 1}>` })).filter((picture) => picture.role === role);
   // Several identity pictures of one character (a sheet and a photo) are views of the same person; another character is a second person.
   const [person, ...rest] = at("identity");
@@ -13,17 +14,23 @@ export function swapPrompt({ pictures = [], look = "", outfit = "" }) {
   const otherPeople = rest.filter((item) => !sameViews.includes(item));
   const lines = ["Use <Video 1> as the master video."];
   if (person) {
-    lines.push(`Replace the person in <Video 1> with the person shown in ${person.tag}: take the face, hairstyle and body of ${person.tag}${look ? ` (${look})` : ""}.`);
+    lines.push(sameViews.length > 0 ? `Replace the person in <Video 1> with the person shown in ${person.tag}.` : `Replace the person in <Video 1> with the person shown in ${person.tag}. The new person has the face, hairstyle and body of ${person.tag}.`);
   } else {
     lines.push("Keep the person of <Video 1>.");
   }
-  if (sameViews.length > 0) lines.push(`${sameViews.map((view) => view.tag).join(" and ")} show${sameViews.length > 1 ? "" : "s"} the same person as ${person.tag} (another view or a close-up): the face and outfit are the same.`);
   for (const other of otherPeople) lines.push(`If a second person appears in <Video 1>, replace that person with the person shown in ${other.tag}.`);
-  if (person) lines.push(`From ${at("identity").map((item) => item.tag).join(" and ")} take ONLY the face, hairstyle, body and outfit of the person: the background, the framing, the shot size, the pose and the camera of these pictures are NOT used, and the person is as far from the camera and as large in the frame as the person in <Video 1>.`);
+  // <Picture 1> and <Video 1> are the base. A second picture of the same person only adds the face and the outfit.
+  const detail = sameViews.map((view) => view.tag).join(" and ");
+  if (person) {
+    lines.push(sameViews.length > 0
+      ? `From ${person.tag} take the person (the body and the overall look); the face and the outfit of the new person are the face and the outfit shown in ${detail}. Take ONLY the face and the outfit from ${detail}: its background, framing, shot size, pose and camera are NOT used.`
+      : `From ${person.tag} take ONLY the person (face, hairstyle, body and the clothes).`);
+    lines.push(`The background, the framing, the shot size, the pose and the camera of the pictures are NOT used; the person is as far from the camera and as large in the frame as the person in <Video 1>.`);
+  }
   const clothes = at("clothing");
-  if (clothes.length > 0) lines.push(`The person wears the outfit shown in ${clothes.map((c) => c.tag).join(" and ")} (design, colours, fabric).`);
-  else if (outfit) lines.push(`The person wears ${outfit}.`);
-  lines.push("The outfit stays exactly the same in every single frame from the first to the last: no change of clothes, colours, collar or accessories, and the hair, face and body keep the same look throughout.");
+  // The clothes come from a picture: its own clothing picture, else the picture that adds the face and the outfit, else the picture of the person.
+  const outfitFrom = clothes.length > 0 ? clothes.map((c) => c.tag).join(" and ") : sameViews.length > 0 ? detail : person?.tag;
+  if (outfitFrom) lines.push(`The new person wears exactly the outfit shown in ${outfitFrom} (design, colours, fabric, accessories), not the outfit of the person of <Video 1>. The outfit and the face stay exactly the same in every single frame from the first to the last.`);
   const places = at("background");
   if (places.length > 0) lines.push(`Replace the background and the environment of <Video 1> with ${places.map((p) => named(p, p.tag)).join(" and ")}: the same place, architecture, light and atmosphere, so the person stands inside it naturally. The camera moves as in <Video 1>.`);
   else lines.push("Keep the environment, the background and the lighting of <Video 1>.");

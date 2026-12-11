@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -173,6 +173,13 @@ async function sliceAudio(context, source, range, dest) {
   await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-ss", String(start), "-t", String(length), "-i", source, "-c:a", "pcm_s16le", dest]);
   if ((await stat(dest).catch(() => null))?.size < 2000) throw new ToolError("노래의 그 구간에 소리가 없습니다(노래 길이를 넘었을 수 있습니다).", "bad_input");
   return dest;
+}
+
+/** The second of the first hard cut (a new shot) in a video, or null when it is one shot. */
+async function firstCut(context, file) {
+  const { stderr } = await context.capture(ffmpegFor(context.ffmpegPath), ["-hide_banner", "-i", file, "-vf", "select='gt(scene,0.3)',showinfo", "-an", "-f", "null", "-"]).catch((error) => ({ stderr: String(error?.stderr ?? "") }));
+  const match = /pts_time:([\d.]+)/.exec(String(stderr));
+  return match ? Number(match[1]) : null;
 }
 
 /** The last picture of a clip, taken a little before its end (the very last frame can be missing when the sound is longer). */
@@ -813,6 +820,14 @@ const HANDLERS = {
       if (!(from >= 0 && length > 0 && length <= 30)) throw new ToolError("reference_video_range는 [시작 초, 길이 초] 형식이어야 합니다.", "bad_input");
       await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-ss", String(from), "-t", String(length), "-i", video, "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", refPart]);
       if (!((await stat(refPart).catch(() => null))?.size > 2000)) throw new ToolError("참조 영상의 그 구간이 비어 있습니다(영상 길이를 넘었을 수 있습니다).", "bad_input");
+      // A cut inside the piece (another shot starts) cannot be followed: the model keeps the framing of the first shot and plays on its own
+      // after the cut. The piece is cut at the first cut (when at least 1.5 s of the first shot are left) so the clip follows one shot.
+      const cut = await firstCut(context, refPart);
+      if (cut !== null && cut >= 1.5) {
+        const shot = `${stem}.refshot.mp4`;
+        await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-i", refPart, "-t", String(Math.max(1, cut - 0.05)), "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", shot]);
+        await rename(shot, refPart);
+      }
       video = refPart;
     }
     // tiled: the Deno 16GB Tiled Sampler workflow (Pika LoRA, latent upscale, last step in tiles); it always runs in two stages.

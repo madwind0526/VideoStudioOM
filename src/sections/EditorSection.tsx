@@ -195,6 +195,8 @@ export default function EditorSection(props: SectionProps) {
   const [snapOn, setSnapOn] = useState(true);
   const [comparing, setComparing] = useState(false);
   const [compareMode, setCompareMode] = useState<"side" | "wipe">("side");
+  // Compare the whole film (the joined video, renders/final.mp4) with the whole reference video instead of one clip.
+  const [compareAll, setCompareAll] = useState(false);
   const [versions, setVersions] = useState<{ path: string; entry: Awaited<ReturnType<typeof getVersions>> } | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   // True while a block of the timeline is being dragged (and just after), so that its click does not move the playhead.
@@ -603,7 +605,12 @@ export default function EditorSection(props: SectionProps) {
     if (!comparing || !clip.file) return null;
     const entry = versions?.path === clip.file.path ? versions.entry : null;
     const list: CompareSource[] = [];
+    const whole = videos.find((file) => file.path === "renders/final.mp4");
+    if (compareAll && whole && refVideo) {
+      return { list: [{ id: "ref", label: "참조 영상", src: mediaUrl(project.id, refVideo) }, { id: "all", label: "전체(이어 붙인 영상)", src: mediaUrl(project.id, whole.path, whole.mtimeMs) }], left: "ref", right: "all" };
+    }
     if (refVideo) list.push({ id: "ref", label: "참조", src: mediaUrl(project.id, refVideo) });
+    if (whole) list.push({ id: "all", label: "전체(이어 붙인 영상)", src: mediaUrl(project.id, whole.path, whole.mtimeMs) });
     const all = entry && entry.versions.length > 0 ? entry.versions : [{ id: "v1", file: clip.file.path, record: null, createdAt: clip.file.mtimeMs }];
     const current = entry?.selected ?? all[0].id;
     for (const version of all) list.push({ id: version.id, label: version.id === current ? "생성" : version.id, src: mediaUrl(project.id, version.file, version.id === current ? clip.file.mtimeMs : version.createdAt) });
@@ -948,7 +955,7 @@ export default function EditorSection(props: SectionProps) {
           <div className="ed-preview">
             {comparing && compare ? (
               compare.left ? (
-                <CompareView key={`${clip.file?.path}/${compare.list.length}`} sources={compare.list} initialLeft={compare.left} initialRight={compare.right} mode={compareMode} />
+                <CompareView key={`${compareAll ? "all" : clip.file?.path}/${compare.list.length}`} sources={compare.list} initialLeft={compare.left} initialRight={compare.right} mode={compareMode} />
               ) : (
                 <p className="muted ed-pad">비교할 영상이 없습니다. 참조 영상을 넣거나(R2V), 영상을 다시 만들어 다른 버전을 만드세요.</p>
               )
@@ -1016,6 +1023,9 @@ export default function EditorSection(props: SectionProps) {
                 </button>
                 <button type="button" disabled={!comparing} className={`chip-btn ${compareMode === "wipe" ? "on" : ""}`} onClick={() => setCompareMode("wipe")}>
                   겹쳐서
+                </button>
+                <button type="button" disabled={!comparing || !refVideo || !videos.some((file) => file.path === "renders/final.mp4")} className={`chip-btn ${compareAll ? "on" : ""}`} onClick={() => setCompareAll(!compareAll)} title="참조 영상 전체와 이어 붙인 영상 전체를 나란히 비교합니다 (동영상 화면에서 이어 붙이기를 먼저 하세요)">
+                  전체
                 </button>
               </span>
             </div>
