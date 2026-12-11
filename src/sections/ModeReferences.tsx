@@ -1,4 +1,4 @@
-import { FolderOpen, ImagePlus, Mic, Music, X } from "lucide-react";
+import { Film, FolderOpen, ImagePlus, Mic, Music, X } from "lucide-react";
 import { useState } from "react";
 import { firstImagePath, lastImagePath, projectOpts } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
@@ -8,12 +8,13 @@ import AudioPlayer from "../components/AudioPlayer";
 import FileNavigator from "../components/FileNavigator";
 import ImageChooser from "../components/ImageChooser";
 import { useJsonFile } from "../useFile";
-import { arrangePictures, importAudio, importImage, importPicture, SCENE_OPTS_FILE, type SceneOpts } from "./mediaJobs";
+import { arrangePictures, importAudio, importImage, importPicture, importVideo, SCENE_OPTS_FILE, type SceneOpts } from "./mediaJobs";
 import type { SectionProps } from "./types";
 import { projectModeOf, MODE_NAMES } from "./videoWay";
 
 const PICTURE_TYPES = [".png", ".jpg", ".jpeg", ".webp"];
 const AUDIO_TYPES = [".wav", ".mp3", ".flac", ".ogg", ".m4a"];
+const VIDEO_TYPES = [".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"];
 /** Where the first and the last picture of the whole video are kept (FL2V). */
 export const FIRST_FILE = "assets/images/ref-first.png";
 export const LAST_FILE = "assets/images/ref-last.png";
@@ -120,6 +121,7 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
   const optsFile = useJsonFile<SceneOpts>(project.id, SCENE_OPTS_FILE, notify).data;
   const [choosingSong, setChoosingSong] = useState(false);
   const [choosingDialogue, setChoosingDialogue] = useState(false);
+  const [choosingVideo, setChoosingVideo] = useState(false);
   const [placing, setPlacing] = useState<"first" | "last" | null>(null);
   // The file browsers of the first and last picture (a hook must come before the early return below).
   const [endFrom, setEndFrom] = useState<"first" | "last" | null>(null);
@@ -241,7 +243,26 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
         </div>
       )}
 
-      {mode === "r2v" && <p className="hint">인물 시트와 참고 사진, 아래 장소·소품·포즈의 이미지가 참조 이미지로 쓰입니다. 장면 설명에 이름이 나오는 것만 그 장면의 영상에 들어갑니다.</p>}
+      {mode === "r2v" && (
+        <div className="field wide">
+          <span className="hint">인물 시트와 참고 사진, 아래 장소·소품·포즈의 이미지가 참조 이미지로 쓰입니다. 장면 설명에 이름이 나오는 것만 그 장면의 영상에 들어갑니다.</span>
+          <span className="hint">참조 영상(선택): 모든 장면이 이 영상의 움직임과 카메라를 따라 만들어집니다. 장면마다 다른 영상은 편집 탭에서 고릅니다.</span>
+          <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button className="btn" type="button" onClick={() => setChoosingVideo(true)}>
+              <Film size={15} /> {refs.video ? "다른 영상으로 (내 PC)" : "참조 영상 가져오기"}
+            </button>
+            {refs.video && (
+              <>
+                <span>{refs.video.replace("assets/video/", "")}</span>
+                <button className="btn" type="button" aria-label="참조 영상 빼기" title="참조 영상 빼기" onClick={() => setRefs({ video: undefined })}>
+                  <X size={14} />
+                </button>
+              </>
+            )}
+          </div>
+          {refs.video && <video controls preload="metadata" src={mediaUrl(project.id, refs.video)} style={{ maxWidth: 260, maxHeight: 200, background: "#000" }} />}
+        </div>
+      )}
 
       {mode === "lipsync" && (
         <div className="field wide">
@@ -340,6 +361,24 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
             const which = endFromProject;
             setEndFromProject(null);
             void placeEnd(which, path, true);
+          }}
+        />
+      )}
+      {choosingVideo && (
+        <FileNavigator
+          title="참조 영상 가져오기"
+          projectId={project.id}
+          accept={VIDEO_TYPES}
+          onClose={() => setChoosingVideo(false)}
+          onPick={(from) => {
+            setChoosingVideo(false);
+            importVideo(project.id, from)
+              .then((path) => {
+                setRefs({ video: path });
+                notify("참조 영상을 넣었습니다. R2V 영상이 이 영상의 움직임을 따라 만들어집니다.");
+                onJobsChanged();
+              })
+              .catch((e) => notify(e instanceof ApiError ? e.message : "영상을 가져오지 못했습니다."));
           }}
         />
       )}

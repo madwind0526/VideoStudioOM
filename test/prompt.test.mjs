@@ -158,3 +158,13 @@ ${H3_OK}`));
   assert.match(await userOf(true), /CONTINUATION/);
   assert.doesNotMatch(await userOf(false), /CONTINUATION/);
 });
+
+test("r2v prompt: a reference clip is always named to the LLM, described or not", async () => {
+  let user = "";
+  const ask = async (_system, text) => ((user = text), REF_OK);
+  await makePrompt({ target: "video", mode: "r2v", text: "x", duration: 5, refs: ["a"], hasVideo: true }, ask);
+  assert.match(user, /<Video 1> = the reference clip \(not described\)/);
+  assert.match(user, /<Video 1> sets the movement/);
+  await makePrompt({ target: "video", mode: "r2v", text: "x", duration: 5, refs: ["a"] }, ask);
+  assert.doesNotMatch(user, /<Video 1> =/);
+});

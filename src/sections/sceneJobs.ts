@@ -182,10 +182,13 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
     if (existing && !asVersions) return;
     const seconds = sceneSeconds(scene);
     const saved = opts?.[scene.id]?.prompt?.trim();
-    const kept = existing ? recipeOf(existing.record)?.prompt : undefined;
+    // The idea the old clip was made from, never its refined prompt: the refined text is far longer than the prompt maker takes, so
+    // a remake would silently reuse the old prompt (and ignore a reference video added since).
+    const kept = existing ? recipeOf(existing.record)?.idea : undefined;
+    const wantsVideo = modeOf(opts, scene) === "r2v" && Boolean(opts?.[scene.id]?.refVideo ?? bible?.refs?.video);
     // The saved prompt is final unless the input prompt was changed after it was written; then the prompt maker starts from the input.
     const idea = opts?.[scene.id]?.idea?.trim();
-    const fresh = Boolean(saved) && (!idea || opts?.[scene.id]?.promptFrom === idea);
+    const fresh = Boolean(saved) && (!idea || opts?.[scene.id]?.promptFrom === idea) && (!wantsVideo || saved!.includes("<Video 1>"));
     const fromIdea = !fresh && Boolean(idea);
     const prompt = withCamera((fresh ? saved : undefined) || (fromIdea ? idea : undefined) || kept || scene.description?.trim() || "부드러운 카메라 이동으로 다음 장면으로 이어진다.", opts?.[scene.id]);
     const loras = opts?.[scene.id]?.loras?.filter((lora) => lora.name);
@@ -198,7 +201,7 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
       const refs = refsOfScene({ bible, images, opts }, scene);
       const before = scenes[index - 1];
       const previous = before ? (outputs.get(before.id) ?? (has(clipPathOf(before.id)) ? clipPathOf(before.id) : undefined)) : undefined;
-      const refVideo = opts?.[scene.id]?.refVideo;
+      const refVideo = opts?.[scene.id]?.refVideo ?? bible?.refs?.video;
       if (refs.length > 0 || refVideo) recipe = { kind: "r2v", prompt, refs, duration: seconds, source: scene.id, loras, ...(refVideo ? { refVideo } : {}), refRoles: refs.map((path) => roleOf(opts?.[scene.id], bible, path)), ...guide, ...(isLipSync(opts) ? { lipSync: true } : {}), ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
     } else if (modeOf(opts, scene) === "fl2v") {
       // FL2V: a connected clip shares its first picture with the end of the clip before (see lastImagePath in shared/scenes.mjs).

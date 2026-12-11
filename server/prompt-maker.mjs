@@ -37,7 +37,7 @@ const FIRST_FRAME = "For the target video, at 0.00 seconds into the target video
 // The official FL2VA example writes "Picture 1 (from Shot 1)" without angle brackets; every other way writes <Picture 1> (from [Shot N]),
 // so this project writes FL2V the same way (the user's choice, 2026-12-08).
 /** Added to the idea of a clip that goes on from the clip before: models keep a first picture better when the prompt says the shot goes on (the technique people report for H3). */
-const CONTINUATION = "CONTINUATION: this clip continues the previous clip without a cut. Its first frame is the last frame of the previous clip. Start with the same framing, subject position, pose, camera angle, lighting and colour grade, and let the described action and any camera move develop gradually from there; never open on a different shot size, angle, place or light.";
+const CONTINUATION = "CONTINUATION: this clip continues the previous clip without a cut. Its first frame is the last frame of the previous clip. Start with the same framing, subject position, pose, camera angle, lighting and colour grade, and let the described action and any camera move develop gradually from there; never open on a different shot size, angle, place or light. This overrides any shot size, angle or place named in the idea: if the idea asks for a different shot size (a close-up after a wide shot), open on the previous framing and reach the new one only by a slow camera move or by the subject moving.";
 const firstAndLast = (seconds) =>
   `How the reference pictures align with the target video — <Picture 1> (from [Shot 1]) aligns with the 0.00-second mark of the target video; <Picture 2> (from [Shot 1]) aligns with the ${seconds.toFixed(2)}-second mark of the target video.`;
 
@@ -62,7 +62,7 @@ const serial = (job) => {
  * Writes the prompt for one image, video clip or sound effect from the user's short idea.
  * `ask(system, user)` returns the LLM text (the server passes askLlm bound to the settings; tests pass a fake).
  */
-export async function makePrompt({ target, mode, imageModel, text, duration, title, firstPrompt, lastPrompt, refs = [], seen = {}, bible = "", sheetSystem = "", continues = false }, ask) {
+export async function makePrompt({ target, mode, imageModel, text, duration, title, firstPrompt, lastPrompt, refs = [], seen = {}, bible = "", sheetSystem = "", continues = false, hasVideo = false }, ask) {
   if (!TARGETS.includes(target)) throw new HttpError(400, "만들 대상이 올바르지 않습니다.");
   if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new HttpError(400, "설명은 1~4000자로 입력하세요.");
   // `seen` is what a vision model sees in the real pictures; it beats the prompt a picture was made from (an imported picture has none).
@@ -71,7 +71,9 @@ export async function makePrompt({ target, mode, imageModel, text, duration, tit
   // Reference pictures of an R2V clip, in the order they are given to the model.
   const refLines = [
     ...refs.map((ref, index) => `<Picture ${index + 1}> = ${ref}${seen.refs?.[index] ? `\n  (a vision model looked at it; trust what it names, ignore small guesses): ${String(seen.refs[index]).slice(0, 3000)}` : ""}`),
-    ...(seen.video ? [`<Video 1> = the reference clip (a vision model watched it; trust what it names, ignore small guesses): ${String(seen.video).slice(0, 3000)}`] : []),
+    ...(seen.video ? [`<Video 1> = the reference clip (a vision model watched it; trust what it names, ignore small guesses): ${String(seen.video).slice(0, 3000)}`] : hasVideo ? ["<Video 1> = the reference clip (not described)"] : []),
+    // The clip is the lead: without this sentence the model writes the scene from the idea alone and ignores the clip.
+    ...(seen.video || hasVideo ? ["<Video 1> sets the movement, the action and its timing and the camera of the target video. Write that <Subject 1> performs the same actions as the person in <Video 1>, step by step as the clip shows them, with the same camera, and name <Video 1> in a full sentence. The pictures only say who appears. If the IDEA asks for an action or camera that differs from <Video 1>, <Video 1> wins; use the IDEA only for what <Video 1> does not fix (place, light, outfit)."] : []),
   ].join("\n");
 
   if (target === "image") {

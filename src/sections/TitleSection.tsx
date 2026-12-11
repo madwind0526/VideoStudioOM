@@ -27,7 +27,7 @@ export default function TitleSection({ project, detail, view, onChanged, notify,
 
   // The way the clips are made (T2V, I2V, FL2V, R2V, lip sync, S2V): chosen here, fixed once the scenario or a clip exists.
   const way = view ? projectModeOf(view.effective.defaults) : null;
-  const fixed = wayIsFixed(project.stages.find((item) => item.id === "scenario")?.done === true, (detail?.media.videos ?? []).filter((file) => file.path.startsWith("assets/video/")).length);
+  const fixed = wayIsFixed(project.stages.find((item) => item.id === "scenario")?.done === true, (detail?.media.videos ?? []).filter((file) => file.path.startsWith("assets/video/") && !file.path.includes("/source-")).length);
   async function chooseWay(next: string) {
     if (!view || !onUpdateSettings || fixed || next === way) return;
     const error = await onUpdateSettings({ set: { defaults: modePatch(next, view.effective.defaults) } });

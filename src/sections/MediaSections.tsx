@@ -437,7 +437,8 @@ export function VideosSection(props: SectionProps) {
   // Clips in scene order (the join and the cards follow it); clips that belong to no scene come after, in name order.
   const scenes = plan.data?.scenes ?? [];
   const sceneOrder = new Map(scenes.map((scene, index) => [clipPathOf(scene.id), index]));
-  const clips = videos.filter((file) => file.path.startsWith("assets/video/")).sort((a, b) => (sceneOrder.get(a.path) ?? Infinity) - (sceneOrder.get(b.path) ?? Infinity) || 0);
+  // Imported reference videos (source-*.mp4) are inputs, not clips of the film: they are never joined.
+  const clips = videos.filter((file) => file.path.startsWith("assets/video/") && !file.path.includes("/source-")).sort((a, b) => (sceneOrder.get(a.path) ?? Infinity) - (sceneOrder.get(b.path) ?? Infinity) || 0);
   const versionDialog = useVersionDialog(props, "video", clips);
   const selection = useSelection(clips.map((file) => file.path));
   const describeRef = (path: string) => describeReference(bible, path, images);

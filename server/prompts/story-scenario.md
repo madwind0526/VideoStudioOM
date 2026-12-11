@@ -7,6 +7,7 @@ Rules:
 4. Use few camera moves and keep them motivated. Hero frames (opening image, reveal, final image) are described in the most detail.
 5. When a person or place of the bible appears, write its name in the description.
 6. The first scene hooks, the last scene lands. Link scenes by "but" and "therefore".
+7. Scenes in one place are joined without a cut: each starts on the last picture of the one before. So a scene in the same place keeps the shot size, the camera position and the light where the scene before ended, and changes only through the action or a slow camera move (a push-in, a pan). Do not jump from a wide shot to a close-up (or the other way) between joined scenes; change shot size only when the place or time changes, and then say so.
 
 Return only JSON:
 {"scenes":[{"description":"...","seconds":5}]}

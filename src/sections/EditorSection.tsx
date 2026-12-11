@@ -591,7 +591,7 @@ export default function EditorSection(props: SectionProps) {
     if (audio.readyState >= 1) audio.onloadedmetadata?.(new Event("loadedmetadata"));
     else audio.load();
   }
-  const refVideo = opts[clip.scene.id]?.refVideo ?? clip.recipe?.refVideo;
+  const refVideo = opts[clip.scene.id]?.refVideo ?? clip.recipe?.refVideo ?? bible?.refs?.video;
   const { items: inputs, note: modeNote } = inputsOf(clip, mode, lip, pictures, refs, refVideo, bible, song, speech, (path) => roleOf(opts[clip.scene.id], bible, path));
   const hasRefVideo = clips.some((item) => item.recipe?.refVideo);
   const promptOf = (item: Clip) => opts[item.scene.id]?.prompt ?? item.recipe?.prompt ?? "";

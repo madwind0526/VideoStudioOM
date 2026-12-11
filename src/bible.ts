@@ -35,6 +35,8 @@ export interface ProjectRefs {
   first?: string;
   last?: string;
   common?: string[];
+  /** R2V: a video whose movement and camera the clips follow (a scene's own choice in the editor wins). */
+  video?: string;
 }
 
 export interface Bible {
