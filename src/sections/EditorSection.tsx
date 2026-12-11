@@ -1058,7 +1058,7 @@ export default function EditorSection(props: SectionProps) {
             )}
           </dl>
           <div className="btn-row">
-            <button className="btn primary" type="button" disabled={busy} title={clip.file ? "새 버전으로 다시 만듭니다 (끝나면 동영상 탭에서 고르세요)" : "이 장면의 영상을 만듭니다"} onClick={() => void work.makeClips(clip.index)}>
+            <button className="btn primary" type="button" disabled={work.working !== null} title={clip.file ? "새 버전으로 다시 만듭니다 (끝나면 동영상 탭에서 고르세요)" : "이 장면의 영상을 만듭니다"} onClick={() => void work.makeClips(clip.index)}>
               <Wand2 size={14} /> {clip.file ? "다시 만들기" : "영상 만들기"}
             </button>
           </div>
