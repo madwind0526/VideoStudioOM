@@ -206,12 +206,23 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
       // With a reference video the clip is a character swap: the person of the video is replaced by the people of the pictures
       // (their clothes, place and props as the roles of the pictures say), and the video gives the motion, the timing and the camera.
       if (refVideo) {
-        const roles = refs.map((path) => roleOf(opts?.[scene.id], bible, path));
+        // Tested: a second picture of the same person (a close-up photo next to the character sheet) pulls the whole clip towards that
+        // picture (its framing and its background, even its first frame). So the model gets one picture of each person, the first
+        // one (the sheet); the other pictures of the person are known to it through the written description of the character.
+        const seenWho = new Set<string>();
+        const swapRefs = refs.filter((path) => {
+          if (roleOf(opts?.[scene.id], bible, path) !== "identity") return true;
+          const who = bible?.characters.find((c) => sheetPath(c) === path || c.photos?.includes(path))?.id ?? path;
+          if (seenWho.has(who)) return false;
+          seenWho.add(who);
+          return true;
+        });
+        const roles = swapRefs.map((path) => roleOf(opts?.[scene.id], bible, path));
         const person = charactersIn(bible, scene.description ?? "")[0] ?? bible?.characters[0];
         const nameOf = (path: string) => [...(bible?.places ?? []), ...(bible?.props ?? []), ...(bible?.poses ?? [])].find((item) => item.image === path)?.name;
-        const text = swapPrompt({ pictures: refs.map((_, i) => ({ role: roles[i], who: bible?.characters.find((c) => sheetPath(c) === refs[i] || c.photos?.includes(refs[i]))?.id, name: roles[i] === "identity" ? undefined : nameOf(refs[i]) })), look: (person?.description ?? "").replace(/,?\s*wearing [^.]*/i, "").trim(), outfit: /wearing ([^.]*)/i.exec(person?.description ?? "")?.[1]?.trim() ?? "" });
+        const text = swapPrompt({ pictures: swapRefs.map((_, i) => ({ role: roles[i], who: bible?.characters.find((c) => sheetPath(c) === swapRefs[i] || c.photos?.includes(swapRefs[i]))?.id, name: roles[i] === "identity" ? undefined : nameOf(swapRefs[i]) })), look: (person?.description ?? "").replace(/,?\s*wearing [^.]*/i, "").trim(), outfit: /wearing ([^.]*)/i.exec(person?.description ?? "")?.[1]?.trim() ?? "" });
         const own = Boolean(opts?.[scene.id]?.refVideo);
-        recipe = { kind: "r2v", prompt: text, refs, source: scene.id, loras, refVideo, swap: true, refRoles: roles, duration: seconds, refVideoRange: [own ? 0 : Number(scene.start_seconds) || 0, seconds] };
+        recipe = { kind: "r2v", prompt: text, refs: swapRefs, source: scene.id, loras, refVideo, swap: true, refRoles: roles, duration: seconds, refVideoRange: [own ? 0 : Number(scene.start_seconds) || 0, seconds] };
       } else if (refs.length > 0) recipe = { kind: "r2v", prompt, refs, duration: seconds, source: scene.id, loras, ...(refVideo ? { refVideo } : {}), refRoles: refs.map((path) => roleOf(opts?.[scene.id], bible, path)), ...guide, ...(isLipSync(opts) ? { lipSync: true } : {}), ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
     } else if (modeOf(opts, scene) === "fl2v") {
       // FL2V: a connected clip shares its first picture with the end of the clip before (see lastImagePath in shared/scenes.mjs).
