@@ -791,7 +791,7 @@ const HANDLERS = {
 
   async h3_reference_video(inputs, context) {
     const images = inputs.reference_image_paths ?? [];
-    const video = inputs.reference_video_path;
+    let video = inputs.reference_video_path;
     const audio = inputs.reference_audio_path;
     let [first, last, guide] = [inputs.first_frame_path, inputs.last_frame_path, inputs.audio_path];
     // The clip before this one in a scene chain: its last picture becomes the first picture here.
@@ -806,6 +806,15 @@ const HANDLERS = {
     if (!(model in H3.refUnets)) throw new ToolError("model은 turbo, official, deno 중 하나여야 합니다.", "bad_input");
     const output = await prepareOutput(inputs);
     const stem = output.slice(0, -path.extname(output).length);
+    // reference_video_range [start, length] (seconds): only that piece of the reference video is used (a scene's part of a longer video).
+    const refPart = `${stem}.refpart.mp4`;
+    if (video && inputs.reference_video_range) {
+      const [from, length] = inputs.reference_video_range.map(Number);
+      if (!(from >= 0 && length > 0 && length <= 30)) throw new ToolError("reference_video_range는 [시작 초, 길이 초] 형식이어야 합니다.", "bad_input");
+      await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-ss", String(from), "-t", String(length), "-i", video, "-c:v", "libx264", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", refPart]);
+      if (!((await stat(refPart).catch(() => null))?.size > 2000)) throw new ToolError("참조 영상의 그 구간이 비어 있습니다(영상 길이를 넘었을 수 있습니다).", "bad_input");
+      video = refPart;
+    }
     // tiled: the Deno 16GB Tiled Sampler workflow (Pika LoRA, latent upscale, last step in tiles); it always runs in two stages.
     const tiled = model === "deno" && Boolean(inputs.tiled);
     const twoStage = tiled || (model === "deno" && (inputs.two_stage ?? true));
@@ -820,7 +829,7 @@ const HANDLERS = {
     const finalSize = Array.isArray(inputs.final_size) ? shape(...inputs.final_size.map(Number)) : null;
     const upscale = inputs.upscale ?? !twoStage;
     const seed = inputs.seed ?? randomSeed();
-    const temps = [`${stem}.lo.mp4`, `${stem}.up.mp4`, `${stem}.first.png`, `${stem}.last.png`, `${stem}.guide.wav`, `${stem}.cont.png`, `${stem}.first-full.png`, `${stem}.last-full.png`];
+    const temps = [`${stem}.lo.mp4`, `${stem}.up.mp4`, `${stem}.first.png`, `${stem}.last.png`, `${stem}.guide.wav`, `${stem}.cont.png`, `${stem}.first-full.png`, `${stem}.last-full.png`, refPart];
     // Motion continuation (settings: video.continueMode "motion"): every clip saves its latent next to itself (<clip>.latent) and a clip that
     // continues another one pins that clip's last frames and latent. Without the other clip's latent it falls back to the last picture.
     const wantsMotion = inputs.continue_mode === "motion";

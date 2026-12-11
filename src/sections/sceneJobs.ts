@@ -1,6 +1,7 @@
 import { clipPathOf, continuesPrevious, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, safeName, slotImages, songRange, usesSong } from "../../shared/scenes.mjs";
 import type { MediaFile, Settings } from "../api";
-import { charactersIn, namedPicturesIn, referencesFor, type Bible } from "../bible";
+import { charactersIn, namedPicturesIn, referencesFor, sheetPath, type Bible } from "../bible";
+import { swapPrompt } from "../../shared/swapPrompt.mjs";
 import { roleOf } from "./refRoles";
 import { makeItem, recipeOf, stamp, type CameraSetting, type MakeItem, type Recipe, type SceneOpts } from "./mediaJobs";
 
@@ -202,7 +203,16 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
       const before = scenes[index - 1];
       const previous = before ? (outputs.get(before.id) ?? (has(clipPathOf(before.id)) ? clipPathOf(before.id) : undefined)) : undefined;
       const refVideo = opts?.[scene.id]?.refVideo ?? bible?.refs?.video;
-      if (refs.length > 0 || refVideo) recipe = { kind: "r2v", prompt, refs, duration: seconds, source: scene.id, loras, ...(refVideo ? { refVideo } : {}), refRoles: refs.map((path) => roleOf(opts?.[scene.id], bible, path)), ...guide, ...(isLipSync(opts) ? { lipSync: true } : {}), ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
+      // With a reference video the clip is a character swap: the person of the video is replaced by the people of the pictures
+      // (their clothes, place and props as the roles of the pictures say), and the video gives the motion, the timing and the camera.
+      if (refVideo) {
+        const roles = refs.map((path) => roleOf(opts?.[scene.id], bible, path));
+        const person = charactersIn(bible, scene.description ?? "")[0] ?? bible?.characters[0];
+        const nameOf = (path: string) => [...(bible?.places ?? []), ...(bible?.props ?? []), ...(bible?.poses ?? [])].find((item) => item.image === path)?.name;
+        const text = swapPrompt({ pictures: refs.map((_, i) => ({ role: roles[i], who: bible?.characters.find((c) => sheetPath(c) === refs[i] || c.photos?.includes(refs[i]))?.id, name: roles[i] === "identity" ? undefined : nameOf(refs[i]) })), look: (person?.description ?? "").replace(/,?\s*wearing [^.]*/i, "").trim(), outfit: /wearing ([^.]*)/i.exec(person?.description ?? "")?.[1]?.trim() ?? "" });
+        const own = Boolean(opts?.[scene.id]?.refVideo);
+        recipe = { kind: "r2v", prompt: text, refs, source: scene.id, loras, refVideo, swap: true, refRoles: roles, duration: seconds, refVideoRange: [own ? 0 : Number(scene.start_seconds) || 0, seconds] };
+      } else if (refs.length > 0) recipe = { kind: "r2v", prompt, refs, duration: seconds, source: scene.id, loras, ...(refVideo ? { refVideo } : {}), refRoles: refs.map((path) => roleOf(opts?.[scene.id], bible, path)), ...guide, ...(isLipSync(opts) ? { lipSync: true } : {}), ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
     } else if (modeOf(opts, scene) === "fl2v") {
       // FL2V: a connected clip shares its first picture with the end of the clip before (see lastImagePath in shared/scenes.mjs).
       const first = firstImagePath(index);

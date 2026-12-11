@@ -94,6 +94,10 @@ export interface Recipe {
   /** Lip sync clip: the prompt always says that the mouth follows the music (added when the job is built). */
   lipSync?: boolean;
   refVideo?: string;
+  /** R2V with a reference video: a character swap (the prompt is the swap prompt and is not rewritten by the LLM). */
+  swap?: boolean;
+  /** [start, length] of the piece of the reference video that belongs to this clip. */
+  refVideoRange?: [number, number];
   duration?: number;
   /** Scene or script section this file belongs to. */
   source?: string;
@@ -272,7 +276,7 @@ function buildItem(settings: Settings, recipe: Recipe, output: string): MakeItem
     return { tool: "songyue_music", label: text, record: recipe, inputs: { prompt: text, lyrics, output_path: output } };
   }
   // A clip made from a reference video without a length of its own takes the length and the shape of that video.
-  const fromVideo = recipe.kind === "r2v" && Boolean(recipe.refVideo) && recipe.duration === undefined;
+  const fromVideo = recipe.kind === "r2v" && Boolean(recipe.refVideo) && (recipe.duration === undefined || recipe.swap === true);
   const duration = recipe.duration ?? 5;
   if (!fromVideo && !(duration >= 2 && duration <= 15)) return "길이는 2~15초로 입력하세요.";
   // Only the RTX pass is wired to the tool; other settings mean "no enlargement" for now.
@@ -297,6 +301,7 @@ function buildItem(settings: Settings, recipe: Recipe, output: string): MakeItem
     // Motion continuation (settings): the clip saves its latent and, after another clip, pins that clip's last frames.
     if (settings.video.continueMode === "motion") inputs.continue_mode = "motion";
     if (recipe.refVideo) inputs.reference_video_path = recipe.refVideo;
+    if (recipe.refVideo && recipe.refVideoRange) inputs.reference_video_range = recipe.refVideoRange;
     if (recipe.audio) {
       // The song (or a piece of it, see audioRange) moves the mouth of the people in the clip.
       inputs.audio_path = recipe.audio;
@@ -418,6 +423,8 @@ export const listCodecs = () => api<{ codecs: { id: string; label: string }[] }>
 /** Rewrites an item's prompt with the prompt maker (images, video clips, non-English sound effects). Items it cannot improve come back unchanged. */
 export async function refineItem(projectId: string, settings: Settings, item: MakeItem, describeRef?: (path: string) => string): Promise<MakeItem> {
   const recipe = item.record;
+  // A character swap has its own fixed prompt.
+  if (recipe.swap) return item;
   const target = recipe.kind === "image" ? "image" : recipe.kind === "t2v" || recipe.kind === "fl2v" || recipe.kind === "i2v" || recipe.kind === "s2v" || recipe.kind === "r2v" ? "video" : recipe.kind === "sfx" && /[^\x00-\x7F]/.test(recipe.prompt) ? "sfx" : null;
   if (!target) return item;
   const prompt = await makePrompt(projectId, { target, mode: recipe.kind, text: recipe.prompt, duration: recipe.duration, first: recipe.first ?? recipe.continuedFrom, last: recipe.last, refs: recipe.refs && describeRef ? recipe.refs.map((path, i) => withRole(describeRef(path), recipe.refRoles?.[i])) : undefined, refPaths: recipe.refs, refVideo: recipe.refVideo, continues: Boolean(recipe.continuedFrom) });
