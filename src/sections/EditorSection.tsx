@@ -390,6 +390,17 @@ export default function EditorSection(props: SectionProps) {
   }, [scenes, orderIds.join("|"), lengths, videos, images, opts, trims, durations]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = clips.reduce((sum, clip) => sum + clip.seconds, 0);
+  // A dialogue piece (d-N.wav) sits where its scene starts and all of them share one row; any other audio is a row of its own from 0.
+  const audioRows = (() => {
+    const speech: { file: (typeof audio)[number]; at: number }[] = [];
+    const others: { file: (typeof audio)[number]; at: number }[][] = [];
+    for (const file of audio) {
+      const owner = clips.find((item) => item.scene.script_section_id && file.path === `assets/audio/${item.scene.script_section_id}.wav` && /^d-\d+$/.test(item.scene.script_section_id));
+      if (owner) speech.push({ file, at: owner.start });
+      else others.push([{ file, at: 0 }]);
+    }
+    return speech.length > 0 ? [speech, ...others] : others;
+  })();
   const clip = clips.find((item) => item.index === picked) ?? clips[0];
   const clipRef = useRef(clip);
   const endedRef = useRef<() => void>(() => undefined);
@@ -1174,20 +1185,24 @@ export default function EditorSection(props: SectionProps) {
           )}
           {audio.length === 0
             ? track("audio0", "A1", "ed-audio", <span className="muted ed-none">오디오 없음</span>)
-            : audio.map((file, i) =>
+            : audioRows.map((row, i) =>
                 track(
-                  `audio-${file.path}`,
+                  `audio-${row[0].file.path}`,
                   `A${i + 1}`,
                   "ed-audio",
-                  <div className="ed-block ed-wblock" style={{ left: 0, width: Math.max(24, Math.min(audioSeconds[file.path] ?? total, total) * px) }}>
-                    <span className="ed-bh">
-                      {file.path.replace(/^assets\/audio\//, "")}
-                      {audioSeconds[file.path] ? ` ${clock(audioSeconds[file.path])}` : ""}
-                    </span>
-                    <span className="ed-bb">
-                      <Wave projectId={project.id} file={file} pxPerSecond={px} limit={total} onSeconds={(seconds) => setAudioSeconds((now) => (now[file.path] === seconds ? now : { ...now, [file.path]: seconds }))} />
-                    </span>
-                  </div>,
+                  <>
+                    {row.map(({ file, at }) => (
+                      <div key={file.path} className="ed-block ed-wblock" style={{ left: at * px, width: Math.max(24, Math.min(audioSeconds[file.path] ?? total - at, total - at) * px) }}>
+                        <span className="ed-bh">
+                          {file.path.replace(/^assets\/audio\//, "")}
+                          {audioSeconds[file.path] ? ` ${clock(audioSeconds[file.path])}` : ""}
+                        </span>
+                        <span className="ed-bb">
+                          <Wave projectId={project.id} file={file} pxPerSecond={px} limit={Math.max(0, total - at)} onSeconds={(seconds) => setAudioSeconds((now) => (now[file.path] === seconds ? now : { ...now, [file.path]: seconds }))} />
+                        </span>
+                      </div>
+                    ))}
+                  </>,
                   true,
                 ),
               )}
