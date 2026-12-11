@@ -39,7 +39,7 @@ interface Part {
 /**
  * The prompt/versions pop-up of images and videos. `open(path)` shows it for one file; render `dialog` once in the section.
  */
-export function useVersionDialog(props: SectionProps, kind: "image" | "video", files: MediaFile[]) {
+export function useVersionDialog(props: SectionProps, kind: "image" | "video", files: MediaFile[], onChose?: (versionId: string, path: string) => Promise<string | void>) {
   const [shown, setShown] = useState<{ path: string; tab: "prompt" | "versions" } | null>(null);
   const file = shown ? files.find((item) => item.path === shown.path) : undefined;
   const dialog =
@@ -54,6 +54,7 @@ export function useVersionDialog(props: SectionProps, kind: "image" | "video", f
         notify={props.notify}
         onChanged={props.onJobsChanged}
         onClose={() => setShown(null)}
+        onChose={onChose}
       />
     ) : null;
   return { open: (path: string, tab: "prompt" | "versions" = "prompt") => setShown({ path, tab }), dialog };

@@ -396,6 +396,10 @@ export interface JoinOptions {
   colorMatch?: boolean;
   overlapSeconds?: number | "auto";
   seamColor?: boolean;
+  /** A film only to be watched (renders/.compare/<name>.mp4): it does not replace the joined video. */
+  preview?: string;
+  /** The main clip file of each input (an input may be an older version of it), to find its trim. */
+  trimKeys?: string[];
 }
 export const joinMedia = (projectId: string, kind: "audio" | "video", inputs: string[], options: JoinOptions = {}) =>
   api<{ output: string; count: number; resized: number }>("POST", `/api/projects/${encodeURIComponent(projectId)}/concat`, { kind, inputs, ...options });

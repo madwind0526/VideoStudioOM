@@ -16,6 +16,8 @@ interface Props {
   /** The files changed (a version was chosen, a job was started): reload the lists. */
   onChanged: () => void;
   onClose: () => void;
+  /** Called after a version was chosen (its id and the file it was chosen for); the text it returns is shown as the message. */
+  onChose?: (versionId: string, path: string) => Promise<string | void>;
 }
 
 const when = (ms: number) => new Date(ms).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" });
@@ -27,7 +29,7 @@ const POLL_LIMIT_MS = 20 * 60 * 1000;
  * Pop-up of one image or video: the prompt it was made from (to read, edit and save, or to make again from) and every
  * version of it side by side. A re-made file becomes another version; the chosen one is shown, the others are kept.
  */
-export default function VersionDialog({ projectId, file, kind, settings, running, startTab, notify, onChanged, onClose }: Props) {
+export default function VersionDialog({ projectId, file, kind, settings, running, startTab, notify, onChanged, onClose, onChose }: Props) {
   const [entry, setEntry] = useState<VersionEntry | null>(null);
   const [tab, setTab] = useState(startTab);
   const [text, setText] = useState<string | null>(null);
@@ -108,7 +110,8 @@ export default function VersionDialog({ projectId, file, kind, settings, running
     setBusy(true);
     try {
       setEntry(await selectVersion(projectId, file.path, id));
-      notify("선택한 버전으로 바꿨습니다. 이전 것은 버전 목록에 남아 있습니다.");
+      const more = await onChose?.(id, file.path);
+      notify(more || "선택한 버전으로 바꿨습니다. 이전 것은 버전 목록에 남아 있습니다.");
       onChanged();
     } catch (e) {
       fail(e, "버전을 바꾸지 못했습니다.");

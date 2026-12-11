@@ -266,6 +266,9 @@ export async function handleApi(req, res, url, { settings, projects, events, job
       throw new HttpError(400, "이어 붙일 파일 목록이 올바르지 않습니다.");
     }
     const dir = await projects.dir(id);
+    // preview: a film made only to be watched next to another (the editor's whole-film compare); it is kept in renders/.compare/, which is not a finished video.
+    const preview = body.kind === "video" && typeof body.preview === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.preview) ? body.preview : null;
+    const outputRel = preview ? `renders/.compare/${preview}.mp4` : kind.output;
     const inputs = [];
     for (const name of names) {
       if (!/^assets[\\/]/i.test(name) || !kind.extensions.test(name) || name.replace(/\\/g, "/") === kind.output) throw new HttpError(400, `이어 붙일 수 없는 파일입니다: ${name}`);
@@ -277,7 +280,8 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     joining.add(id);
     try {
       const ffmpegPath = (await settings.get()).connections.ffmpegPath;
-      const output = await resolveInside(dir, kind.output);
+      const output = await resolveInside(dir, outputRel);
+      if (preview) await mkdir(path.dirname(output), { recursive: true });
       if (body.kind === "mix") await mixAudio({ ffmpegPath, pieces: inputs.map((file, i) => ({ file, startSeconds: starts[i], role: roles[i] })), duck: body.duck === true, output });
       else {
         // colorMatch: every clip is moved towards the average colour of all clips, so a long video does not flicker in tone.
@@ -301,7 +305,9 @@ export async function handleApi(req, res, url, { settings, projects, events, job
             const stored = await projects.readText(id, TRIM_FILE, { optional: true });
             const raw = typeof stored === "string" ? stored : stored?.content;
             const trims = raw ? cleanTrims(JSON.parse(raw)) : {};
-            ranges = names.map((name) => trims[name] ?? null);
+            // trimKeys: the main clip file of each input (an input may be an older version of it, which has no trim of its own).
+            const keys = Array.isArray(body.trimKeys) && body.trimKeys.length === names.length ? body.trimKeys : names;
+            ranges = keys.map((name) => trims[name] ?? null);
           } catch {
             ranges = [];
           }
@@ -312,7 +318,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
       joining.delete(id);
     }
     if (body.kind !== "video") await projects.setAssetRecord(id, kind.output, { kind: body.kind === "mix" ? "mix" : "concat", inputs: names });
-    return { output: kind.output, count: inputs.length, resized };
+    return { output: outputRel, count: inputs.length, resized };
   }
 
   if (pathname === "/api/health") {

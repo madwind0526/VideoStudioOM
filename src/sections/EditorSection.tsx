@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Camera, Magnet, Redo2, ChevronLeft, ChevronRight, Eye, EyeOff, Check, Film, Image as ImageIcon, Music, Pause, Play, Plus, Trash2, Type, Undo2, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, Camera, Link2, Link2Off, Magnet, Redo2, ChevronLeft, ChevronRight, Eye, EyeOff, Check, Film, Image as ImageIcon, Music, Pause, Play, Plus, Trash2, Type, Undo2, Wand2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
@@ -9,12 +9,12 @@ import CameraDialog, { type CameraPreset } from "../components/CameraDialog";
 import ClipPromptDialog from "../components/ClipPromptDialog";
 import OverlayDialog from "../components/OverlayDialog";
 import OverlayLayer from "../components/OverlayLayer";
-import CompareView, { type CompareSource } from "../components/CompareView";
+import CompareView, { type CompareControl, type CompareSource } from "../components/CompareView";
 import FileNavigator from "../components/FileNavigator";
 import PictureDialog from "../components/PictureDialog";
 import { BIBLE_FILE, charactersIn, referenceName, type Bible } from "../bible";
 import { useJsonFile } from "../useFile";
-import { arrangePictures, getVersions, importImage, importVideo, LIP_SYNC_PHRASE, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
+import { arrangePictures, getVersions, importImage, importVideo, joinMedia, selectVersion, LIP_SYNC_PHRASE, recipeOf, SCENE_OPTS_FILE, type Recipe, type SceneOpt, type SceneOpts } from "./mediaJobs";
 import { asList, CAMERAS, cameraPhrase, dialogueOf, refsOfScene, sceneSeconds, type SceneInput } from "./sceneJobs";
 import { useEditorWork } from "./editorWork";
 import { CameraIcon } from "./cameraIcons";
@@ -160,6 +160,15 @@ export default function EditorSection(props: SectionProps) {
   const [pxPerSecond, setPxPerSecond] = useState(40);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
+  // Linked clips: choosing a version for one clip chooses the same version for every clip.
+  const [linked, setLinked] = useState(false);
+  const linkedRef = useRef(false);
+  linkedRef.current = linked;
+  // The compare view of the editor (its own play button and time line drive it) and the joined film it shows in "전체" mode.
+  const compareCtl = useRef<CompareControl | null>(null);
+  const [joining, setJoining] = useState(false);
+  const joinedSigs = useRef<Record<string, string>>({});
+  const [wholes, setWholes] = useState<{ id: string; label: string; path: string; stamp: number }[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [audioSeconds, setAudioSeconds] = useState<Record<string, number>>({});
   const [info, setInfo] = useState<{ path: string; width: number | null; height: number | null; fps: number | null; seconds: number | null; codec: string | null } | null>(null);
@@ -217,7 +226,25 @@ export default function EditorSection(props: SectionProps) {
   const setOpt = (id: string, patch: Partial<SceneOpt>) => optsFile.setData({ ...(optsFile.data ?? {}), [id]: { ...(optsFile.data?.[id] ?? {}), ...patch } } as SceneOpts);
   const work = useEditorWork({ props, scenes, opts, setOpt, bible, images, videos });
   // The versions of a clip (every time it was made again): compare them and choose the one that is used.
-  const versionDialog = useVersionDialog(props, "video", videos.filter((file) => file.path.startsWith("assets/video/")));
+  const versionDialog = useVersionDialog(props, "video", videos.filter((file) => file.path.startsWith("assets/video/")), async (id, from) => {
+    if (!linkedRef.current) return;
+    // Linked: every other clip takes the version with the same id (a clip that has no such version stays as it is).
+    let changed = 0;
+    const missing: string[] = [];
+    for (const scene of scenes) {
+      const path = clipPathOf(scene.id);
+      if (path === from || !videos.some((file) => file.path === path)) continue;
+      const entry = await getVersions(project.id, path);
+      if (entry.selected === id) continue;
+      if (!entry.versions.some((version) => version.id === id)) {
+        missing.push(scene.id);
+        continue;
+      }
+      await selectVersion(project.id, path, id);
+      changed += 1;
+    }
+    return `연결된 모든 클립을 ${id}로 바꿨습니다 (${changed}개 바뀜${missing.length > 0 ? `, ${missing.join(", ")}에는 ${id}가 없어 그대로` : ""}).`;
+  });
 
   // Edits of the scene options (prompt, camera, references) are saved a moment after the last one.
   useEffect(() => {
@@ -395,6 +422,47 @@ export default function EditorSection(props: SectionProps) {
   }, [scenes, orderIds.join("|"), lengths, videos, images, opts, trims, durations]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = clips.reduce((sum, clip) => sum + clip.seconds, 0);
+
+  // "전체" compare: one film per version (V1, V2 ... = every clip at that version) and one of what is used now, made only to be watched.
+  const clipSig = clips.map((item) => (item.file ? `${item.file.path}:${item.file.mtimeMs}:${item.file.size}` : "-")).join("|");
+  useEffect(() => {
+    if (!comparing || !compareAll) return;
+    let alive = true;
+    (async () => {
+      setJoining(true);
+      try {
+        const made = clips.filter((item) => item.file);
+        const keys = made.map((item) => item.file!.path);
+        const entries = await Promise.all(keys.map((path) => getVersions(project.id, path)));
+        const ids = [...new Set(entries.flatMap((entry) => entry.versions.map((version) => version.id)))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+        const builds = [
+          { id: "current", label: "지금 쓰는 버전 (전체)", names: keys, stamp: clipSig },
+          ...ids.map((id) => {
+            const names = entries.map((entry, i) => entry.versions.find((version) => version.id === id)?.file ?? keys[i]);
+            return { id, label: `${id.toUpperCase()} (전체)`, names, stamp: `${names.join("|")}#${entries.map((entry) => entry.versions.map((v) => v.createdAt).join(",")).join(";")}` };
+          }),
+        ];
+        const result: typeof wholes = [];
+        for (const build of builds) {
+          const out = `renders/.compare/cmp-${build.id}.mp4`;
+          if (joinedSigs.current[build.id] !== build.stamp) {
+            await joinMedia(project.id, "video", build.names, { preview: `cmp-${build.id}`, trimKeys: keys });
+            joinedSigs.current[build.id] = build.stamp;
+            if (!alive) return;
+          }
+          result.push({ id: build.id, label: build.label, path: out, stamp: Date.now() });
+        }
+        if (alive) setWholes(result);
+      } catch (e) {
+        notify(e instanceof Error ? e.message : "전체 비교용 영상을 만들지 못했습니다.");
+      } finally {
+        if (alive) setJoining(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [comparing, compareAll, clipSig]); // eslint-disable-line react-hooks/exhaustive-deps
   // A dialogue piece (d-N.wav) sits where its scene starts and all of them share one row; any other audio is a row of its own from 0.
   const audioRows = (() => {
     const speech: { file: (typeof audio)[number]; at: number }[] = [];
@@ -511,6 +579,11 @@ export default function EditorSection(props: SectionProps) {
   /** Puts the playhead at `t` seconds of the timeline: picks the clip there and moves its video to the same moment. */
   function seek(t: number) {
     const at = Math.min(Math.max(0, t), Math.max(0, total - 0.01));
+    // Comparing: the compare view moves to that second (of the whole film, or of the clip that is shown).
+    if (comparing && compareCtl.current && (compareAll || (clip.file && at >= clip.start && at < clip.start + clip.seconds))) {
+      compareCtl.current.seek(compareAll ? at : at - clip.start + clip.trimStart);
+      return setTime(at);
+    }
     const target = clips.find((item) => at >= item.start && at < item.start + item.seconds) ?? clips[clips.length - 1];
     setTime(at);
     if (target.index === clip.index) {
@@ -538,6 +611,8 @@ export default function EditorSection(props: SectionProps) {
   endedRef.current = ended;
 
   function togglePlay() {
+    // Comparing: the compare view plays (the picture of the clip is not on the screen).
+    if (comparing && compareCtl.current) return compareCtl.current.playing ? compareCtl.current.pause() : compareCtl.current.play();
     const el = video.current;
     if (!el) return;
     if (el.paused) void el.play();
@@ -608,12 +683,13 @@ export default function EditorSection(props: SectionProps) {
     if (!comparing || !clip.file) return null;
     const entry = versions?.path === clip.file.path ? versions.entry : null;
     const list: CompareSource[] = [];
-    const whole = videos.find((file) => file.path === "renders/final.mp4");
-    if (compareAll && whole && refVideo) {
-      return { list: [{ id: "ref", label: "참조 영상", src: mediaUrl(project.id, refVideo) }, { id: "all", label: "전체(이어 붙인 영상)", src: mediaUrl(project.id, whole.path, whole.mtimeMs) }], left: "ref", right: "all" };
+    if (compareAll) {
+      // The whole film: the reference video and the film of every version (V1, V2 ...) and of what is used now, side by side.
+      const all: CompareSource[] = [...(refVideo ? [{ id: "ref", label: "참조 영상", src: mediaUrl(project.id, refVideo) }] : []), ...wholes.map((item) => ({ id: item.id, label: item.label, src: mediaUrl(project.id, item.path, item.stamp) }))];
+      const now = wholes.find((item) => item.id === "current")?.id ?? wholes[0]?.id ?? "";
+      return all.length > 0 && now ? { list: all, left: refVideo ? "ref" : (wholes.find((item) => item.id !== now)?.id ?? null), right: now } : null;
     }
     if (refVideo) list.push({ id: "ref", label: "참조", src: mediaUrl(project.id, refVideo) });
-    if (whole) list.push({ id: "all", label: "전체(이어 붙인 영상)", src: mediaUrl(project.id, whole.path, whole.mtimeMs) });
     const all = entry && entry.versions.length > 0 ? entry.versions : [{ id: "v1", file: clip.file.path, record: null, createdAt: clip.file.mtimeMs }];
     const current = entry?.selected ?? all[0].id;
     for (const version of all) list.push({ id: version.id, label: version.id === current ? "생성" : version.id, src: mediaUrl(project.id, version.file, version.id === current ? clip.file.mtimeMs : version.createdAt) });
@@ -642,7 +718,7 @@ export default function EditorSection(props: SectionProps) {
   for (let t = 0; t <= total + 1e-6; t += step / 5) ticks.push(Math.round(t * 100) / 100);
 
   /** A track: the label with an eye (hides the track) on the left, the lane with its blocks on the right. */
-  const track = (id: string, label: string, className: string, content: ReactNode, tall = false, onLaneClick?: (event: ReactMouseEvent<HTMLDivElement>) => void, height?: number) => {
+  const track = (id: string, label: string, className: string, content: ReactNode, tall = false, onLaneClick?: (event: ReactMouseEvent<HTMLDivElement>) => void, height?: number, labelExtra?: ReactNode) => {
     const off = hidden.has(id);
     return (
       <div className={`ed-row ${tall ? "tall" : ""}`} key={id} style={height ? { height } : undefined}>
@@ -651,6 +727,7 @@ export default function EditorSection(props: SectionProps) {
           <button type="button" aria-label={off ? "줄 보이기" : "줄 숨기기"} title={off ? "줄 보이기" : "줄 숨기기"} onClick={() => setHidden((now) => new Set(off ? [...now].filter((x) => x !== id) : [...now, id]))}>
             {off ? <EyeOff size={13} /> : <Eye size={13} />}
           </button>
+          {labelExtra}
         </span>
         <div className={`ed-lane ${className} ${off ? "off" : ""}`} style={{ width: laneWidth }} onPointerDown={(e) => {
             laneDown.current = e.clientX;
@@ -741,7 +818,7 @@ export default function EditorSection(props: SectionProps) {
     setOrder(ids.every((id, i) => id === scenes[i]?.id) ? null : ids);
     setMoving(null);
   };
-  const blocks = (body: (item: Clip) => ReactNode, header: (item: Clip) => string, onDouble?: () => void, editable = false) =>
+  const blocks = (body: (item: Clip) => ReactNode, header: (item: Clip) => string, onDouble?: (item: Clip) => void, editable = false) =>
     clips.map((item) => {
       const canEdit = editable && Boolean(item.file);
       const isMoving = moving?.index === item.index;
@@ -794,7 +871,7 @@ export default function EditorSection(props: SectionProps) {
               : undefined
           }
           onClick={() => !dragged.current && seek(item.start)}
-          onDoubleClick={onDouble}
+          onDoubleClick={() => onDouble?.(item)}
           title={canEdit ? `${item.scene.description ?? ""}\n가운데를 끌면 순서 이동, 오른쪽 끝을 끌면 길이, Shift+끌기는 쓰는 부분 이동 (적용을 눌러야 저장됩니다)` : item.scene.description}
         >
           <span className="ed-bh">{header(item)}</span>
@@ -956,9 +1033,11 @@ export default function EditorSection(props: SectionProps) {
 
         <div className="ed-center">
           <div className="ed-preview">
-            {comparing && compare ? (
-              compare.left ? (
-                <CompareView key={`${compareAll ? "all" : clip.file?.path}/${compare.list.length}`} sources={compare.list} initialLeft={compare.left} initialRight={compare.right} mode={compareMode} />
+            {comparing && (compare || (compareAll && joining)) ? (
+              compareAll && joining ? (
+                <p className="muted ed-pad">전체 비교용 영상을 이어 붙이는 중입니다...</p>
+              ) : compare?.left ? (
+                <CompareView key={`${compareAll ? "all" : clip.file?.path}/${compare.list.length}`} control={compareCtl} onTime={(t) => setTime(compareAll ? t : clip.start - clip.trimStart + t)} onPlaying={setPlaying} sources={compare.list} initialLeft={compare.left} initialRight={compare.right} mode={compareMode} />
               ) : (
                 <p className="muted ed-pad">비교할 영상이 없습니다. 참조 영상을 넣거나(R2V), 영상을 다시 만들어 다른 버전을 만드세요.</p>
               )
@@ -1180,7 +1259,25 @@ export default function EditorSection(props: SectionProps) {
           (event) => setAddMenu({ x: event.clientX, y: event.clientY, time: (event.clientX - event.currentTarget.getBoundingClientRect().left) / px }),
             overlayRows.count > 1 ? overlayRows.count * 40 : undefined,
           )}
-          {track("video", "V1", "ed-video", blocks(videoBody, head, undefined, true), true)}
+          {track(
+            "video",
+            "V1",
+            "ed-video",
+            blocks(videoBody, head, (item) => item.file && versionDialog.open(item.file.path, "versions"), true),
+            true,
+            undefined,
+            undefined,
+            <button
+              type="button"
+              className={`ed-link ${linked ? "on" : ""}`}
+              aria-pressed={linked}
+              aria-label="클립 버전 연결"
+              title={linked ? "연결됨: 한 클립의 버전을 바꾸면 모든 클립이 같은 버전으로 바뀝니다 (누르면 해제)" : "연결: 켜면 한 클립의 버전을 바꿀 때 모든 클립이 같은 버전으로 바뀝니다. V1의 영상을 더블 클릭하면 버전별 영상이 보입니다."}
+              onClick={() => setLinked(!linked)}
+            >
+              {linked ? <Link2 size={13} /> : <Link2Off size={13} />}
+            </button>,
+          )}
           {hasRefVideo && track("ref", "R1", "ed-ref", blocks((item) => (item.recipe?.refVideo ? <span className="ed-film" style={strip(item.recipe.refVideo)} /> : null), head), true)}
           {track("prompt", "T1", "ed-text", blocks((item) => <span className="ed-txt">{promptOf(item) || item.scene.description || ""}</span>, head, () => setEditingPrompt(true)))}
           {track(

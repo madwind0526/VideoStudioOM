@@ -1,10 +1,18 @@
 import { Pause, Play } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from "react";
 
 export interface CompareSource {
   id: string;
   label: string;
   src: string;
+}
+
+/** What the editor can do with a compare view from outside (its own play button and time line). */
+export interface CompareControl {
+  play: () => void;
+  pause: () => void;
+  seek: (seconds: number) => void;
+  playing: boolean;
 }
 
 interface Props {
@@ -14,6 +22,12 @@ interface Props {
   initialRight: string;
   /** Side by side, or one over the other (chosen under the video, next to the compare check box). */
   mode: "side" | "wipe";
+  /** Set to the controls of this view (play, pause, seek), so another play button and time line can drive it. */
+  control?: MutableRefObject<CompareControl | null>;
+  /** Called with the time of the right video while it plays or is moved. */
+  onTime?: (seconds: number) => void;
+  /** Called when playing starts or stops. */
+  onPlaying?: (playing: boolean) => void;
 }
 
 const clock = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
@@ -24,7 +38,7 @@ const DRIFT = 0.2;
  * Two videos played together: side by side, or one over the other with a divider you drag ("wipe"). The left one can start
  * later or earlier than the right one (`offset`), to line up a piece of a reference video with the made clip. Sound is off.
  */
-export default function CompareView({ sources, initialLeft, initialRight, mode }: Props) {
+export default function CompareView({ sources, initialLeft, initialRight, mode, control, onTime, onPlaying }: Props) {
   const [left, setLeft] = useState(initialLeft);
   const [right, setRight] = useState(initialRight);
   const [wipe, setWipe] = useState(50);
@@ -46,6 +60,7 @@ export default function CompareView({ sources, initialLeft, initialRight, mode }
     if (b.current) b.current.currentTime = at;
     if (a.current) a.current.currentTime = Math.max(0, at + offsetRef.current);
     setTime(at);
+    onTime?.(at);
   };
 
   const play = () => {
@@ -68,6 +83,7 @@ export default function CompareView({ sources, initialLeft, initialRight, mode }
       const follower = a.current;
       if (master) {
         setTime(master.currentTime);
+        onTime?.(master.currentTime);
         if (master.ended) return pause();
         const want = Math.max(0, master.currentTime + offsetRef.current);
         if (follower && Math.abs(follower.currentTime - want) > DRIFT) follower.currentTime = want;
@@ -77,6 +93,12 @@ export default function CompareView({ sources, initialLeft, initialRight, mode }
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (control) control.current = { play, pause, seek, playing };
+  useEffect(() => {
+    onPlaying?.(playing);
+  }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (control) control.current = null; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Another source or offset: start again from the same moment.
   useEffect(() => {
