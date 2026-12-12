@@ -211,7 +211,7 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
         const nameOf = (path: string) => [...(bible?.places ?? []), ...(bible?.props ?? []), ...(bible?.poses ?? [])].find((item) => item.image === path)?.name;
         const text = swapPrompt({ pictures: swapRefs.map((_, i) => ({ role: roles[i], who: bible?.characters.find((c) => sheetPath(c) === swapRefs[i] || c.photos?.includes(swapRefs[i]))?.id, name: roles[i] === "identity" ? undefined : nameOf(swapRefs[i]) })) });
         const own = Boolean(opts?.[scene.id]?.refVideo);
-        recipe = { kind: "r2v", prompt: text, refs: swapRefs, source: scene.id, loras, refVideo, swap: true, refRoles: roles, duration: seconds, refVideoRange: [own ? 0 : Number(scene.start_seconds) || 0, seconds], refVideoKeep: `assets/video/source-ref-${scene.id}.mp4` };
+        recipe = { kind: "r2v", prompt: text, refs: swapRefs, source: scene.id, loras, refVideo, swap: true, refRoles: roles, duration: seconds, refVideoRange: [own ? 0 : Number(scene.start_seconds) || 0, seconds], refVideoKeep: `assets/video/source-ref-${scene.id}.mp4`, ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
       } else if (refs.length > 0) recipe = { kind: "r2v", prompt, refs, duration: seconds, source: scene.id, loras, ...(refVideo ? { refVideo } : {}), refRoles: refs.map((path) => roleOf(opts?.[scene.id], bible, path)), ...guide, ...(isLipSync(opts) ? { lipSync: true } : {}), ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
     } else if (modeOf(opts, scene) === "fl2v") {
       // FL2V: a connected clip shares its first picture with the end of the clip before (see lastImagePath in shared/scenes.mjs).
