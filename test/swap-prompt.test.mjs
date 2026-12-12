@@ -33,6 +33,6 @@ test("swap prompt: a second picture of the person only adds the face and the out
   assert.match(text, /wears exactly the outfit shown in <Picture 2>/);
 });
 
-test("swap prompt: the posture of the video person is kept (sitting stays sitting)", () => {
-  assert.match(swapPrompt({ pictures: [{ role: "identity" }] }), /a sitting person stays sitting/);
+test("swap prompt: says nothing about sitting or standing (the video decides the posture)", () => {
+  assert.doesNotMatch(swapPrompt({ pictures: [{ role: "identity" }] }), /sitting|standing|posture of the person/);
 });

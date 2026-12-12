@@ -25,7 +25,7 @@ export function swapPrompt({ pictures = [] }) {
     lines.push(sameViews.length > 0
       ? `From ${person.tag} take the person (the body and the overall look); the face and the outfit of the new person are the face and the outfit shown in ${detail}. Take ONLY the face and the outfit from ${detail}: its background, framing, shot size, pose and camera are NOT used.`
       : `From ${person.tag} take ONLY the person (face, hairstyle, body and the clothes).`);
-    lines.push(`The background, the framing, the shot size, the pose and the camera of the pictures are NOT used; the person is as far from the camera and as large in the frame as the person in <Video 1>. The new person keeps the posture of the person in <Video 1>: a sitting person stays sitting (on a chair or seat of the scene) and a standing person stays standing, whatever the posture in the pictures is.`);
+    lines.push(`The background, the framing, the shot size, the pose and the camera of the pictures are NOT used; the person is as far from the camera and as large in the frame as the person in <Video 1>.`);
   }
   const clothes = at("clothing");
   // The clothes come from a picture: its own clothing picture, else the picture that adds the face and the outfit, else the picture of the person.
