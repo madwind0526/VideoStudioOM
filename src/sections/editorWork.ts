@@ -98,7 +98,22 @@ export function useEditorWork({ props, scenes, opts, setOpt, bible, images, vide
       const made = sceneItems(ctx, index === undefined ? {} : { only: again ? chainFrom(scenes, opts, index) : [index], asVersions: again });
       if (made.length === 0) return notify("만들 수 있는 영상이 없습니다. 시작·끝 이미지나 인물 시트가 있는지 확인하세요.");
       const items: MakeItem[] = [];
-      for (const item of made) items.push(item.final ? item : { ...(await refineItem(project.id, ctx.settings, item, describe).catch(() => item)), candidateOf: item.candidateOf });
+      // The prompt maker (an LLM) sometimes answers in the wrong form: it is asked once more, and what still fails is said out loud
+      // (a clip made from the raw description looks different from the ones made from a written prompt).
+      const raw: string[] = [];
+      for (const item of made) {
+        if (item.final) {
+          items.push(item);
+          continue;
+        }
+        const refined = await refineItem(project.id, ctx.settings, item, describe).catch(() => refineItem(project.id, ctx.settings, item, describe)).catch((error) => {
+          console.error("prompt maker failed", item.record.source, error);
+          raw.push(`${String(item.record.source ?? item.inputs.output_path)} (${error instanceof Error ? error.message : "오류"})`);
+          return item;
+        });
+        items.push({ ...refined, candidateOf: item.candidateOf });
+      }
+      if (raw.length > 0) notify(`프롬프트를 쓰지 못해 원래 설명 그대로 만드는 장면이 있습니다: ${raw.join(", ")}. 끝난 뒤 모양이 다르면 그 장면을 다시 만들어 보세요.`);
       await startItems(project.id, items);
       notify(`${items.length}개 영상을 차례로 만듭니다.${again ? " 끝나면 클립 정보의 '버전'에서 비교하고 고르세요." : ""}`);
       props.onJobsChanged();

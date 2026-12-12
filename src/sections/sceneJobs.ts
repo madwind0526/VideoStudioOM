@@ -244,7 +244,8 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
     const item = makeItem(settings, recipe, output);
     if (typeof item === "string") return;
     outputs.set(scene.id, output);
-    items.push({ ...item, final: Boolean(fresh || (!fromIdea && kept)), ...(existing && asVersions ? { candidateOf: clip } : {}) });
+    // `kept` is the idea of the old clip (not its written prompt), so it goes through the prompt maker again; only a saved prompt is final.
+    items.push({ ...item, final: Boolean(fresh), ...(existing && asVersions ? { candidateOf: clip } : {}) });
   });
   return items;
 }

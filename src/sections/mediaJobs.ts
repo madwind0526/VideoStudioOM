@@ -438,6 +438,7 @@ export async function refineItem(projectId: string, settings: Settings, item: Ma
   if (!target) return item;
   const prompt = await makePrompt(projectId, { target, mode: recipe.kind, text: recipe.prompt, duration: recipe.duration, first: recipe.first ?? recipe.continuedFrom, last: recipe.last, refs: recipe.refs && describeRef ? recipe.refs.map((path, i) => withRole(describeRef(path), recipe.refRoles?.[i])) : undefined, refPaths: recipe.refs, refVideo: recipe.refVideo, continues: Boolean(recipe.continuedFrom), continuedBy: Boolean(recipe.continuedBy) });
   const next = makeItem(settings, { ...recipe, prompt, idea: recipe.prompt }, String(item.inputs.output_path));
+  if (typeof next === "string") console.error("refined prompt rejected by makeItem:", next);
   return typeof next === "string" ? item : next;
 }
 
