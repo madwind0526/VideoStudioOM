@@ -42,7 +42,8 @@ export default function ProjectCard({ project, isCurrent, playing, onPlay, onOpe
   // A video exists (the finished one or the newest clip): click plays it (pop-up, or in the card where there is none), a second click stops it. Otherwise the details window is the useful next step.
   const onThumb = () => (project.video ? (onPlayPopup ? onPlayPopup(project.id) : onPlay(playing ? null : project.id)) : onOpenDetail(project.id));
   const videoUrl = project.video ? mediaUrl(project.id, project.video) : undefined;
-  const poster = project.poster ? mediaUrl(project.id, project.poster) : undefined;
+  // A chosen video stands in by its first scene (a small JPEG made by the server).
+  const poster = project.poster ? mediaUrl(project.id, project.poster) : project.posterVideo ? posterUrl(project.id, project.posterVideo) : undefined;
 
   function remove() {
     if (window.confirm(`"${project.title}" 프로젝트를 휴지통으로 보낼까요?\n파일은 projects/.trash 폴더로 옮겨지며, 목록에서만 사라집니다.`)) onDelete?.(project.id);

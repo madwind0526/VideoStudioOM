@@ -30,7 +30,9 @@ test("lists old and new style projects, skips invalid names, finds poster and fi
     const bee = list.find((p) => p.id === "bee-waggle-dance");
     assert.equal(bee.title, "bee-waggle-dance");
     assert.equal(bee.hasFinal, true);
-    assert.equal(bee.poster, "assets/images/scene1.png");
+    // With a video the card shows its first scene (poster null), not an input picture.
+    assert.equal(bee.poster, null);
+    assert.equal(bee.video, "renders/final.mp4");
     assert.equal(list.find((p) => p.id === "with-marker").title, "Marker Title");
   } finally {
     await cleanup();

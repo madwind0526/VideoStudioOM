@@ -22,7 +22,7 @@ import { REF_ROLES, roleOf } from "./refRoles";
 import { newOverlay, OVERLAY_FILE, OVERLAY_KINDS, type Overlay, type OverlayFile, type OverlayType } from "./overlays";
 import { MODE_NAMES, projectModeOf } from "./videoWay";
 import { TRIM_FILE, type Trim, type TrimFile } from "./trims";
-import { useVersionDialog } from "./MediaSections";
+import { CoverButton, useVersionDialog } from "./MediaSections";
 import type { SectionProps } from "./types";
 
 const sizeLabel = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
@@ -1172,6 +1172,7 @@ export default function EditorSection(props: SectionProps) {
             <button className="btn primary" type="button" disabled={work.working !== null} title={clip.file ? "새 버전으로 다시 만듭니다 (끝나면 아래 '버전'에서 비교하고 고르세요)" : "이 장면의 영상을 만듭니다"} onClick={() => void work.makeClips(clip.index)}>
               <Wand2 size={14} /> {clip.file ? "다시 만들기" : "영상 만들기"}
             </button>
+            {clip.file && <CoverButton props={props} file={clip.file} />}
             {clip.file && (clip.file.versions ?? 0) > 1 && (
               <button className="btn" type="button" title="이 클립을 다시 만들 때마다 생긴 버전을 비교하고, 쓸 버전을 고릅니다" onClick={() => versionDialog.open(clip.file!.path, "versions")}>
                 버전 {clip.file.versions}개 · 비교하고 고르기

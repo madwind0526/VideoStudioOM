@@ -158,4 +158,5 @@
 - I2V/S2V common reference pictures (`refs.common`) feed the FIRST PICTURE of a clip (edit model), not the video.
 - S2V dialogue pieces (12.82/10.2/13.98 s) are shorter than the rounded clips (13/10/14 s): the small gap is the rounding to 0.5 s, the clip's own audio stays in sync with its picture. Not a bug.
 - Playwright: the remake click starts the prompt maker in the PAGE; navigating away before the job is queued drops it. Wait on the page until `/api/jobs` shows the job.
+- The card of ft-r2v showed an old input picture: `summarize` (server/projects.mjs) took the first file of `assets/images` as the poster whatever the project had made. Fixed with the cover rule in RULES.md "Project card picture".
 

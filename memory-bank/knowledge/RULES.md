@@ -82,3 +82,7 @@
 - Every mode except FL2V chains by motion (`video.continueMode: "motion"`, default); a clip records `continueMode`, the clip info shows it and warns on a fallback. Test projects `ft-*` (one per mode) are kept for this check.
 - Reference-video scenes start where the shots of the video start: the boundaries are moved onto the cuts automatically (import of the video, and when a scenario is made; `alignScenesToCuts`). A cut that stays inside a scene is only reported; the clip follows the first shot.
 
+## Project card picture (2026-12-12)
+- The card shows, in this order: the picture or video the user chose (star icon in 작업 파일 and in the clip info of the editor, stored as `cover` in `studio/meta.json`), else the first scene of the project's video, else the first picture of `assets/images`. Before, the first picture (alphabetically) always won, so an input picture (ft-r2v: a flower) stood in for a finished video.
+- A chosen video stands in by its first scene (`posterVideo`, `/poster`). A chosen file that is deleted falls back to the automatic picture.
+

@@ -55,6 +55,34 @@ test("card info: description, favorite, duration, media lists", async () => {
   }
 });
 
+test("card picture (cover): chosen > video > first picture", async () => {
+  const { root, store, cleanup } = await setup();
+  try {
+    const { id } = await store.create("covers");
+    await writeFile(path.join(root, id, "assets", "images", "a.png"), "x");
+    assert.equal((await store.list())[0].poster, "assets/images/a.png");
+    await writeFile(path.join(root, id, "assets", "video", "clip1.mp4"), "x");
+    let card = (await store.list())[0];
+    assert.equal(card.poster, null);
+    assert.equal(card.cover, null);
+    await store.updateMeta(id, { cover: "assets/images/a.png" });
+    assert.equal((await store.list())[0].poster, "assets/images/a.png");
+    await store.updateMeta(id, { cover: "assets/video/clip1.mp4" });
+    card = (await store.list())[0];
+    assert.deepEqual([card.poster, card.posterVideo, card.cover], [null, "assets/video/clip1.mp4", "assets/video/clip1.mp4"]);
+    await assert.rejects(store.updateMeta(id, { cover: "../x.png" }), { status: 400 });
+    await assert.rejects(store.updateMeta(id, { cover: "studio/meta.json" }), { status: 400 });
+    await store.updateMeta(id, { cover: null });
+    assert.equal((await store.list())[0].cover, null);
+    // a chosen file that was deleted falls back to the automatic picture
+    await store.updateMeta(id, { cover: "assets/images/a.png" });
+    await rm(path.join(root, id, "assets", "images", "a.png"));
+    assert.equal((await store.list())[0].cover, null);
+  } finally {
+    await cleanup();
+  }
+});
+
 test("title can be renamed in the app without touching project.json", async () => {
   const { root, store, cleanup } = await setup();
   try {

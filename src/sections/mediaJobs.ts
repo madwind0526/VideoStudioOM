@@ -389,6 +389,8 @@ export const importPicture = (projectId: string, from: string, as: string, size:
 /** Moves the first/last picture files to where the changed scene list wants them (see pictureMoves in shared/scenes.mjs). */
 export const arrangePictures = (projectId: string, body: { moves: { from: string | null; to: string | null; copy?: boolean }[]; clips: { clip: string; first: string; last: string | null }[] }) =>
   api<{ copied: number; aside: number }>("POST", `/api/projects/${encodeURIComponent(projectId)}/arrange`, body);
+/** The picture or video shown on the project card (null: automatic = the first scene of the video). */
+export const setCover = (projectId: string, path: string | null) => api("PUT", `/api/projects/${encodeURIComponent(projectId)}/meta`, { cover: path });
 export const importAudio = (projectId: string, from: string) => api<{ path: string }>("POST", `/api/projects/${encodeURIComponent(projectId)}/import`, { from, kind: "audio" }).then((data) => data.path);
 
 /** Sends a file of a project to the trash (it can be put back from there, with its record). */

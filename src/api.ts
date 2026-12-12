@@ -15,6 +15,9 @@ export interface ProjectSummary {
   /** The video a card plays: the finished one, else the newest render or clip. */
   video: string | null;
   poster: string | null;
+  /** The picture or video the user chose for the card (null: automatic); a video stands in by its first scene (`posterVideo`). */
+  cover?: string | null;
+  posterVideo?: string | null;
   stages: Stage[];
   description: string;
   favorite: boolean;

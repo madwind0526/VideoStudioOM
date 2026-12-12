@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, ClipboardCheck, Combine, FileText, Layers, Maximize2, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardCheck, Combine, FileText, Layers, Maximize2, Play, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
 import { useContext, useState } from "react";
 import { FoldContext } from "./fold";
 import { clipPathOf, projectOpts } from "../../shared/scenes.mjs";
@@ -13,7 +13,7 @@ import JoinDialog from "../components/JoinDialog";
 import Lightbox, { stepIn } from "../components/Lightbox";
 import { useJsonFile } from "../useFile";
 import { BIBLE_FILE, charactersIn, describeReference, referencesFor, type Bible } from "../bible";
-import { type ClipCheck, type SceneOpts, SCENE_OPTS_FILE, AUDIO_KINDS_FILE, audioKindOf, baseName, checkClips, deleteMedia, joinMedia, type JoinOptions, makeItem, mixMedia, recipeOf, refineItem, sentOf, startItems, type MakeItem, type MakeKind, type Recipe } from "./mediaJobs";
+import { type ClipCheck, type SceneOpts, SCENE_OPTS_FILE, AUDIO_KINDS_FILE, audioKindOf, baseName, checkClips, deleteMedia, joinMedia, setCover, type JoinOptions, makeItem, mixMedia, recipeOf, refineItem, sentOf, startItems, type MakeItem, type MakeKind, type Recipe } from "./mediaJobs";
 import { sceneItems, slotImageItems } from "./sceneJobs";
 import type { SectionProps } from "./types";
 
@@ -60,6 +60,23 @@ export function useVersionDialog(props: SectionProps, kind: "image" | "video", f
   return { open: (path: string, tab: "prompt" | "versions" = "prompt") => setShown({ path, tab }), dialog };
 }
 
+/** The star of a picture or video: it becomes the picture of the project card (press again to go back to the automatic one). */
+export function CoverButton({ props, file }: { props: SectionProps; file: MediaFile }) {
+  const on = props.project.cover === file.path;
+  return (
+    <button
+      className={`icon-btn ${on ? "on" : ""}`}
+      type="button"
+      aria-label={on ? "대표 그림 해제" : "대표 그림으로"}
+      aria-pressed={on}
+      title={on ? "프로젝트 카드의 대표 그림입니다 (누르면 자동으로 돌아갑니다)" : "프로젝트 카드의 대표 그림으로 정합니다"}
+      onClick={() => setCover(props.project.id, on ? null : file.path).then(() => { props.onChanged(); props.notify(on ? "대표 그림을 자동으로 돌렸습니다." : "프로젝트 카드의 대표 그림으로 정했습니다."); }).catch((e) => props.notify(message(e, "대표 그림을 정하지 못했습니다.")))}
+    >
+      <Star size={15} fill={on ? "currentColor" : "none"} />
+    </button>
+  );
+}
+
 /** Re-make and delete icons for one generated file (top right of its tile or row). With `onPrompt` (images, videos) the prompt icon opens the prompt/versions pop-up instead. */
 export function ItemTools({ props, file, kind, onPrompt, onEnlarge }: { props: SectionProps; file: MediaFile; kind: MakeKind | null; onPrompt?: (tab: "prompt" | "versions") => void; onEnlarge?: () => void }) {
   const { project, view, jobs, onJobsChanged, notify } = props;
@@ -103,6 +120,7 @@ export function ItemTools({ props, file, kind, onPrompt, onEnlarge }: { props: S
         </button>
       )}
       <div className="item-tools">
+      {/\.(png|jpe?g|webp|gif|mp4|webm|mov)$/i.test(file.path) && <CoverButton props={props} file={file} />}
       {onPrompt && (
         <button className="icon-btn" type="button" aria-label="프롬프트" title="프롬프트 보기·고치기, 다시 만들기" onClick={() => onPrompt("prompt")}>
           <FileText size={15} />

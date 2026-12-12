@@ -88,14 +88,22 @@ export function createProjectStore({ getRoot, probeDuration = async () => null }
     const info = await stat(dir);
     const imagesDir = path.join(dir, "assets", "images");
     const images = await readdir(imagesDir).catch(() => []);
-    const poster = images.filter((name) => IMAGE_PATTERN.test(name)).sort()[0];
+    const video = await bestVideo(dir);
+    // The card picture: the one the user chose (a picture, or the first scene of a chosen video), else the first scene of the video (the
+    // result), else the first picture of the project (an input picture must not stand in for a project that has a video).
+    const cover = (await readMeta(dir)).cover;
+    const chosen = typeof cover === "string" && (await exists(path.join(dir, cover))) ? cover : null;
+    const first = images.filter((name) => IMAGE_PATTERN.test(name)).sort()[0];
+    const poster = chosen ? (IMAGE_PATTERN.test(chosen) ? chosen : null) : video ? null : first ? `assets/images/${first}` : null;
     return {
       id,
       title,
       updatedAt: info.mtimeMs,
       hasFinal: await exists(path.join(dir, "renders", "final.mp4")),
-      video: await bestVideo(dir),
-      poster: poster ? `assets/images/${poster}` : null,
+      video,
+      poster,
+      cover: chosen,
+      posterVideo: chosen && !IMAGE_PATTERN.test(chosen) ? chosen : null,
       stages: await stagesOf(dir, images.some((name) => IMAGE_PATTERN.test(name))),
       description: await describe(dir),
       favorite: (await readMeta(dir)).favorite === true,
@@ -436,18 +444,20 @@ export function createProjectStore({ getRoot, probeDuration = async () => null }
       return writeChecked(await projectDir(id), rel, content, expectedMtimeMs);
     },
 
-    /** Per-project values kept in studio/meta.json: `favorite` and `title` (the folder name never changes). */
+    /** Per-project values kept in studio/meta.json: `favorite`, `title` and `cover` (a picture or video of the project shown on its card; the folder name never changes). */
     async updateMeta(id, patch) {
       if (patch === null || typeof patch !== "object" || Array.isArray(patch)) throw new HttpError(400, "요청 본문이 올바르지 않습니다.");
       for (const [key, value] of Object.entries(patch)) {
-        const ok = (key === "favorite" && typeof value === "boolean") || (key === "title" && typeof value === "string" && value.trim() !== "" && value.length <= 100);
-        if (!ok) throw new HttpError(400, key === "title" ? "제목은 1~100자로 입력하세요." : "지원하지 않는 항목입니다.");
+        const cover = key === "cover" && (value === null || (typeof value === "string" && /^(assets|renders)\/[^\\]+\.(png|jpe?g|webp|gif|mp4|webm|mov)$/i.test(value) && !value.includes("..")));
+        const ok = (key === "favorite" && typeof value === "boolean") || (key === "title" && typeof value === "string" && value.trim() !== "" && value.length <= 100) || cover;
+        if (!ok) throw new HttpError(400, key === "title" ? "제목은 1~100자로 입력하세요." : key === "cover" ? "대표 그림은 프로젝트의 그림이나 영상 파일이어야 합니다." : "지원하지 않는 항목입니다.");
       }
       if (typeof patch.title === "string") patch = { ...patch, title: patch.title.trim() };
       const dir = await projectDir(id);
       const target = await resolveInside(dir, "studio/meta.json");
       return mutex(target, async () => {
         const meta = { ...(await readMeta(dir)), ...patch };
+        if (meta.cover === null) delete meta.cover;
         await mkdir(path.dirname(target), { recursive: true });
         await writeFileAtomic(target, `${JSON.stringify(meta, null, 2)}\n`);
         return meta;
