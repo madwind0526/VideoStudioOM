@@ -160,3 +160,4 @@
 - Playwright: the remake click starts the prompt maker in the PAGE; navigating away before the job is queued drops it. Wait on the page until `/api/jobs` shows the job.
 - The card of ft-r2v showed an old input picture: `summarize` (server/projects.mjs) took the first file of `assets/images` as the poster whatever the project had made. Fixed with the cover rule in RULES.md "Project card picture".
 
+- 작업 파일 (VideosSection) listed only clips (`assets/video/` without `source-*`): an imported reference video was visible in the editor and the reference tab but not there. Now a second group "입력·참조 영상" lists the `source-*` files (no join check box, star and delete as usual). The browser keeps the old JS until it is reloaded (Ctrl+F5) after a server restart: new icons then seem missing.

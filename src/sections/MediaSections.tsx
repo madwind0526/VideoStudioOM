@@ -458,6 +458,8 @@ export function VideosSection(props: SectionProps) {
   const sceneOrder = new Map(scenes.map((scene, index) => [clipPathOf(scene.id), index]));
   // Imported reference videos (source-*.mp4) are inputs, not clips of the film: they are never joined.
   const clips = videos.filter((file) => file.path.startsWith("assets/video/") && !file.path.includes("/source-")).sort((a, b) => (sceneOrder.get(a.path) ?? Infinity) - (sceneOrder.get(b.path) ?? Infinity) || 0);
+  // The imported reference videos are listed too (below the clips; they have no join check box).
+  const inputs = videos.filter((file) => file.path.startsWith("assets/video/") && file.path.includes("/source-"));
   const versionDialog = useVersionDialog(props, "video", clips);
   const selection = useSelection(clips.map((file) => file.path));
   const describeRef = (path: string) => describeReference(bible, path, images);
@@ -571,9 +573,15 @@ export function VideosSection(props: SectionProps) {
         </button>
       </div>
       {clips.length === 0 ? (
-        <p className="muted">아직 동영상이 없습니다. 이미지가 2장 이상이면 "빠진 동영상 모두 만들기"로 구간 영상을 만들 수 있어요.</p>
+        <p className="muted">아직 만든 구간 영상이 없습니다. 이미지가 2장 이상이면 "빠진 동영상 모두 만들기"로 구간 영상을 만들 수 있어요.</p>
       ) : (
         <div className="video-cards">{clips.map(videoCard)}</div>
+      )}
+      {inputs.length > 0 && (
+        <>
+          <h3 className="sub-head">입력·참조 영상 ({inputs.length})</h3>
+          <div className="video-cards">{inputs.map(videoCard)}</div>
+        </>
       )}
       {enlarging && <UpscaleDialog projectId={props.project.id} file={enlarging} kind="video" jobs={props.jobs} notify={props.notify} onJobsChanged={props.onJobsChanged} onClose={() => setEnlarging(null)} />}
       {playing && <VideoPlayer src={mediaUrl(props.project.id, playing, videos.find((file) => file.path === playing)?.mtimeMs)} title={playing} onClose={() => setPlaying(null)} />}
