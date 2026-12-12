@@ -316,7 +316,7 @@ export default function App() {
   return (
     <div className="app">
       <aside className="side">
-        <div className="brand" title={`${BRAND.name} by ${BRAND.author}`}>
+        <div className="brand" role="button" tabIndex={0} title={`${BRAND.name} by ${BRAND.author} · 만들기 화면으로`} onClick={() => go({ page: "create" })} onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && go({ page: "create" })}>
           <Logo size={34} />
           <div className="brand-text">
             <strong>
