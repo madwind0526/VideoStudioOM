@@ -34,7 +34,7 @@ Krea 이미지 12초, FL2V 3초 37초, R2V(그림 3장) 43초, S2V 45초, FL2V +
 - 기본값은 `motion`이다. 모든 클립(체인의 첫 클립 포함)이 latent를 저장하고, 이어지는 클립은 앞 클립의 마지막 39프레임을 고정한다. T2V, I2V, S2V, 립싱크, R2V, 참조 영상 인물 바꾸기(장면 조각 + 앞 클립)에 적용되고 FL2V만 마지막 그림으로 이어진다.
 - 클립 기록의 `continueMode`가 실제로 쓴 방식이다: `motion`, `motion (first clip)`, `frame (no latent of the clip before)`(대체됨, 편집 화면의 클립 정보 "이어붙이기"에 노란 경고로 표시). 이 필드가 없는 클립은 기능 이전에 만든 것이므로 다시 만든다.
 - 두 단계 워크플로는 절반 크기(32의 배수)로 만들고 마지막에 최종 비율로 자른다. 고정 프레임은 중앙 자르기 대신 **자기 비율로 줄이고 남는 곳을 채운다**(`ImagePadForOutpaint`, 그림은 ffmpeg `pad`+`fillborders=smear`): 이음새 확대가 1.065 → 1.000. 측정은 앞 클립 마지막 프레임을 확대해 다음 클립 첫 프레임에 맞추는 방식(numpy+PIL).
-- 참조 영상 컷 위치: `GET /api/projects/:id/info?path=…&cuts=1`(`cutsOf`, ffmpeg `select='gt(scene,0.3)'`).
+- 참조 영상 컷 위치: `GET /api/projects/:id/info?path=…&cuts=1`(`cutsOf`, ffmpeg `select='gt(scene,0.3)'`; ft-refvid의 영상에서 3.08초를 찾음). 가져올 때 `refs.videoCuts`에 저장하고, 시나리오가 있으면 장면 경계를 컷에 자동으로 맞춘다(`alignScenesToCuts` in `shared/scenes.mjs`: 가장 가까운 컷, 2초 이내, 두 장면이 2~15초로 남을 때만). 시나리오를 나중에 만들 때도 같은 규칙이 적용되고, 장면 안에 남은 컷은 안내만 한다.
 
 ## OpenMontage에 남은 것
 `E:\Claude\OpenMontage`는 더 이상 실행에도 데이터에도 쓰이지 않는다. 그 안의 `skills/`는 줄거리·시나리오 프롬프트를 만들 때 참고한 자료이고, `projects/`는 비어 있다(프로젝트는 VideoStudioOM의 `projects/`로 옮김). OpenMontage의 Backlot 보드로 새 위치를 보려면 `OPENMONTAGE_PROJECTS_DIR=E:\Claude\VideoStudioOM\projects`를 지정해 실행한다. 로컬 브랜치 `videostudio-local`과 `docs/openmontage-changes.md`는 기록으로 남긴다.

@@ -80,5 +80,5 @@
 - Character swap prompt (`shared/swapPrompt.mjs`): pictures by number only, no clothes or looks in words, NO sitting/standing sentence (the model seated a person on a chair); the video decides motion, posture and camera. A test checks that those words are absent.
 - A clip that continues another one gets CONTINUATION + NO_HOLD, a clip that another one continues gets CONTINUES_ON (`server/prompt-maker.mjs`); a remake goes through the prompt maker again; only a saved prompt is final.
 - Every mode except FL2V chains by motion (`video.continueMode: "motion"`, default); a clip records `continueMode`, the clip info shows it and warns on a fallback. Test projects `ft-*` (one per mode) are kept for this check.
-- Reference-video scenes should start where the shots of the video start; a cut inside a scene is not followed.
+- Reference-video scenes start where the shots of the video start: the boundaries are moved onto the cuts automatically (import of the video, and when a scenario is made; `alignScenesToCuts`). A cut that stays inside a scene is only reported; the clip follows the first shot.
 

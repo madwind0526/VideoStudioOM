@@ -37,6 +37,8 @@ export interface ProjectRefs {
   common?: string[];
   /** R2V: a video whose movement and camera the clips follow (a scene's own choice in the editor wins). */
   video?: string;
+  /** Seconds where another shot of `video` starts (the scenes are put on them, see alignScenesToCuts). */
+  videoCuts?: number[];
 }
 
 export interface Bible {

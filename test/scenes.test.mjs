@@ -155,3 +155,17 @@ test("a lip sync video starts where the song begins: the scene's piece of the so
   // the song start moved: the clip was made for another piece of the song
   assert.equal(clipStatus({ scene, index: 0, scenes: [scene], opts: projectOpts(null, { ...defaults, songStart: 0 }), videos }).state, "stale");
 });
+
+test("alignScenesToCuts moves a boundary onto the nearest cut and keeps scenes 2-15 s", async () => {
+  const { alignScenesToCuts } = await import("../shared/scenes.mjs");
+  const scenes = [{ id: "a", start_seconds: 0, end_seconds: 5 }, { id: "b", start_seconds: 5, end_seconds: 10 }];
+  const done = alignScenesToCuts(scenes, [3.12, 10.1]);
+  assert.deepEqual(done.scenes.map((s) => [s.start_seconds, s.end_seconds]), [[0, 3.1], [3.1, 10]]);
+  assert.deepEqual(done.moved, [{ from: 5, to: 3.1 }]);
+  assert.deepEqual(done.loose, []);
+  // too far, or it would leave a scene shorter than 2 s: nothing moves, the cut stays inside a scene
+  const far = alignScenesToCuts(scenes, [1], 2);
+  assert.deepEqual(far.scenes, scenes);
+  assert.deepEqual(far.loose, [1]);
+  assert.equal(scenes[0].end_seconds, 5);
+});

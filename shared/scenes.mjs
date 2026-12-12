@@ -153,3 +153,33 @@ export function chainFrom(scenes, opts, index) {
   for (let i = index + 1; i < scenes.length && isChain(modeOf(opts, scenes[i])) && continuesPrevious(opts, scenes[i], i); i += 1) chain.push(i);
   return chain;
 }
+
+/**
+ * Moves the boundaries between scenes onto the cuts of a reference video (a clip can follow only one shot, see h3_reference_video).
+ * A boundary moves to the nearest cut within `reach` seconds when both scenes stay 2-15 s long; the first start and the last end never move.
+ * Returns { scenes, moved: [{ from, to }], loose: cuts that stayed inside a scene }.
+ */
+export function alignScenesToCuts(scenes, cuts, reach = 2) {
+  const next = scenes.map((scene) => ({ ...scene }));
+  const free = [...cuts].sort((a, b) => a - b);
+  const moved = [];
+  for (let i = 0; i < next.length - 1; i += 1) {
+    const edge = Number(next[i].end_seconds);
+    let best = -1;
+    free.forEach((cut, j) => {
+      if (Math.abs(cut - edge) <= reach && (best < 0 || Math.abs(cut - edge) < Math.abs(free[best] - edge))) best = j;
+    });
+    if (best < 0) continue;
+    const to = Math.round(free[best] * 10) / 10;
+    const first = to - Number(next[i].start_seconds);
+    const second = Number(next[i + 1].end_seconds) - to;
+    if (first < 2 || first > 15 || second < 2 || second > 15) continue;
+    free.splice(best, 1);
+    if (to === edge) continue;
+    next[i].end_seconds = to;
+    next[i + 1].start_seconds = to;
+    moved.push({ from: edge, to });
+  }
+  const loose = free.filter((cut) => next.some((scene) => cut > Number(scene.start_seconds) + 0.3 && cut < Number(scene.end_seconds) - 0.3));
+  return { scenes: next, moved, loose };
+}

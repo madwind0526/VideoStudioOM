@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clapperboard, GripVertical, Image as ImageIcon, Music, Plus, RefreshCw, RotateCcw, Save, Trash2, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { chainFrom, clipPathOf, clipStatus, continuesPrevious, firstImagePath, defaultMode, lastImagePath, modeOf, needsFirstPicture, pictureMoves, slotImages, usesSong, projectOpts, isLipSync, isLipSyncDefaults } from "../../shared/scenes.mjs";
+import { alignScenesToCuts, chainFrom, clipPathOf, clipStatus, continuesPrevious, firstImagePath, defaultMode, lastImagePath, modeOf, needsFirstPicture, pictureMoves, slotImages, usesSong, projectOpts, isLipSync, isLipSyncDefaults } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
 import { api, ApiError, mediaUrl } from "../api";
 import { BIBLE_FILE, charactersIn, describeReference, sheetPath, type Bible } from "../bible";
@@ -282,13 +282,22 @@ export default function ScenarioSection(props: SectionProps) {
     if (saved) onChanged();
   }
 
+  /** A new scenario of an R2V project with a reference video: the scene boundaries are put on the cuts of that video. */
+  function onCuts<T extends { scenes: { start_seconds: number; end_seconds: number }[] }>(scenario: T): { scenario: T; text: string } {
+    const cuts = bible?.refs?.video ? bible.refs.videoCuts ?? [] : [];
+    if (cuts.length === 0) return { scenario, text: "" };
+    const done = alignScenesToCuts(scenario.scenes, cuts);
+    return { scenario: { ...scenario, scenes: done.scenes as T["scenes"] }, text: done.moved.length > 0 ? ` 참조 영상의 컷에 맞춰 장면 경계 ${done.moved.length}곳을 옮겼습니다.` : "" };
+  }
+
   /** The LLM splits the saved synopsis into scenes; the result is a draft that can be reviewed, edited and reverted. */
   async function generate() {
     setBusy(true);
     try {
       const scenario = await storyApi.scenario(project.id);
-      file.setData({ ...(plan ?? {}), ...scenario } as ScenePlan);
-      notify(`${scenario.scenes.length}개 장면을 만들었습니다. 확인하고 저장하세요.`);
+      const aligned = onCuts(scenario);
+      file.setData({ ...(plan ?? {}), ...aligned.scenario } as ScenePlan);
+      notify(`${scenario.scenes.length}개 장면을 만들었습니다.${aligned.text} 확인하고 저장하세요.`);
     } catch (e) {
       notify(e instanceof ApiError ? e.message : "시나리오를 만들지 못했습니다.");
     } finally {

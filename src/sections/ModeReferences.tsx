@@ -1,6 +1,6 @@
 import { Film, FolderOpen, ImagePlus, Mic, Music, X } from "lucide-react";
 import { useState } from "react";
-import { firstImagePath, lastImagePath, projectOpts } from "../../shared/scenes.mjs";
+import { alignScenesToCuts, firstImagePath, lastImagePath, projectOpts } from "../../shared/scenes.mjs";
 import { resolveSize } from "../../shared/settings.mjs";
 import { api, ApiError, mediaUrl, type MediaFile } from "../api";
 import { sheetPath, type Bible, type ProjectRefs } from "../bible";
@@ -117,7 +117,8 @@ export function BigPicture({ projectId, images, path, label, empty = "없음", o
  */
 export default function ModeReferences({ props, bible, set }: { props: SectionProps; bible: Bible; set: (patch: Partial<Bible>) => void }) {
   const { project, detail, view, notify, onJobsChanged, onUpdateSettings } = props;
-  const plan = useJsonFile<{ scenes?: { id: string }[] }>(project.id, "artifacts/scene_plan.json", notify).data;
+  const planFile = useJsonFile<{ scenes?: { id: string; start_seconds: number; end_seconds: number }[] }>(project.id, "artifacts/scene_plan.json", notify);
+  const plan = planFile.data;
   const optsFile = useJsonFile<SceneOpts>(project.id, SCENE_OPTS_FILE, notify).data;
   const [choosingSong, setChoosingSong] = useState(false);
   const [choosingDialogue, setChoosingDialogue] = useState(false);
@@ -374,12 +375,20 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
             setChoosingVideo(false);
             importVideo(project.id, from)
               .then((path) => {
-                setRefs({ video: path });
+                setRefs({ video: path, videoCuts: undefined });
                 notify("참조 영상을 넣었습니다. R2V 영상이 이 영상의 움직임을 따라 만들어집니다.");
                 onJobsChanged();
-                // A cut inside a scene cannot be followed (the clip is cut at the first cut), so the scenes should start where the shots start.
+                // A clip follows one shot only (it is cut at the first cut), so the scene boundaries are put on the cuts of the video.
                 api<{ cuts?: number[] }>("GET", `/api/projects/${encodeURIComponent(project.id)}/info?path=${encodeURIComponent(path)}&cuts=1`)
-                  .then((data) => data.cuts?.length && notify(`참조 영상에서 장면이 바뀌는 곳: ${data.cuts.map((time) => `${time}초`).join(", ")}. 시나리오의 장면 경계를 이 시간에 맞추면 각 장면이 한 컷만 따라 합니다.`))
+                  .then(async (data) => {
+                    const cuts = data.cuts ?? [];
+                    if (cuts.length === 0) return;
+                    setRefs({ video: path, videoCuts: cuts });
+                    if (!plan?.scenes?.length) return notify(`참조 영상에서 장면이 바뀌는 곳: ${cuts.map((time) => `${time}초`).join(", ")}. 시나리오를 만들면 장면 경계를 이 시간에 자동으로 맞춥니다.`);
+                    const done = alignScenesToCuts(plan.scenes, cuts);
+                    if (done.moved.length > 0) await planFile.save({ ...plan, scenes: done.scenes });
+                    notify(`참조 영상의 컷(${cuts.map((time) => `${time}초`).join(", ")})에 맞춰 장면 경계를 옮겼습니다${done.moved.length > 0 ? `: ${done.moved.map((item) => `${item.from}초 → ${item.to}초`).join(", ")}` : " (옮길 경계가 없었습니다)"}.${done.loose.length > 0 ? ` 장면 안에 남은 컷: ${done.loose.map((time) => `${time}초`).join(", ")} (그 장면은 첫 컷까지만 따라 합니다. 장면을 나누면 좋습니다.)` : ""}`);
+                  })
                   .catch(() => undefined);
               })
               .catch((e) => notify(e instanceof ApiError ? e.message : "영상을 가져오지 못했습니다."));
