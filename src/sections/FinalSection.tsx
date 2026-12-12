@@ -1,4 +1,4 @@
-import { FileText, Maximize2, Play, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, FileText, HardDrive, Maximize2, Play, Trash2, Type as NameIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, ApiError, mediaUrl, posterUrl, type MediaFile } from "../api";
 import ExportPanel from "../components/ExportPanel";
@@ -19,6 +19,15 @@ const nameOf = (path: string) => {
   return up ? `확대한 ${NAMES[`${up[1]}.mp4`] ?? up[1]}` : (NAMES[file] ?? file);
 };
 
+/** When a finished file was made: "2026. 12. 12. 오전 12:11". */
+const whenLabel = (ms: number) => new Date(ms).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "short" });
+type SortKey = "date" | "name" | "size";
+const SORTS: { key: SortKey; label: string; Icon: typeof Clock }[] = [
+  { key: "date", label: "만든 날짜·시간", Icon: Clock },
+  { key: "name", label: "이름", Icon: NameIcon },
+  { key: "size", label: "크기", Icon: HardDrive },
+];
+
 const sizeLabel = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
 
 /** The finished files of a project: the joined video, the mixed sound and the subtitles, and the one file they are put into. */
@@ -28,7 +37,12 @@ export default function FinalSection(props: SectionProps) {
   const [srt, setSrt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [enlarging, setEnlarging] = useState<MediaFile | null>(null);
-  const renders = (detail?.media.videos ?? []).filter((file) => file.path.startsWith("renders/"));
+  // The order of the finished videos: newest first at the start; pressing the active icon again reverses it.
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
+  const renders = (detail?.media.videos ?? []).filter((file) => file.path.startsWith("renders/")).sort((a, b) => {
+    const order = sort.key === "date" ? a.mtimeMs - b.mtimeMs : sort.key === "size" ? a.size - b.size : nameOf(a.path).localeCompare(nameOf(b.path), "ko", { numeric: true });
+    return order * sort.dir;
+  });
   const joined = renders.find((file) => file.path === FINAL_FILE);
   const sound = detail?.media.audio.find((file) => file.path === SOUND_FILE);
   const readSrt = () =>
@@ -114,7 +128,21 @@ export default function FinalSection(props: SectionProps) {
 
       <ExportPanel projectId={project.id} hasFinal={Boolean(joined)} hasSound={Boolean(sound)} hasMusic={Boolean(props.view?.effective.defaults.songFile)} lipSync={isLipSyncDefaults(props.view?.effective.defaults)} defaultCodec={props.view?.effective.video.codec} notify={notify} onExported={props.onJobsChanged} />
 
-      <h3 className="sub-head">완성된 영상 ({renders.length})</h3>
+      <div className="sub-head-row">
+        <h3 className="sub-head">완성된 영상 ({renders.length})</h3>
+        <span className="sort-icons" role="group" aria-label="정렬">
+          {SORTS.map(({ key, label, Icon }) => {
+            const on = sort.key === key;
+            const title = `${label} 순${on ? (sort.dir === -1 ? " (큰 것·최신이 먼저, 누르면 반대로)" : " (작은 것·오래된 것이 먼저, 누르면 반대로)") : ""}`;
+            return (
+              <button key={key} type="button" className={`icon-btn ${on ? "on" : ""}`} aria-label={title} aria-pressed={on} title={title} onClick={() => setSort(on ? { key, dir: sort.dir === 1 ? -1 : 1 } : { key, dir: key === "name" ? 1 : -1 })}>
+                <Icon size={15} />
+                {on && (sort.dir === -1 ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
+              </button>
+            );
+          })}
+        </span>
+      </div>
       {renders.length === 0 ? (
         <p className="muted">아직 완성본이 없습니다. 동영상 화면에서 구간 영상을 이어 붙이면 여기에 나타납니다.</p>
       ) : (
@@ -131,6 +159,7 @@ export default function FinalSection(props: SectionProps) {
                 <span className="vname">
                   {nameOf(file.path)} · {sizeLabel(file.size)}
                 </span>
+                <span className="vwhen">{whenLabel(file.mtimeMs)}</span>
               </button>
               <div className="item-tools">
                 <button className="icon-btn" type="button" aria-label="확대" title="영상 확대 (방법을 고릅니다)" onClick={() => setEnlarging(file)}>

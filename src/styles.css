@@ -4008,3 +4008,10 @@ button.scene-slot:hover .slot-thumb {
 /* The empty part of a card's button row opens the details, so it shows the hand cursor. */
 .pcard .pacts { cursor: pointer; }
 .pcard .pacts button { cursor: pointer; }
+
+/* Finished videos: the title row with the sort icons, and the date under each name. */
+.sub-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sort-icons { display: inline-flex; gap: 4px; }
+.sort-icons .icon-btn { display: inline-flex; align-items: center; gap: 1px; width: auto; min-width: 28px; padding: 0 5px; }
+.sort-icons .icon-btn.on { color: #7dd3fc; background: rgba(125, 211, 252, 0.14); }
+.video-card .vwhen { display: block; margin-top: 2px; font-size: 11px; color: var(--muted-fg); }
