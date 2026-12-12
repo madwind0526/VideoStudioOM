@@ -317,10 +317,9 @@ function buildItem(settings: Settings, recipe: Recipe, output: string): MakeItem
   }
   // Text only: no picture, the clip is drawn from the prompt; a connected clip starts from the last frame of the clip before.
   if (recipe.kind === "t2v") {
-    if (recipe.continuedFrom) {
-      inputs.first_frame_video_path = recipe.continuedFrom;
-      if (settings.video.continueMode === "motion") inputs.continue_mode = "motion";
-    }
+    if (recipe.continuedFrom) inputs.first_frame_video_path = recipe.continuedFrom;
+    // The first clip of a chain saves its latent too (the clip after it carries on from it), so the mode is set without a clip before.
+    if (settings.video.continueMode === "motion") inputs.continue_mode = "motion";
     return { tool: "h3_local_video", label: text, record: recipe, inputs };
   }
   // A clip that continues the one before starts from its last frame instead of a picture of its own (not fl2v: that one shares a picture).

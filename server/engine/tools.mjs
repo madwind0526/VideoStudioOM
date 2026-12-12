@@ -148,8 +148,22 @@ async function prepareOutput(inputs) {
 }
 
 /** Crop-fits a picture to width x height (no stretching): a 16:9 still squeezed into another size would look distorted. */
-async function fitImage(context, source, width, height, dest) {
-  await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-i", source, "-vf", `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`, dest]);
+async function fitImage(context, source, width, height, dest, finalShape = 0) {
+  let filter = `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`;
+  if (finalShape > 0) {
+    // The generation frame is a little different in shape from the final clip (its sides are cut off at the end). A picture that already has the
+    // FINAL shape (the last frame of the clip before) is put into the generation frame whole, with a smeared margin, so that the cut at the end
+    // shows exactly that picture; cropping it to cover the generation frame zoomed every continued clip in by the ratio of the two shapes.
+    const { width: w, height: h } = await videoSize(context, source);
+    const gen = width / height;
+    if (Math.abs(w / h / finalShape - 1) < 0.03 && Math.abs(finalShape / gen - 1) > 0.01) {
+      const narrow = finalShape < gen;
+      const [cw, ch] = narrow ? [Math.round(height * finalShape), height] : [width, Math.round(width / finalShape)];
+      const [x, y] = [Math.floor((width - cw) / 2), Math.floor((height - ch) / 2)];
+      filter = `scale=${cw}:${ch},pad=${width}:${height}:${x}:${y}:color=gray,fillborders=left=${x}:right=${width - cw - x}:top=${y}:bottom=${height - ch - y}:mode=smear`;
+    }
+  }
+  await context.capture(ffmpegFor(context.ffmpegPath), ["-loglevel", "error", "-y", "-i", source, "-vf", filter, dest]);
   return dest;
 }
 
@@ -882,7 +896,7 @@ const HANDLERS = {
         motion = { video: await comfy.upload(continued, path.basename(continued)), total: await frameCount(context, continued), aspect: before.width / before.height, latent: tiled ? latents[2] : latents[0], latentFull: latents[0], length: 39 };
       }
       // Pinned pictures must match the generation size.
-      const pinned = async (file, dest) => (file ? comfy.upload(await fitImage(context, file, genWidth, genHeight, dest), path.basename(dest)) : null);
+      const pinned = async (file, dest) => (file ? comfy.upload(await fitImage(context, file, genWidth, genHeight, dest, twoStage ? width / height : 0), path.basename(dest)) : null);
       const graph = applyOverrides(
         h3RefGraph({
           // The pinned frames are cut off again, so the clip is made that much longer to keep the length that was asked for.
