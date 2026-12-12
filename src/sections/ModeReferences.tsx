@@ -377,6 +377,10 @@ export default function ModeReferences({ props, bible, set }: { props: SectionPr
                 setRefs({ video: path });
                 notify("참조 영상을 넣었습니다. R2V 영상이 이 영상의 움직임을 따라 만들어집니다.");
                 onJobsChanged();
+                // A cut inside a scene cannot be followed (the clip is cut at the first cut), so the scenes should start where the shots start.
+                api<{ cuts?: number[] }>("GET", `/api/projects/${encodeURIComponent(project.id)}/info?path=${encodeURIComponent(path)}&cuts=1`)
+                  .then((data) => data.cuts?.length && notify(`참조 영상에서 장면이 바뀌는 곳: ${data.cuts.map((time) => `${time}초`).join(", ")}. 시나리오의 장면 경계를 이 시간에 맞추면 각 장면이 한 컷만 따라 합니다.`))
+                  .catch(() => undefined);
               })
               .catch((e) => notify(e instanceof ApiError ? e.message : "영상을 가져오지 못했습니다."));
           }}

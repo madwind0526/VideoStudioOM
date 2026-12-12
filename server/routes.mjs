@@ -26,7 +26,7 @@ import { resolveInside } from "./paths.mjs";
 import { listSource, sourceFile, thumbFile, trashFile } from "./database.mjs";
 import { posterFile } from "./poster.mjs";
 import { listFonts } from "./fonts.mjs";
-import { mediaInfoOf } from "./mediainfo.mjs";
+import { cutsOf, mediaInfoOf } from "./mediainfo.mjs";
 import { cleanOverlays, OVERLAY_FILE } from "./overlays.mjs";
 import { cleanTrims, TRIM_FILE } from "./trims.mjs";
 import { waveformOf } from "./waveform.mjs";
@@ -807,7 +807,9 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     // Size, length, frame rate and codec of one media file.
     if (method !== "GET") methodNotAllowed();
     const file = await projects.statMedia(id, url.searchParams.get("path"));
-    sendJson(res, 200, { info: await mediaInfoOf(file.target, { ffmpegPath: (await settings.get()).connections?.ffmpegPath ?? "" }) });
+    const ffmpegPath = (await settings.get()).connections?.ffmpegPath ?? "";
+    // ?cuts=1 also lists where another shot starts (slow: the whole video is read).
+    sendJson(res, 200, { info: await mediaInfoOf(file.target, { ffmpegPath }), ...(url.searchParams.get("cuts") ? { cuts: await cutsOf(file.target, { ffmpegPath }) } : {}) });
   } else if (match[2] === "waveform") {
     // Peaks of an audio file for the timeline: { seconds, peaks[0-255] }.
     if (method !== "GET") methodNotAllowed();

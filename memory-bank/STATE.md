@@ -2,9 +2,9 @@
 
 ## Current Wave
 
-- **Wave:** 7
+- **Wave:** 8
 - **Status:** Ready
-- **Cache Status:** DIRTY
+- **Cache Status:** CLEAN
 - **Last Checkpoint:** (없음)
 
 ## Wave History
@@ -19,6 +19,7 @@
 | 5 | Added ComfyUI-Flagship-Face-Adapters from GitHub commit b66fb8a and verified full ComfyUI CPU quick-test | Done |
 | 6 | 장면 중심 흐름 정리, 그림 설명(QwenVL 4B)을 영상 프롬프트에 사용, 참조 영상 선택, 이어붙이기 방식 설정(모션 이어받기: R2V/I2V/S2V), CACHE flush | Done |
 | 7 | 편집기 타임라인(버전 연결·전체 비교·재생 연동), R2V 참조 영상=캐릭터 바꾸기(장면 구간 조각, 배경/소품 역할), S2V 대사 오디오 배치, 이음새(멈춤 규칙 해제, 모션 이어받기 기본), 코드 리뷰 반영 | Done |
+| 8 | 모든 방식 모션 이어붙이기 확인(클립 기록 `continueMode`), 인물 바꾸기도 앞 클립 이어받기, 자세 문장 삭제(프롬프트 최종 정리), 참조 영상 컷 위치 안내, CACHE flush, 문서 정리 | Done |
 
 ## Session Notes
 

@@ -2,11 +2,9 @@
 
 ## Current Focus
 
-- **편집 탭** (`feature/editor-timeline`, 계획 `docs/plan.md` "편집 화면"): 1~2단계 완료 (타임라인, 파형, 입력/프롬프트/카메라, 영상 방식은 프로젝트 하나, R2V 참조 역할, S2V 대사 오디오, 립싱크, 내보낼 때 노래 합치기). 다음: 3단계 분할 비교, 4단계 오버레이, 5단계 자르기·내보내기. 규칙은 `knowledge/RULES.md`의 "Video way". 실제 영상 생성(GPU)으로는 아직 확인하지 않았다.
-- **이미지 메뉴** (`#/images`): 탭 3개 = 만들기(T2I, 랜덤으로 만들기 팝업 포함), 분석해서 변주(I2I: 바꿀 내용을 글로 받아 LLM이 프롬프트를 고침 → 그 프롬프트로 N장), 참조로 만들기(R2I: 참조 그림 + 포즈 그림, Qwen 편집). 크기는 영상과 같은 MP/비율/방향(1M = 1024×1024), LoRA·업스케일은 체크박스, 확대는 카드의 확대 아이콘 팝업(워크플로 5개, `shared/upscale.mjs`), Lib 카드(즐겨찾기 별, 정렬, Lib 보기). **커밋되지 않은 변경이 많다** (사용자 확인 대기).
-- 남은 것: "프로젝트로 보내기", Krea 전용 포즈/Depth LoRA(보류), SRFPTyp는 일단 유지(RTX 2패스와 겹침).
-- 보관함은 숨은 프로젝트 `_images` (`projects.ensureHidden`).
-- 이어붙이기 방식 설정(`video.continueMode`)은 R2V/I2V/S2V에 적용. **FL2V 모션 이어받기는 미해결** (끝 그림을 고정하면 이어지는 클립이 다른 장면으로 시작). 미룸.
-- 화면에서 이어붙이기 방식을 바꿔 직접 확인하는 것, S2V 입 모양 확인은 아직 하지 않았다.
-- `start.bat`/`stop.bat`이 자동화 셸에서 4314 서버를 못 찾는다 (한글 netstat 추정, 미확인).
-- 알려진 검증 공백: 입 모양, 카메라 품질, 모션 이어받기가 눈으로 확실히 더 좋은지(수치만).
+- Branch `feature/editor-timeline`: editor timeline, version link/compare, R2V reference video = character swap (H3), motion continuation for every mode but FL2V, seam fix (no zoom, no stall). All checked on the `ft-*` test projects (one per mode, kept) and confirmed by the user (2026-12-12).
+- Final prompt rules: see `knowledge/RULES.md` "Prompt rules (final, 2026-12-12)" and `docs/prompting.md`. Do not add sentences nobody asked for (the posture sentence broke ft-refvid).
+- Known, left as is: S2V clip lengths are rounded to 0.5 s (small gap to the dialogue audio); FL2V has no motion continuation; `routes.mjs` is not split (user decided not to); a cut inside a reference-video scene is only reported at import (`cuts=1`), the scenes are not split automatically.
+- Optional idea (not needed now): use the tail of the clip before as a reference clip if a seam looks off again.
+- `start.bat prod nopause` keeps running in the foreground of an automated shell: start it in the background and poll port 4314.
+- Image menu (`#/images`): make / vary / reference / sheet; unchanged since wave 6.

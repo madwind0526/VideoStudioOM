@@ -26,6 +26,18 @@
 ## H3 연속 샷 규칙 (`h3-video.md`의 CONTINUITY)
 joeygambino의 H3 Multishot `PROMPTING.md`와 Pat3dx Story Studio에서 가져온 규칙: 인물·장소 묘사를 샷마다 그대로 반복, 안정된 자세로 시작하고 끝남(대사 + 약 4초 여유가 샷 안에), 샷마다 되돌릴 수 없는 물리적 변화 하나, 부정·정지 표현 금지, 5초 샷에는 대사를 넣지 않음.
 
+## 이어지는 클립의 프롬프트 (2026-12 확정)
+- 앞 장면에 이어지는 클립(`continues`)에는 `CONTINUATION`(앞 클립의 마지막 화면과 같은 구도·자세·카메라·빛으로 시작, 샷 크기를 바꾸려면 천천히)과 `NO_HOLD`(위 CONTINUITY의 "처음 1초 유지" 규칙은 적용하지 않는다: 앞 클립에서 진행 중인 동작과 카메라가 첫 프레임부터 같은 속도로 이어진다)를 붙인다.
+- 뒤 장면이 이어받는 클립(`continuedBy`)에는 `CONTINUES_ON`(끝에서 자세를 정리하지 않는다, 동작 한가운데에서 끝낸다)을 붙인다. 이 둘이 없으면 이음새에서 멈춘다.
+- 시나리오 규칙: 이어지는 장면끼리는 샷 크기를 유지한다(`story-scenario.md` 7번).
+- 다시 만들기는 항상 프롬프트 만들기를 다시 거친다. 저장된 프롬프트(`fresh`)만 최종본으로 보고, 옛 아이디어를 그대로 쓰지 않는다.
+
+## 참조 영상으로 인물 바꾸기 (`shared/swapPrompt.mjs`)
+- 프롬프트 만들기(LLM)를 거치지 않고 코드가 짧게 만든다: `Use <Video 1> as the master video. Replace the person in <Video 1> with the person shown in <Picture 1>. ... Keep the motion, the pose, the timing and the camera of <Video 1> exactly`.
+- 그림은 **번호로만** 부른다(옷·생김새를 글로 쓰지 않는다: 그림이 바뀌어도 프롬프트는 같다). 역할(`refRoles`: 인물, 옷, 배경, 소품, 포즈, 화풍)마다 한 문장이 붙는다. 같은 사람의 두 번째 그림은 "얼굴과 옷만" 가져온다.
+- **앉기·서기 같은 자세 문장은 넣지 않는다.** 영상이 자세를 정한다. "앉아 있는 사람은 앉은 채로"를 넣었더니 모델이 의자에 앉혔다(테스트로 막아 둠).
+- 참조 영상은 장면 구간으로 잘라 쓴다(1280px 이하, 첫 컷에서 자름). 한 구간 안의 컷은 따라 하지 못하므로 장면 경계를 컷에 맞춘다(가져올 때 컷 위치를 알려 준다).
+
 ## 줄거리·시나리오·대본 생성 (`server/story.mjs`)
 - 흐름: 아이디어 → **줄거리 4안**(고르기) → 줄거리에서 **등장인물·장소 뽑기**(설정집 초안) → **시나리오**(장면 목록) → **대본**(장면마다 대화/효과음/연주곡/보컬). 각 단계는 저장된 파일을 읽어 초안을 돌려주고, 사람이 고치고 저장한다(되돌리기 가능).
 - 시스템 프롬프트: `story-synopsis.md`, `story-bible.md`, `story-scenario.md`, `story-script.md`. OpenMontage `skills/creative/storytelling.md`(but/therefore, 훅 유형, 시각적 원인으로 쓰기), `skills/pipelines/cinematic/scene-director.md`(주체·움직임·장면·프레이밍·카메라 5요소)를 요약해 넣었다.
