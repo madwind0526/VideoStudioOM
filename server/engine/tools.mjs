@@ -774,7 +774,8 @@ const HANDLERS = {
       if (motionOn) {
         await mkdir(latentDir, { recursive: true });
         if (!audio) await copyFile(previous, latents[0]);
-        motion = { video: await comfy.upload(continued, path.basename(continued)), total: await frameCount(context, continued), latent: audio ? undefined : latents[0], length: 39 };
+        const before = await videoSize(context, continued);
+        motion = { video: await comfy.upload(continued, path.basename(continued)), total: await frameCount(context, continued), aspect: before.width / before.height, latent: audio ? undefined : latents[0], length: 39 };
       }
       const graph = applyOverrides(
         // The pinned frames are cut off again, so the clip is made that much longer to keep the length that was asked for.
@@ -877,7 +878,8 @@ const HANDLERS = {
         await copyFile(previous, latents[0]);
         if (tiled) await copyFile(previousLo, latents[2]);
         // Tiled: `latent` follows the small first stage, `latentFull` the second stage at the final size.
-        motion = { video: await comfy.upload(continued, path.basename(continued)), total: await frameCount(context, continued), latent: tiled ? latents[2] : latents[0], latentFull: latents[0], length: 39 };
+        const before = await videoSize(context, continued);
+        motion = { video: await comfy.upload(continued, path.basename(continued)), total: await frameCount(context, continued), aspect: before.width / before.height, latent: tiled ? latents[2] : latents[0], latentFull: latents[0], length: 39 };
       }
       // Pinned pictures must match the generation size.
       const pinned = async (file, dest) => (file ? comfy.upload(await fitImage(context, file, genWidth, genHeight, dest), path.basename(dest)) : null);

@@ -439,7 +439,9 @@ export default function EditorSection(props: SectionProps) {
           { id: "current", label: "지금 쓰는 버전 (전체)", names: keys, stamp: clipSig },
           ...ids.map((id) => {
             const names = entries.map((entry, i) => entry.versions.find((version) => version.id === id)?.file ?? keys[i]);
-            return { id, label: `${id.toUpperCase()} (전체)`, names, stamp: `${names.join("|")}#${entries.map((entry) => entry.versions.map((v) => v.createdAt).join(",")).join(";")}` };
+            // A clip that has no such version is filled with the one it uses now.
+            const filled = entries.filter((entry) => !entry.versions.some((version) => version.id === id)).length;
+            return { id, label: `${id.toUpperCase()} (전체${filled > 0 ? `, ${filled}개 클립은 지금 쓰는 것` : ""})`, names, stamp: `${names.join("|")}#${entries.map((entry) => entry.versions.map((v) => v.createdAt).join(",")).join(";")}` };
           }),
         ];
         const result: typeof wholes = [];
@@ -1111,7 +1113,7 @@ export default function EditorSection(props: SectionProps) {
                 <button type="button" disabled={!comparing} className={`chip-btn ${compareMode === "wipe" ? "on" : ""}`} onClick={() => setCompareMode("wipe")}>
                   겹쳐서
                 </button>
-                <button type="button" disabled={!comparing || !refVideo || !videos.some((file) => file.path === "renders/final.mp4")} className={`chip-btn ${compareAll ? "on" : ""}`} onClick={() => setCompareAll(!compareAll)} title="참조 영상 전체와 이어 붙인 영상 전체를 나란히 비교합니다 (동영상 화면에서 이어 붙이기를 먼저 하세요)">
+                <button type="button" disabled={!comparing || !clips.some((item) => item.file)} className={`chip-btn ${compareAll ? "on" : ""}`} onClick={() => setCompareAll(!compareAll)} title="영화 전체를 나란히 비교합니다: 참조 영상(있으면), 지금 쓰는 버전, 버전별(V1, V2 ...). 어떤 클립에 없는 버전은 그 클립에서 지금 쓰는 것으로 채웁니다.">
                   전체
                 </button>
               </span>

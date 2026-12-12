@@ -456,8 +456,21 @@ function addMotion(wf, motion, positive, width, height, { base = 70, latent = ["
   const id = (offset) => String(base + offset);
   wf[id(0)] = { class_type: "LoadVideo", inputs: { file: motion.video } };
   wf[id(1)] = { class_type: "GetVideoComponents", inputs: { video: [id(0), 0] } };
-  wf[id(2)] = { class_type: "ImageScale", inputs: { image: [id(1), 0], upscale_method: "lanczos", width, height, crop: "center" } };
-  wf[id(3)] = { class_type: "ImageFromBatch", inputs: { image: [id(2), 0], batch_index: Math.max(0, motion.total - length), length } };
+  // The clip before was cut to its final size (a centre crop of the frame that was generated), so its frames are put back into the
+  // generation frame at their own proportions, with a margin: scaling them to COVER the generation size (a crop) zoomed the new clip in
+  // by the ratio of the two shapes (about 6 % for 480x640 made from 256x320) at every join.
+  const same = !(motion.aspect > 0) || Math.abs(motion.aspect / (width / height) - 1) < 0.01;
+  let frames = [id(2), 0];
+  if (same) {
+    wf[id(2)] = { class_type: "ImageScale", inputs: { image: [id(1), 0], upscale_method: "lanczos", width, height, crop: "center" } };
+  } else {
+    const narrow = motion.aspect < width / height;
+    const [cw, ch] = narrow ? [Math.round(height * motion.aspect), height] : [width, Math.round(width / motion.aspect)];
+    wf[id(2)] = { class_type: "ImageScale", inputs: { image: [id(1), 0], upscale_method: "lanczos", width: cw, height: ch, crop: "disabled" } };
+    wf[id(8)] = { class_type: "ImagePadForOutpaint", inputs: { image: [id(2), 0], left: Math.floor((width - cw) / 2), top: Math.floor((height - ch) / 2), right: Math.ceil((width - cw) / 2), bottom: Math.ceil((height - ch) / 2), feathering: 0 } };
+    frames = [id(8), 0];
+  }
+  wf[id(3)] = { class_type: "ImageFromBatch", inputs: { image: frames, batch_index: Math.max(0, motion.total - length), length } };
   const inputs = { conditioning: positive, vae: ["3", 0], latent, context_frames: [id(3), 0], context_length: length, encode_mode: "video", anchor_mode: "head", crop: "center", audio_context_length: length, audio_mode: "timeline", target_start: 0 };
   // Without a saved latent only the pictures are pinned (a clip that has its own sound, see h3Graph's audio guide).
   if (contextLatent) {

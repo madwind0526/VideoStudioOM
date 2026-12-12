@@ -917,3 +917,16 @@ test("a lip sync clip that continues the clip before starts its song piece after
   assert.equal(first[62].inputs.frame_idx, 0, "the first clip has nothing pinned: the sound starts at once");
   assert.equal(h3RefGraph({ prompt: "p", seed: 1, model: "turbo", images: ["a.png"], guideAudio: "g.wav", motion: { ...motion, length: 25 } })[62].inputs.frame_idx, 25);
 });
+
+test("motion context frames keep the shape of the clip before: a margin instead of a crop (no zoom at the join)", () => {
+  const motion = { video: "prev.mp4", total: 100, latent: "x.safetensors" };
+  // the clip before is 480x640 (0.75) and the generation frame is 256x320 (0.8): scaled to 240x320 and padded by 8 px on each side
+  const padded = h3RefGraph({ prompt: "p", seed: 1, model: "turbo", width: 256, height: 320, motion: { ...motion, aspect: 0.75 } });
+  const scale = Object.values(padded).find((node) => node.class_type === "ImageScale" && node.inputs.crop === "disabled");
+  assert.deepEqual([scale.inputs.width, scale.inputs.height], [240, 320]);
+  const pad = Object.values(padded).find((node) => node.class_type === "ImagePadForOutpaint");
+  assert.deepEqual([pad.inputs.left, pad.inputs.right, pad.inputs.top, pad.inputs.bottom], [8, 8, 0, 0]);
+  // same shape: the plain scale as before
+  const plain = h3RefGraph({ prompt: "p", seed: 1, model: "turbo", width: 256, height: 320, motion: { ...motion, aspect: 0.8 } });
+  assert.equal(Object.values(plain).some((node) => node.class_type === "ImagePadForOutpaint"), false);
+});
