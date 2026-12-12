@@ -96,6 +96,8 @@ export interface Recipe {
   refVideo?: string;
   /** R2V with a reference video: a character swap (the prompt is the swap prompt and is not rewritten by the LLM). */
   swap?: boolean;
+  /** How this clip really continued the one before (saved by the tool): "motion", "motion (first clip)" or "frame (...)" with the reason. */
+  continueMode?: string;
   /** The next clip starts from the last frames of this one (the prompt must not end on a settled pose). */
   continuedBy?: boolean;
   /** [start, length] of the piece of the reference video that belongs to this clip. */

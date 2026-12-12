@@ -26,6 +26,10 @@ import { useVersionDialog } from "./MediaSections";
 import type { SectionProps } from "./types";
 
 const sizeLabel = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
+/** How a clip continued the one before, as the tool recorded it (it says "motion" or why it fell back to the last picture). */
+const continueLabel = (mode: string | undefined) =>
+  !mode ? "알 수 없음 (이 기능 전에 만든 클립)" : mode.startsWith("motion") ? "모션 이어받기 (앞 클립의 마지막 39프레임)" : "마지막 그림 한 장만 (앞 클립의 모션 정보가 없습니다. 앞 클립부터 다시 만들면 모션 이어받기가 됩니다)";
+
 const STATE_LABEL: Record<string, string> = { none: "대기", ready: "완료", stale: "수정됨" };
 const LABEL_W = 64;
 const RULER_STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
@@ -1133,6 +1137,14 @@ export default function EditorSection(props: SectionProps) {
             <dt>상태</dt>
             <dd>{STATE_LABEL[clip.state]}</dd>
             {clip.reasons.length > 0 && <><dt>이유</dt><dd>{clip.reasons.join(", ")}</dd></>}
+            {clip.file && clip.recipe?.continuedFrom && (
+              <>
+                <dt>이어붙이기</dt>
+                <dd title={clip.recipe.continueMode ?? ""} className={clip.recipe.continueMode?.startsWith("motion") ? "" : "warn-text"}>
+                  {continueLabel(clip.recipe.continueMode)}
+                </dd>
+              </>
+            )}
             {clip.file && (
               <>
                 <dt>영상 크기</dt>

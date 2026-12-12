@@ -94,7 +94,8 @@ export function startServer({ port = API_PORT, extraHosts = [], dataDir = path.j
     // Keep how a generated file was made, so it can be made again from the screen.
     onFinished: async (job, result) => {
       if (!job.meta?.output || !job.meta?.record) return;
-      const record = { ...job.meta.record, ...(result?.sentPrompts?.length ? { sent: result.sentPrompts } : {}) };
+      // continueMode: how the clip really continued the one before (the tool says "motion" or why it fell back to the last picture).
+      const record = { ...job.meta.record, ...(result?.sentPrompts?.length ? { sent: result.sentPrompts } : {}), ...(result?.data?.continue_mode ? { continueMode: String(result.data.continue_mode) } : {}) };
       await projects.setAssetRecord(job.meta.project, job.meta.output, record);
       // A re-made file is kept next to the shown one as another version.
       if (job.meta.candidateOf) await projects.addVersion(job.meta.project, job.meta.candidateOf, { file: job.meta.output, record });
