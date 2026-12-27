@@ -487,6 +487,8 @@ p {
 }
 
 .btn {
+  /* A button label is never broken into lines; a row that is too narrow wraps its buttons instead. */
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -907,6 +909,7 @@ p {
 
 .modal-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding: 14px 24px 18px;
@@ -4018,3 +4021,149 @@ button.scene-slot:hover .slot-thumb {
 .video-card .vwhen { display: block; margin-top: 2px; font-size: 11px; color: var(--muted-fg); }
 
 .ed-info dd.warn-text { color: #fbbf24; }
+
+/* Prompt management screens: a list of rows, each with its text and tools. */
+.pm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card, transparent);
+}
+
+.pm-no {
+  flex: none;
+  min-width: 36px;
+  padding-top: 2px;
+  color: var(--muted-fg);
+  font-size: 11px;
+  text-align: right;
+}
+
+.pm-text {
+  flex: 1;
+  min-width: 0;
+  max-height: 9.5em;
+  margin: 0;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pm-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.pm-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pm-edit textarea,
+.pm-phrase {
+  width: 100%;
+}
+
+.pm-phrase {
+  flex: 1;
+  min-width: 0;
+}
+
+.pm-weight {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.pm-weight input {
+  width: 72px;
+}
+
+/* Random category rows: one line per phrase, the box, the weight and the icon share one height and one centre line. */
+.pm-row.pool {
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.pm-row.pool .pm-phrase {
+  min-height: 40px;
+  padding: 9px 12px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.pm-row.pool .pm-weight {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pm-row.pool .pm-weight input {
+  width: 64px;
+  height: 40px;
+  text-align: center;
+}
+
+.pm-row.pool .pm-tools .icon-btn {
+  width: 40px;
+  height: 40px;
+}
+
+.pm-row.pool:hover {
+  border-color: var(--primary);
+}
+
+/* Every list of cards has three columns; a long text is cut with "..." and shows in full when the pointer rests on it. */
+.pm-list.fit {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pm-list.fit .pm-text {
+  max-height: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Whole prompts: three lines. */
+.pm-list.fit.tall .pm-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  white-space: pre-wrap;
+}
+
+.pm-row.pool .pm-phrase {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.pm-row.pool .pm-weight input {
+  width: 56px;
+}
+
+.icon-btn.fav { color: var(--muted-fg, #8a8f98); }
+.icon-btn.fav.on { color: #f5b942; }

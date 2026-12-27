@@ -20,7 +20,7 @@ const MODES: { id: RefMode; label: string; hint: string }[] = [
 /** R2I: a new picture drawn with reference pictures (and a pose picture); unlike the edit of "분석해서 변주" nothing of the references is copied but what is asked for. */
 export default function ImageRef({ initial, props, images, loras, upscale, size, count, options, favorites, order, onOrder }: { initial?: { prompt: string; image?: string }; props: SectionProps; images: MediaFile[]; loras: SceneLora[]; upscale: UpscaleHow | null; size: [number, number]; count: string; options: ReactNode; favorites: Favorites; order: SortOrder; onOrder: (order: SortOrder) => void }) {
   const { project, jobs, notify, onJobsChanged } = props;
-  const model = useModelChoice("r2i");
+  const model = useModelChoice("r2i", undefined, { notify });
   const [refs, setRefs] = useState<string[]>(initial?.image ? [initial.image] : []);
   const [pose, setPose] = useState<string[]>([]);
   const [mode, setMode] = useState<RefMode>("person");

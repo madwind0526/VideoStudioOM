@@ -19,6 +19,14 @@ interface Category {
   phrases: Phrase[];
 }
 type Combination = Record<string, string>;
+interface Wildcard {
+  name: string;
+  label: string;
+  kind: "pool" | "file";
+  count: number;
+  /** A text copy of a random category (made for ComfyUI). */
+  auto?: boolean;
+}
 
 /** For each category: random, left out, or always the same phrase. */
 const RANDOM = "";
@@ -35,7 +43,7 @@ const startChoice = (categories: Category[]): Record<string, string> => (categor
  * file the user edits). The number of prompts is the number of pictures of the make screen. "저장" hands the prompts to the make
  * screen, where the LoRAs and the upscale are chosen and the pictures are made.
  */
-export default function ImageRandom({ props, count, base = "", onSave, onClose }: { props: SectionProps; count: string; /** The written description of the make screen: kept in every prompt, the random parts only fill in the rest. */ base?: string; onSave: (prompts: string[]) => void; onClose: () => void }) {
+export default function ImageRandom({ props, count, base = "", template, onTemplate, seed, onSave, onClose }: { props: SectionProps; count: string; /** The written description of the make screen: kept in every prompt, the random parts only fill in the rest. */ base?: string; /** The wildcard template (kept by the make screen, it is part of a style). */ template: string; onTemplate: (template: string) => void; /** The seed set in "고급" (null: random): the same seed fills the template in the same way. */ seed: number | null; onSave: (prompts: string[]) => void; onClose: () => void }) {
   const { project, notify } = props;
   const [categories, setCategories] = useState<Category[]>([]);
   const [defaults, setDefaults] = useState<Category[]>([]);
@@ -44,7 +52,9 @@ export default function ImageRandom({ props, count, base = "", onSave, onClose }
   const [choice, setChoice] = useState<Record<string, string>>({});
   const [combinations, setCombinations] = useState<Combination[]>([]);
   const [prompts, setPrompts] = useState<string[]>([]);
-  const [working, setWorking] = useState<"" | "roll" | "compose" | "make" | "pool">("");
+  const [working, setWorking] = useState<"" | "roll" | "compose" | "make" | "pool" | "template">("");
+  const [wildcards, setWildcards] = useState<Wildcard[]>([]);
+  const [folder, setFolder] = useState("");
   const [error, setError] = useState("");
   const [browsing, setBrowsing] = useState(false);
 
@@ -82,6 +92,39 @@ export default function ImageRandom({ props, count, base = "", onSave, onClose }
       .catch((e) => fail(e, "풀을 불러오지 못했습니다."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    api<{ wildcards: Wildcard[]; folder: string }>("GET", "/api/images/wildcards")
+      .then((data) => {
+        setWildcards(data.wildcards);
+        setFolder(data.folder);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  /** The template when none is written: the scene file if there is one, else the categories of the pool in their order. */
+  // Like the server's: the main list of whole scenes, then the tone and the camera of the pool.
+  const suggestedTemplate = () => (wildcards.some((item) => item.name === "scene") ? ["scene", "tone", "camera"].filter((name) => wildcards.some((item) => item.name === name)).map((name) => `__${name}__`).join(", ") : wildcards.filter((item) => item.kind === "pool" && item.name !== "person").map((item) => `__${item.name}__`).join(", "));
+
+  async function fillTemplate() {
+    setError("");
+    const number = Number(count);
+    if (!Number.isInteger(number) || number < 1 || number > 24) return setError("장수는 1~24 사이로 입력하세요.");
+    const text = template.trim() || suggestedTemplate();
+    if (!text) return setError("와일드카드 템플릿을 적어 주세요.");
+    if (!template.trim()) onTemplate(text);
+    setWorking("template");
+    try {
+      const result = await api<{ prompts: string[]; missing: string[] }>("POST", "/api/images/wildcards/expand", { template: text, count: number, seed });
+      setPrompts(result.prompts.map((item) => [base.trim(), item].filter(Boolean).join(", ")));
+      setCombinations([]);
+      if (result.missing.length > 0) setError(`없는 와일드카드가 있어 그대로 남았습니다: ${result.missing.map((name) => `__${name}__`).join(", ")}`);
+    } catch (e) {
+      fail(e, "템플릿으로 프롬프트를 만들지 못했습니다.");
+    } finally {
+      setWorking("");
+    }
+  }
 
   const used = (id: string) => choice[id] !== SKIP;
   // With a gender chosen by hand the lists only offer the phrases that fit it.
@@ -183,6 +226,34 @@ export default function ImageRandom({ props, count, base = "", onSave, onClose }
     <div className="modal-body">
       {base.trim() && <p className="hint"><strong>그림 설명이 있습니다.</strong> 그 내용은 모든 프롬프트에 그대로 유지하고, 설명에 없는 항목만 무작위로 채웁니다. 설명에서 읽은 항목은 아래 목록에 "설명에서: ..."로 들어가며, 바꾸거나 "무작위"로 되돌릴 수 있습니다. {reading && "설명을 읽는 중..."} 모두 무작위로 하려면 그림 설명을 비우고 다시 여세요.</p>}
       <span className="hint">인물, 의상, 표정, 동작, 배경, 구도, 조명 같은 항목을 무작위로 섞어 그림을 만듭니다. 항목마다 "무작위", "쓰지 않음", 또는 늘 같은 문구로 정할 수 있습니다. 장수와 크기는 만들기 화면의 값을 씁니다. 성별·나이·머리 항목이 있으면 "인물" 항목은 처음에 "쓰지 않음"으로 시작합니다(서로 어긋나지 않게).</span>
+
+      <details open={template.trim() !== ""} style={{ marginTop: 14 }}>
+        <summary>와일드카드 템플릿으로 만들기</summary>
+        <span className="hint">
+          {"__이름__"} 자리에 같은 이름의 와일드카드에서 한 줄을 뽑아 넣습니다. {"{a|b}"}는 둘 중 하나, {"{2::a|b}"}는 가중치입니다. 이름은 풀 항목의 id(아래 칩)이거나 {folder || "data/prompts/wildcards"} 폴더의 txt 파일 이름입니다. 시드를 정해 두면(고급) 같은 템플릿이 같은 프롬프트를 만듭니다{seed !== null ? ` (지금 시드 ${seed})` : " (지금은 시드가 무작위)"}.
+        </span>
+        <span className="hint" style={{ display: "block", marginTop: 4 }}>
+          scene은 모아 둔 통째 프롬프트라 톤, 카메라, 표정이 이미 들어 있습니다. 겹치는 내용이 싫으면 scene 대신 hair, outfit_woman, place, lighting 같은 항목을 이어 쓰세요. outfit_woman, outfit_man 같은 이름은 성별로 나눈 의상 문구입니다.
+        </span>
+        <textarea rows={3} value={template} maxLength={3000} aria-label="와일드카드 템플릿" placeholder={suggestedTemplate() || "예: __gender__, __outfit__, __place__, __lighting__"} onChange={(event) => onTemplate(event.target.value)} />
+        <div className="combo-chips" style={{ marginTop: 6 }}>
+          {wildcards.map((item) => (
+            <button key={item.name} type="button" className="chip-btn" title={`${item.label} · 문구 ${item.count}개 (누르면 템플릿 끝에 넣습니다)`} onClick={() => onTemplate(`${template}${template && !/[\s,]$/.test(template) ? ", " : ""}__${item.name}__`)}>
+              {item.kind === "pool" ? `${item.label} (${item.name})` : item.name} · {item.count}
+            </button>
+          ))}
+        </div>
+        <div className="row" style={{ marginTop: 8, gap: 8 }}>
+          <button className="btn" type="button" disabled={working !== ""} onClick={() => void fillTemplate()}>
+            <Shuffle size={15} /> {working === "template" ? "만드는 중..." : `템플릿으로 프롬프트 만들기 (${count}개)`}
+          </button>
+          {template.trim() && (
+            <button className="btn" type="button" onClick={() => onTemplate("")} title="템플릿을 비웁니다.">
+              <Trash2 size={15} /> 템플릿 비우기
+            </button>
+          )}
+        </div>
+      </details>
 
       <div className="fields" style={{ marginTop: 14 }}>
         {categories.map(({ id, label: name, phrases }) => (

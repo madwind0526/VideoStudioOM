@@ -16,7 +16,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 
 import { NO_PERSON } from "../../shared/poolRules.mjs";
-import { classifyPrompt, fixMojibake, hasMinor, keyOf } from "./classify.mjs";
+import { classifyPrompt, fixMojibake, keyOf, promptIsMinor } from "./classify.mjs";
 
 const [imageRoot, outDir, ...flags] = process.argv.slice(2);
 if (!imageRoot || !outDir) {
@@ -31,21 +31,21 @@ const retag = flags.includes("--retag");
 const TARGETS = {
   gender: { id: "gender", label: "성별", cap: 5 },
   age: { id: "age", label: "나이", cap: 10 },
-  hair: { id: "hair", label: "머리", cap: 500 },
-  outfit: { id: "outfit", label: "의상", cap: 500 },
-  expression: { id: "expression", label: "표정·시선", cap: 500 },
-  action: { id: "action", label: "동작", cap: 500 },
-  place: { id: "place", label: "배경", cap: 500 },
-  composition: { id: "camera", label: "구도", cap: 500 },
-  gear: { id: "gear", label: "카메라", cap: 500 },
-  lighting: { id: "lighting", label: "조명", cap: 500 },
+  hair: { id: "hair", label: "머리", cap: 3000 },
+  outfit: { id: "outfit", label: "의상", cap: 3000 },
+  expression: { id: "expression", label: "표정·시선", cap: 3000 },
+  action: { id: "action", label: "동작", cap: 3000 },
+  place: { id: "place", label: "배경", cap: 3000 },
+  composition: { id: "camera", label: "구도", cap: 3000 },
+  gear: { id: "gear", label: "카메라", cap: 3000 },
+  lighting: { id: "lighting", label: "조명", cap: 3000 },
   palette: { id: "palette", label: "색감", cap: 12 },
-  mood: { id: "mood", label: "분위기", cap: 500 },
+  mood: { id: "mood", label: "분위기", cap: 3000 },
 };
 /** The order of the categories on the screen (the order the phrases are joined in). */
 const ORDER = ["gender", "age", "hair", "person", "outfit", "expression", "action", "place", "time", "camera", "gear", "lighting", "palette", "mood", "style", "prop"];
 /** The pool keeps at most this many phrases per category. */
-const MAX_PHRASES = 500;
+const MAX_PHRASES = 3000;
 
 // ---- 1. the prompts of the pictures
 function promptChunk(file) {
@@ -147,7 +147,7 @@ const PERSON = /\b(person|people|man|men|woman|women|girl|boy|lady|guy|he|she|hi
 const found = {};
 let skippedMinor = 0;
 for (const text of list) {
-  if (hasMinor(text)) {
+  if (promptIsMinor(text)) {
     skippedMinor += 1;
     continue;
   }

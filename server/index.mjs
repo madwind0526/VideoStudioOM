@@ -14,6 +14,9 @@ import { createProjectStore } from "./projects.mjs";
 import { handleApi } from "./routes.mjs";
 import { createSettingsStore } from "./settings-store.mjs";
 import { SOURCES, shelfRoots, warmUp } from "./database.mjs";
+import { readPool } from "./image-pool.mjs";
+import { syncPoolWildcards } from "./pool-wildcards.mjs";
+import { migratePromptFolder, promptPaths } from "./prompt-paths.mjs";
 import { createSync } from "./sync.mjs";
 import { createTrash } from "./trash.mjs";
 import { createSystemStats } from "./system-stats.mjs";
@@ -95,7 +98,8 @@ export function startServer({ port = API_PORT, extraHosts = [], dataDir = path.j
     onFinished: async (job, result) => {
       if (!job.meta?.output || !job.meta?.record) return;
       // continueMode: how the clip really continued the one before (the tool says "motion" or why it fell back to the last picture).
-      const record = { ...job.meta.record, ...(result?.sentPrompts?.length ? { sent: result.sentPrompts } : {}), ...(result?.data?.continue_mode ? { continueMode: String(result.data.continue_mode) } : {}) };
+      // seed: the seed the picture was really made with (also when it was drawn at random), so a style can be made from it later.
+      const record = { ...job.meta.record, ...(Number.isFinite(result?.seed) && job.meta.record.kind === "image" ? { seed: result.seed } : {}), ...(result?.sentPrompts?.length ? { sent: result.sentPrompts } : {}), ...(result?.data?.continue_mode ? { continueMode: String(result.data.continue_mode) } : {}) };
       await projects.setAssetRecord(job.meta.project, job.meta.output, record);
       // A re-made file is kept next to the shown one as another version.
       if (job.meta.candidateOf) await projects.addVersion(job.meta.project, job.meta.candidateOf, { file: job.meta.output, record });
@@ -166,6 +170,14 @@ export function startServer({ port = API_PORT, extraHosts = [], dataDir = path.j
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // ALLOWED_HOSTS: extra Host values (e.g. a Tailscale name) separated by commas.
   const extraHosts = (process.env.ALLOWED_HOSTS ?? "").split(",").map((host) => host.trim()).filter(Boolean);
+  // Prompt files of the older layout are gathered into data/prompts once.
+  await migratePromptFolder(path.join(ROOT_DIR, "data"), SOURCES.df.root).then(
+    (moved) => moved.length && console.log(`프롬프트 파일을 data/prompts로 모았습니다: ${moved.join(", ")}`),
+    (error) => console.error(`프롬프트 파일을 옮기지 못했습니다: ${error.message}`),
+  );
+  // The text copies of the random categories for ComfyUI are brought up to date.
+  const where = promptPaths(path.join(ROOT_DIR, "data"));
+  await readPool(where.pool).then((pool) => syncPoolWildcards(pool, where.wildcards)).catch((error) => console.error(`와일드카드 파일을 만들지 못했습니다: ${error.message}`));
   const { port } = await startServer({ extraHosts, autoSync: true });
   console.log(`VideoStudioOM API listening on http://127.0.0.1:${port}`);
   warmUp();

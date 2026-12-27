@@ -161,3 +161,19 @@
 - The card of ft-r2v showed an old input picture: `summarize` (server/projects.mjs) took the first file of `assets/images` as the poster whatever the project had made. Fixed with the cover rule in RULES.md "Project card picture".
 
 - 작업 파일 (VideosSection) listed only clips (`assets/video/` without `source-*`): an imported reference video was visible in the editor and the reference tab but not there. Now a second group "입력·참조 영상" lists the `source-*` files (no join check box, star and delete as usual). The browser keeps the old JS until it is reloaded (Ctrl+F5) after a server restart: new icons then seem missing.
+
+## 2026-12-26 Deep-F update, context-based minor check, wildcards and styles
+- Deep-F gallery (trycloudflare address, changes each time): the sync was NOT given the address on purpose (it would pull ~3000 old pictures, 400 per run). Pictures newer than 11-17 were fetched once with a one-off script (skips what is in `_deleted`). The gallery has no day 12-12 although the local folder does.
+- Of 4,476 collected prompts 3,942 are one block; only 85 are the 5-line "expression, hair, tone, lighting, closing" chain, so wildcard files cannot be cut from the lines. The `scene` wildcard is every whole prompt on a line (scripts/extract-prompts/wildcards.mjs -> data/wildcards/scene.txt); pool categories are wildcards by their id.
+- Minor check is by context now (`promptIsMinor` in classify.mjs): baby's breath, "minor cracks", "Voodoo Child" are ignored; a child next to a grown subject is fine; a school uniform needs a named adult and no "girl/boy" for the person; mid-teens, schoolgirl/schoolboy, "high school girl" always count. Phrase level (`hasMinor`) only ignores the harmless words. 16 of 4,476 prompts stay out (list: Krea2-Photo/prompts-skipped-minor.txt); prompts.txt still contains them (only pool phrases skip them).
+- Pool limit per category 500 -> 3000 (server/image-pool.mjs and build.mjs) because the categories were full.
+- Wildcards (server/wildcards.mjs): `__name__`, `{a|b}`, `{2::a|b}`, nested, seeded (same seed = same prompts); gender wildcard is drawn first and filters `for` phrases. API: GET /api/images/wildcards, POST /api/images/wildcards/expand.
+- Styles (server/image-styles.mjs, src/components/StyleBar.tsx, data/image-styles.json): model, "고급" values with the seed, size, LoRAs, upscale, count, template. Applying a style sets the page state (size/LoRA/upscale/count) and the model choice through `useModelChoice().choose`.
+- Pitfall: in the bash tool a `/tmp/...` path inside node code is read as E:\tmp; use the scratchpad folder.
+
+## 2026-12-27 Prompt management menu, one prompts folder, button labels
+- All prompt files now live in `data/prompts/` (collected/ = prompts.txt + categories/pool/skipped lists, image-pools.json, wildcards/, image-styles.json, prompt-library.json, backups/). `server/prompt-paths.mjs` has the paths and `migratePromptFolder`, which moves the older layout once at server start (a file whose new place is taken stays where it is). Scripts in `scripts/extract-prompts` take the folder as an argument: use `data/prompts/collected`.
+- ComfyUI reads the wildcards through a junction: `ComfyUI/custom_nodes/comfyui-impact-pack/wildcards/vsom` -> `data/prompts/wildcards` (use `__vsom/scene__` there). Recreate with `New-Item -ItemType Junction` if the ComfyUI folder is replaced.
+- A deleted wildcard file goes to `wildcards/_deleted/` (folders starting with `_` are not read as wildcards); move it back by hand.
+- Button labels broke into two lines in a crowded modal footer: `.btn` now has `white-space: nowrap` and `.modal-foot` wraps. Check new button rows at the narrow modal width.
+- Style records: a picture's record now keeps the real `seed` (index.mjs onFinished); older pictures have none, so the style dialog leaves the seed empty.

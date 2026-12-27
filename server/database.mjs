@@ -114,6 +114,75 @@ export async function listSource(id) {
   return id === "df" ? listDf(source.root) : listRh(source.root);
 }
 
+const APP_MODELS = [
+  [/krea[-_ ]?2/i, "krea2-turbo"],
+  [/z[-_ ]?image/i, "zimage-turbo"],
+  [/flux[-_ ]?2|klein/i, "flux2-klein"],
+  [/qwen/i, "qwen-image-2512"],
+  [/minimax|h3/i, "minimax-h3-t2i"],
+];
+const modelIdOf = (name) => APP_MODELS.find(([pattern]) => pattern.test(String(name ?? "")))?.[1] ?? "";
+
+/** The value of a graph input; one link to a plain value node is followed (a seed node feeding the sampler). */
+function graphValue(nodes, value) {
+  if (!Array.isArray(value)) return value;
+  const inputs = nodes[String(value[0])]?.inputs ?? {};
+  return inputs.seed ?? inputs.noise_seed ?? inputs.value ?? inputs.int ?? inputs.float;
+}
+
+/** What a ComfyUI graph says about how the picture was made: model, sampling values with the seed, LoRAs and size (anything it lacks is left out). */
+export function settingsOfGraph(raw) {
+  const graph = JSON.parse(raw);
+  const nodes = graph.nodes ? {} : graph;
+  const list = Object.values(nodes).filter((node) => node && typeof node === "object");
+  const sampler = list.find((node) => /KSampler|SamplerCustom/i.test(node.class_type ?? ""));
+  const unet = list.find((node) => /UNETLoader|CheckpointLoader|DiffusionModelLoader/i.test(node.class_type ?? ""));
+  const latent = list.find((node) => /Empty.*Latent/i.test(node.class_type ?? ""));
+  const pick = (value) => { const found = graphValue(nodes, value); return found === undefined || found === "" || typeof found === "object" ? undefined : found; };
+  const values = {};
+  const put = (key, value) => { if (value !== undefined) values[key] = value; };
+  if (sampler) {
+    put("steps", pick(sampler.inputs?.steps));
+    put("cfg", pick(sampler.inputs?.cfg));
+    put("sampler_name", pick(sampler.inputs?.sampler_name));
+    put("scheduler", pick(sampler.inputs?.scheduler));
+    put("seed", pick(sampler.inputs?.seed ?? sampler.inputs?.noise_seed));
+  }
+  const loras = list.filter((node) => /LoraLoader/i.test(node.class_type ?? "") && typeof node.inputs?.lora_name === "string").map((node) => ({ name: node.inputs.lora_name, strength: Number(node.inputs.strength_model ?? 1) || 1 }));
+  const modelName = pick(unet?.inputs?.unet_name ?? unet?.inputs?.ckpt_name ?? unet?.inputs?.model_name);
+  return { model: modelIdOf(modelName), modelName: modelName ?? "", values, loras, width: pick(latent?.inputs?.width), height: pick(latent?.inputs?.height) };
+}
+
+/** The same from the text a shelf's prompts.json keeps (Python-style dicts as text): the numbers and names that can be found there. */
+export function settingsOfText(text) {
+  const find = (pattern) => text.match(pattern)?.[1];
+  const number = (value) => (value === undefined || !Number.isFinite(Number(value)) ? undefined : Number(value));
+  const values = {};
+  const put = (key, value) => { if (value !== undefined) values[key] = value; };
+  put("steps", number(find(/['"]steps['"]\s*:\s*(\d+)/)));
+  put("cfg", number(find(/['"](?:cfgScale|cfg_scale|cfg)['"]\s*:\s*([\d.]+)/)));
+  put("sampler_name", find(/['"](?:sampler|sampler_name)['"]\s*:\s*['"]([^'"]+)['"]/));
+  put("scheduler", find(/['"]scheduler['"]\s*:\s*['"]([^'"]+)['"]/));
+  put("seed", number(find(/['"]seed['"]\s*:\s*(\d+)/)));
+  const modelName = find(/['"]baseModel['"]\s*:\s*['"]([^'"]+)['"]/) ?? find(/['"]model['"]\s*:\s*['"]([^'"]+)['"]/) ?? "";
+  return { model: modelIdOf(modelName), modelName, values, loras: [], width: number(find(/['"]width['"]\s*:\s*(\d+)/)), height: number(find(/['"]height['"]\s*:\s*(\d+)/)) };
+}
+
+/** The picture's settings for "스타일 추가하기": read from the PNG of the Krea shelf, from the text kept with a picture of the other shelves. */
+export async function styleOf(id, rel) {
+  const source = SOURCES[id];
+  if (!source) throw new HttpError(404, "알 수 없는 데이터베이스입니다.");
+  if (id === "df") {
+    const raw = promptChunk((await sourceFile(id, rel)).target);
+    const found = raw ? settingsOfGraph(raw) : { model: "", modelName: "", values: {}, loras: [] };
+    // Every picture of this shelf is made with Krea 2, whatever name the loader node carries.
+    return { from: "png", ...found, model: "krea2-turbo" };
+  }
+  const entry = (await listSource(id)).find((item) => item.rel === rel);
+  if (!entry) throw new HttpError(404, "항목이 없습니다.");
+  return { from: "info", ...settingsOfText(JSON.stringify(entry.info ?? {}) + " " + (entry.model ?? "")) };
+}
+
 /** The picture file of an item; `rel` must stay inside the source folder. */
 export async function sourceFile(id, rel) {
   const source = SOURCES[id];

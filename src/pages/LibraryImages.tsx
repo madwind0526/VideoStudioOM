@@ -1,4 +1,4 @@
-import { BookmarkPlus, Layers, Maximize2, RefreshCw, Send, Trash2 } from "lucide-react";
+import { BookmarkPlus, Layers, Maximize2, Palette, RefreshCw, Send, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, ApiError, mediaUrl, type MediaFile, type ProjectSettingsView } from "../api";
 import UpscaleHost from "../components/UpscaleHost";
@@ -11,6 +11,7 @@ import { useModelChoice } from "../components/ModelPicker";
 import type { Handoff } from "../handoff";
 import { deleteMedia } from "../sections/mediaJobs";
 import Slideshow from "../components/Slideshow";
+import StyleDialog from "../components/StyleDialog";
 import { IMAGE_LIBRARY, makePictures, PromptViewer } from "./PromptLibrary";
 
 const GROUPS = [
@@ -26,6 +27,7 @@ export default function LibraryImages({ jobTick, notify, onSend }: { jobTick: nu
   const [open, setOpen] = useState<MediaFile | null>(null);
   const [group, setGroup] = useState(GROUPS[0].id);
   const [sliding, setSliding] = useState(false);
+  const [styling, setStyling] = useState(false);
   const [enlarging, setEnlarging] = useState<string | null>(null);
   // A picture with several versions (made again / enlarged) opens the versions pop-up instead of the plain viewer.
   const [versioned, setVersioned] = useState<string | null>(null);
@@ -135,12 +137,13 @@ export default function LibraryImages({ jobTick, notify, onSend }: { jobTick: nu
           onClose={() => setVersioned(null)}
         />
       )}
+      {open && styling && <StyleDialog record={open.record} thumb={mediaUrl(IMAGE_LIBRARY, open.path, open.mtimeMs)} notify={notify} onClose={() => setStyling(false)} />}
       {open && (
         <PromptViewer
           title={open.path.split("/").pop() ?? open.path}
           src={mediaUrl(IMAGE_LIBRARY, open.path, open.mtimeMs)}
           text={prompt || "(이 그림은 프롬프트 기록이 없습니다.)"}
-          onClose={() => setOpen(null)}
+          onClose={() => { setOpen(null); setStyling(false); }}
           actions={
             prompt ? (
               <>
@@ -161,6 +164,9 @@ export default function LibraryImages({ jobTick, notify, onSend }: { jobTick: nu
                   }
                 >
                   <BookmarkPlus size={15} /> 프롬프트 라이브러리에 담기
+                </button>
+                <button className="btn" type="button" title="이 그림을 만들 때 쓴 모델, 고급 값, 시드, LoRA를 스타일로 저장합니다." onClick={() => setStyling(true)}>
+                  <Palette size={15} /> 스타일 추가하기
                 </button>
               </>
             ) : undefined

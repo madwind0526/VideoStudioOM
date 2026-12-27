@@ -23,6 +23,7 @@ import ClipsPage, { type ClipKind } from "./pages/ClipsPage";
 import ToolsPage, { type ToolKind } from "./pages/ToolsPage";
 import UpscaleHost from "./components/UpscaleHost";
 import StartPage from "./pages/StartPage";
+import PromptManager, { PROMPT_GROUPS } from "./pages/PromptManager";
 import type { SectionId } from "./sections/types";
 import { useEvents } from "./useEvents";
 
@@ -31,13 +32,13 @@ type Route = { page: "create" } | { page: "projects" } | { page: "project"; id: 
 
 const SECTION_IDS = SECTIONS.map((section) => section.id);
 
-/** The shelves of the library menu: pictures, finished videos, and the prompt library in four groups (what is made x where). */
+/** The shelves of the library menu: pictures, finished videos (both also hold their saved prompts), clips, and the prompt management screens. */
 type LibraryTab = "images" | "videos" | "clips" | "prompts";
 const LIBRARY_TABS: { tab: LibraryTab; label: string; icon: LucideIcon }[] = [
   { tab: "images", label: "이미지", icon: ImageIcon },
   { tab: "videos", label: "동영상", icon: Film },
   { tab: "clips", label: "영상 clip", icon: Clapperboard },
-  { tab: "prompts", label: "프롬프트", icon: FileText },
+  { tab: "prompts", label: "프롬프트 관리", icon: FileText },
 ];
 /** The image menu: four ways to make a picture. */
 type ImageTab = "make" | "vary" | "ref" | "sheet";
@@ -60,10 +61,6 @@ const TOOL_KINDS: { tool: ToolKind; label: string }[] = [
   { tool: "video-tools", label: "동영상 툴" },
   { tool: "image-compare", label: "이미지 비교" },
   { tool: "video-compare", label: "동영상 비교" },
-];
-const PROMPT_GROUPS = [
-  { id: "image-local", label: "이미지" },
-  { id: "video-local", label: "동영상" },
 ];
 
 function parseRoute(): Route {
@@ -159,6 +156,8 @@ export default function App() {
   const [clipsOpen, setClipsOpen] = useState(false);
   const [imagesOpen, setImagesOpen] = useState(false);
   const [promptsOpen, setPromptsOpen] = useState(false);
+  // The library pictures and videos each have a second view with the prompts saved for them.
+  const [savedView, setSavedView] = useState<Record<"images" | "videos", "main" | "prompts">>({ images: "main", videos: "main" });
   const [toolsOpen, setToolsOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -483,14 +482,23 @@ export default function App() {
         {route.page === "tools" && <ToolsPage key={`${route.tool}-${resets}`} tool={route.tool} jobTick={jobTick} notify={setMessage} onReset={resetPage} />}
         {route.page === "clips" && <ClipsPage key={`${route.kind}-${resets}`} kind={route.kind} jobTick={jobTick} notify={setMessage} onReset={resetPage} />}
         {route.page === "images" && <ImagesPage key={`${route.tab}-${resets}`} tab={route.tab} jobTick={jobTick} notify={setMessage} onReset={resetPage} />}
-        {route.page === "library" && route.tab === "images" && <LibraryImages jobTick={jobTick} notify={setMessage} onSend={sendFromLibrary} />}
-        {route.page === "library" && route.tab === "prompts" && <PromptLibrary
-            key={route.group}
-            group={route.group}
-            notify={setMessage}
-            onSend={sendFromLibrary}
-          />}
-        {route.page === "library" && route.tab === "videos" && <LibraryPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "files")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onNew={() => go({ page: "create" })} onUpscale={upscaleOf} />}
+        {route.page === "library" && (route.tab === "images" || route.tab === "videos") && (
+          <div className="page" style={{ paddingBottom: 0 }}>
+            <div className="tabs" role="tablist" style={{ marginBottom: 0 }}>
+              <button className="tab" role="tab" aria-selected={savedView[route.tab] === "main"} onClick={() => setSavedView({ ...savedView, [route.tab]: "main" })}>
+                {route.tab === "images" ? "그림" : "동영상"}
+              </button>
+              <button className="tab" role="tab" aria-selected={savedView[route.tab] === "prompts"} onClick={() => setSavedView({ ...savedView, [route.tab]: "prompts" })}>
+                저장한 프롬프트
+              </button>
+            </div>
+          </div>
+        )}
+        {route.page === "library" && route.tab === "images" && savedView.images === "main" && <LibraryImages jobTick={jobTick} notify={setMessage} onSend={sendFromLibrary} />}
+        {route.page === "library" && route.tab === "images" && savedView.images === "prompts" && <PromptLibrary key="image-local" group="image-local" notify={setMessage} onSend={sendFromLibrary} />}
+        {route.page === "library" && route.tab === "videos" && savedView.videos === "prompts" && <PromptLibrary key="video-local" group="video-local" notify={setMessage} onSend={sendFromLibrary} />}
+        {route.page === "library" && route.tab === "prompts" && <PromptManager key={route.group} group={route.group} notify={setMessage} />}
+        {route.page === "library" && route.tab === "videos" && savedView.videos === "main" && <LibraryPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "files")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onNew={() => go({ page: "create" })} onUpscale={upscaleOf} />}
         {route.page === "library" && route.tab === "clips" && (
           <div className="page">
             <ClipShelf jobTick={jobTick} notify={setMessage} />

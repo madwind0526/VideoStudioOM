@@ -1,3 +1,4 @@
+import { readFavorites, setFavorite } from "./prompt-favorites.mjs";
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, stat } from "node:fs/promises";
 import os from "node:os";
@@ -15,6 +16,8 @@ import { askWith, defaultSheetPrompt, makePrompt } from "./prompt-maker.mjs";
 import { describePictures } from "./describe.mjs";
 import { composePrompts, editInstruction, reviseImagePrompt, splitPrompt } from "./images.mjs";
 import { defaultPool, pickCombinations, pickOne, readPool, writePool } from "./image-pool.mjs";
+import { readStyles, writeStyles } from "./image-styles.mjs";
+import { buildSources, expandMany, readWildcardFiles } from "./wildcards.mjs";
 import { runTool } from "./engine/tools.mjs";
 import { dialogueScript, generateBible, generateDialogueScenario, generateScenario, generateScript, generateSynopses } from "./story.mjs";
 import { cutPiece, soundStart, splitAtPauses, transcribe } from "./dialogue.mjs";
@@ -23,7 +26,10 @@ import { folderPaths, folderStatus } from "./folders.mjs";
 import { llmStatus } from "./llm-status.mjs";
 import { writeFileAtomic } from "./fs-util.mjs";
 import { resolveInside } from "./paths.mjs";
-import { listSource, sourceFile, thumbFile, trashFile } from "./database.mjs";
+import { listSource, SOURCES, sourceFile, styleOf, thumbFile, trashFile } from "./database.mjs";
+import { promptPaths } from "./prompt-paths.mjs";
+import { syncPoolWildcards } from "./pool-wildcards.mjs";
+import { changeEntries, deleteStoreFile, listEntries, storeOf } from "./prompt-store.mjs";
 import { posterFile } from "./poster.mjs";
 import { listFonts } from "./fonts.mjs";
 import { cutsOf, mediaInfoOf } from "./mediainfo.mjs";
@@ -521,11 +527,16 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     return true;
   }
   if (pathname === "/api/images/pool" || pathname === "/api/images/random" || pathname === "/api/images/compose") {
-    // The mixing pool of the image menu (data/image-pools.json, or the built-in one until it is saved).
-    const poolFile = path.join(dataDir, "image-pools.json");
+    // The mixing pool of the image menu (prompts/image-pools.json, or the built-in one until it is saved).
+    const poolFile = promptPaths(dataDir).pool;
     if (pathname === "/api/images/pool") {
       if (method === "GET") sendJson(res, 200, { pool: await readPool(poolFile), defaults: defaultPool() });
-      else if (method === "PUT") sendJson(res, 200, { pool: await writePool(poolFile, requireObject(await readJsonBody(req)).pool) });
+      else if (method === "PUT") {
+        const pool = await writePool(poolFile, requireObject(await readJsonBody(req)).pool);
+        // The text copies for ComfyUI follow the pool; a failure here must not lose the saved pool.
+        await syncPoolWildcards(pool, promptPaths(dataDir).wildcards).catch((error) => console.error(`와일드카드 파일을 만들지 못했습니다: ${error.message}`));
+        sendJson(res, 200, { pool });
+      }
       else methodNotAllowed();
       return true;
     }
@@ -548,6 +559,50 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     }
     const prompts = await withPromptLog(projects, IMAGE_LIBRARY, "image-compose", askWith((await settings.get()).llm), (logged) => readPool(poolFile).then((pool) => composePrompts({ combinations: body.combinations, base: body.base, labels: Object.fromEntries(pool.categories.map(({ id, label }) => [id, label])) }, logged)));
     sendJson(res, 200, { prompts });
+    return true;
+  }
+  if (pathname === "/api/images/styles") {
+    // Saved settings of the image menu (prompts/image-styles.json): GET the list, PUT the whole list.
+    const file = promptPaths(dataDir).styles;
+    if (method === "GET") sendJson(res, 200, { styles: await readStyles(file) });
+    else if (method === "PUT") sendJson(res, 200, { styles: await writeStyles(file, requireObject(await readJsonBody(req)).styles) });
+    else methodNotAllowed();
+    return true;
+  }
+  if (pathname === "/api/images/wildcards" || pathname === "/api/images/wildcards/expand") {
+    // Wildcards: the categories of the pool (by id) and the text files of data/wildcards. GET lists them, POST /expand fills in a template.
+    const sources = buildSources(await readPool(promptPaths(dataDir).pool), await readWildcardFiles(promptPaths(dataDir).wildcards));
+    if (pathname === "/api/images/wildcards") {
+      if (method !== "GET") methodNotAllowed();
+      sendJson(res, 200, { wildcards: [...sources].map(([name, source]) => ({ name, label: source.label, kind: source.kind, count: source.phrases.length, auto: Boolean(source.auto) })), folder: promptPaths(dataDir).wildcards });
+      return true;
+    }
+    if (method !== "POST") methodNotAllowed();
+    const body = requireObject(await readJsonBody(req));
+    sendJson(res, 200, expandMany(body.template, sources, { count: body.count, seed: body.seed }));
+    return true;
+  }
+  if (pathname === "/api/prompts/favorites") {
+    // GET the favorite texts, POST { text, on } marks or unmarks one.
+    if (method === "GET") sendJson(res, 200, { texts: [...(await readFavorites(promptPaths(dataDir).favorites))] });
+    else if (method === "POST") {
+      const body = requireObject(await readJsonBody(req));
+      if (typeof body.text !== "string" || !body.text.trim()) throw new HttpError(400, "문구가 없습니다.");
+      sendJson(res, 200, { texts: await setFavorite(promptPaths(dataDir).favorites, body.text, body.on !== false) });
+    } else methodNotAllowed();
+    return true;
+  }
+  if (pathname === "/api/prompts/store") {
+    // The prompt management screen: GET lists a page of the collected prompts (kind=all) or of a wildcard file (kind=wildcard&name=), POST changes one entry.
+    const where = { promptsFile: promptPaths(dataDir).promptsFile, wildcardsDir: promptPaths(dataDir).wildcards, backupDir: promptPaths(dataDir).backups };
+    if (method === "GET") {
+      const store = storeOf(url.searchParams.get("kind"), url.searchParams.get("name"), where);
+      sendJson(res, 200, await listEntries(store, { q: url.searchParams.get("q") ?? "", offset: url.searchParams.get("offset") ?? 0, limit: url.searchParams.get("limit") ?? 30, sort: url.searchParams.get("sort") ?? "", unique: url.searchParams.get("unique") === "1", favorites: await readFavorites(promptPaths(dataDir).favorites) }));
+    } else if (method === "POST") {
+      const body = requireObject(await readJsonBody(req));
+      const store = storeOf(body.kind, body.name, where);
+      sendJson(res, 200, body.op === "delete-file" ? await deleteStoreFile(store, where.wildcardsDir) : await changeEntries(store, body));
+    } else methodNotAllowed();
     return true;
   }
   if (pathname === "/api/images/edit-prompt") {
@@ -602,6 +657,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     if (method !== "GET") methodNotAllowed();
     if (rest === "file") await streamMedia(req, res, await sourceFile(source, url.searchParams.get("rel") ?? ""));
     else if (rest === "thumb") await streamMedia(req, res, await thumbFile(source, url.searchParams.get("rel") ?? "", { ffmpegPath: (await settings.get()).connections?.ffmpegPath ?? "", dataDir }));
+    else if (rest === "style") sendJson(res, 200, await styleOf(source, url.searchParams.get("rel") ?? ""));
     else sendJson(res, 200, { items: await listSource(source) });
     return true;
   }
@@ -658,8 +714,8 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     return true;
   }
   if (pathname === "/api/prompt-library" || pathname.startsWith("/api/prompt-library/")) {
-    // The prompt library (data/prompt-library.json): prompts sorted into image/video x Local/API, each with an optional thumbnail.
-    const file = path.join(dataDir, "prompt-library.json");
+    // The prompt library (prompts/prompt-library.json): prompts sorted into image/video x Local/API, each with an optional thumbnail.
+    const file = promptPaths(dataDir).library;
     const rest = pathname.slice("/api/prompt-library".length).replace(/^\//, "");
     if (rest === "import") {
       if (method !== "POST") methodNotAllowed();

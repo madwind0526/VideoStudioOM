@@ -4,7 +4,35 @@
 
 /** Words that mean the prompt (or phrase) is about a minor: such text is never taken into the pool. */
 const MINOR = /\b(child|children|kid|kids|teen|teens|teenage|teenager|schoolgirl|schoolboy|school uniform|minor|toddler|baby|infant|underage|preteen|pre-teen|little girl|little boy|loli|shota|juvenile|adolescent|1[0-7][- ]?(?:year|yo)|aged? 1[0-7])\b/i;
-export const hasMinor = (text) => MINOR.test(text);
+/** Harmless uses of the same words (flowers, wall wear, a sign's title). */
+const BENIGN = /baby['’]?s[- ]breath|babys[- ]breath|baby[- ](?:doll|blue|pink|powder|oil|grand)|\bminor (?:crack|scuff|imperfection|wear|stain|flaw|damage|scratch|blemish|detail|variation|chip|dent|mark|irregularit|texture|adjust)\w*|["“']?voodoo child["”']?/gi;
+/** Keyword test for a short phrase (the pool): the harmless uses above are ignored, everything else counts. */
+export const hasMinor = (text) => MINOR.test(text.replace(BENIGN, " "));
+
+/** Words that show a person of an age under 18, whatever else the text says. */
+const HARD_MINOR = /\b(teen|teens|teenage|teenager|mid[- ]?teens?|underage|preteen|pre-teen|loli|shota|juvenile|adolescent|minor|1[0-7][- ]?(?:year|yo)|aged? 1[0-7]|(?:high|middle|elementary|junior) school (?:girl|boy|student)|little girl|little boy|schoolgirl(?! (?:outfit|costume|style|skirt))|schoolboy)\b/i;
+/** Words that tie the picture to school life (the person is then taken as a student unless the text says the person is an adult). */
+const SCHOOL = /\b(school uniform|school-uniformed|schoolgirl|schoolboy|classroom|classmates?)\b/i;
+/** A grown person named as the subject. "adult expressions" (a drawing style) does not count. */
+const ADULT_SUBJECT = /\b(young adult|adult (?:woman|man|female|male|model)|woman|women|man|men|(?:1[89]|[2-9]\d)[- ]?(?:year|yo)|aged? (?:1[89]|[2-9]\d))\b/i;
+/** The text calls the person a girl or boy (a woman in a school uniform that is also "the girl" stays out). */
+const YOUNG_WORD = /\b(girl|boy|kid|kids|child|children|toddler|baby|infant)\b/i;
+/** A child or baby is only part of the scene next to a grown subject (a mother holding a baby, children on a beach). */
+const CHILD_WORD = /\b(child|children|kid|kids|toddler|baby|infant)\b/i;
+
+/**
+ * Whole-prompt check by context, not by keyword: flowers, wall wear and sign titles do not count; a child or baby next to a grown
+ * subject does not count; a school uniform counts only when no grown subject is named (or the text also calls the person a girl or boy).
+ */
+export function promptIsMinor(text) {
+  const clean = text.replace(BENIGN, " ");
+  if (HARD_MINOR.test(clean)) return true;
+  if (!MINOR.test(clean) && !SCHOOL.test(clean)) return false;
+  const adult = ADULT_SUBJECT.test(clean.replace(/adult expressions?/gi, " "));
+  if (SCHOOL.test(clean)) return !adult || YOUNG_WORD.test(clean.replace(/schoolgirl/gi, " "));
+  // Only child/baby words are left: fine next to a grown subject.
+  return !(adult && CHILD_WORD.test(clean));
+}
 
 const CP1252 = new Map([[0x20ac, 0x80], [0x201a, 0x82], [0x0192, 0x83], [0x201e, 0x84], [0x2026, 0x85], [0x2020, 0x86], [0x2021, 0x87], [0x02c6, 0x88], [0x2030, 0x89], [0x0160, 0x8a], [0x2039, 0x8b], [0x0152, 0x8c], [0x017d, 0x8e], [0x2018, 0x91], [0x2019, 0x92], [0x201c, 0x93], [0x201d, 0x94], [0x2022, 0x95], [0x2013, 0x96], [0x2014, 0x97], [0x02dc, 0x98], [0x2122, 0x99], [0x0161, 0x9a], [0x203a, 0x9b], [0x0153, 0x9c], [0x017e, 0x9e], [0x0178, 0x9f]]);
 
@@ -72,6 +100,50 @@ function outfitPhrase(clause) {
   return from.replace(/^(?:is )?wears\b/i, "wearing").replace(/^is wearing\b/i, "wearing");
 }
 
+const HAIR_WORD = /\b(hair|hairstyle|bun|braids?|braided|ponytail|updo|bangs|pigtails|curls|locks|bob|fringe|topknot|top knot)\b/i;
+// Where a hair phrase stops and the pose or the place begins.
+const HAIR_SCENE = /\s+(?:seated|sitting|sits|standing|stands|leaning|leans|lies|lying|walking|walks|rests|resting|gazes|gazing|looking|looks|holding|holds|wearing|wears|posing|poses|kneeling|crouching|squatting|smiling|and wearing|and has|and is|while|is|are|at (?:a|an|the)|on (?:a|an|the)|in front|beside|next to|against|partially (?:visible|obscuring)|obscuring|visible)\b.*$/i;
+const HAIR_TAIL = /\s+(?:and|with|a|an|the|her|his|of|to|in|by|on|at|into|over|that|which|as|from|for|its|their|adorned|secured|decorated|held|and has)$/i;
+
+/**
+ * Cuts a hair phrase down to the hair: no leading noun ("camera with long hair"), no article, no pose or place after it, no dangling word.
+ * `vocab` (word -> how often it is written) removes a last word that looks cut off in the middle ("... a white frangipani flo").
+ * Returns "" when nothing usable is left.
+ */
+export function tidyHair(raw, vocab) {
+  let text = clean(raw).replace(/\s+/g, " ");
+  text = text.replace(/^(?:subject|she|he|the (?:woman|man|model|person)|(?:a|an) (?:young )?(?:woman|man|girl|lady))\s+(?:has|have|wears|with|having)\s+/i, "");
+  // A leading noun before "with" that is not part of the hair: "mirror with long dark hair", "women with long black hair".
+  const lead = text.match(/^((?:[a-z-]+ ){1,2})with\s+(.+)$/i);
+  if (lead && !HAIR_WORD.test(lead[1])) text = lead[2];
+  text = text.replace(/^(?:with|has|having|and|her|his|their|a|an|the)\s+/i, "");
+  text = text.replace(HAIR_SCENE, "");
+  for (let again = true; again; ) {
+    again = false;
+    const next = text.replace(HAIR_TAIL, "");
+    if (next !== text) { text = next; again = true; }
+  }
+  if (vocab) {
+    const last = text.split(" ").pop().toLowerCase().replace(/[^a-z-]/g, "");
+    if (last && /^[a-z-]+$/.test(last) && (vocab.get(last) ?? 0) < 3) {
+      // The words before the cut-off one hang in the air as well: back to before the last connector ("... secured with a thin black").
+      text = text.replace(/\s+\S+$/, "").replace(/\s+(?:and|with|in|at|by|on|adorned|secured|decorated|held)\b(?:(?!\s(?:and|with|in|at|by|on|adorned|secured|decorated|held)\b).)*$/i, "");
+      for (let again = true; again; ) {
+        again = false;
+        const next = text.replace(HAIR_TAIL, "");
+        if (next !== text) { text = next; again = true; }
+      }
+    }
+  }
+  if (text.length < 9 || text.length > 90 || !HAIR_WORD.test(text)) return "";
+  // The hair word must come early, and the phrase must not be about something else that has hair in it.
+  if (!/^(?:[a-z-]+ ){0,4}(?:hair|hairstyle|bun|braids?|ponytail|updo|bangs|pigtails|topknot|top knot)\b/i.test(text) || /^(?:strands|sunlight|all|wind|a few|some|loose strands)\b/i.test(text)) return "";
+  // Starts with a hand, a verb or a preposition: it is about what happens to the hair, not about the hair.
+  if (/^(?:hands?|fingers?|other|raised|to|touching|gently|softly|through|left|right|head|wears?|wearing|while|she|he|is|in|at|on|than|or|except|mask|adjust(?:ing)?|worn|tiara|accessories|makeup|breeze|six|arms|bow|headband|bandana|headpiece|necklace|lashes|of|for|over|along|across|due|most|ears|reflects|holds?|holding|gathering|atop|s|eye|one|different|soap|fur|empty|highlights|mounted|environmental|detailed|complete|few|selectively|dimensional|running|strand|top|shoulders|back|length|another|neatly|finely|sharply)\b/i.test(text)) return "";
+  if (/\b(pose|posing|camera|viewer|mirror)\b/i.test(text) || /^(?:hat|cap|scarf|hood)\b/i.test(text)) return "";
+  return /^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
+}
+
 /** The phrases of one prompt, by category. */
 export function classifyPrompt(raw) {
   const text = fixMojibake(raw).replace(/\r\n/g, "\n");
@@ -134,10 +206,10 @@ function classifyClause(clause, out) {
     else if (male && !female) addTo(out, "gender", "man", 20);
     const age = rest.match(/\b(young adult|adult|middle[- ]aged|mature|elderly|senior|in (?:her|his) (?:early |mid[- ]?|late )?[2-9]0s|(?:early|mid|late)[- ][2-9]0s|aged? [2-9]\d|[2-9]\d[- ]year[- ]old|youthful)\b/i);
     if (age) addTo(out, "age", age[0], 40);
-    const hair = rest.match(/\b((?:[a-z]+[- ]){0,4}hair(?:\s+(?:parted|styled|tied|pulled|tucked|worn|swept|pinned|falling|cascading|flowing|gathered|braided|curled|framing|draped)[^,;.]{0,50})?)/i);
-    if (hair && !SKIN_TEXTURE.test(hair[1]) && hair[1].length >= 9 && hair[1].length <= 110) {
-      addTo(out, "hair", hair[1].replace(/^(?:(?:a|an)\s+)?(?:(?:young|beautiful|adult)\s+)*(?:(?:korean|european|asian)\s+)?(?:woman|man|girl|model|female|male)\s+(?:with|having)\s+/i, "").replace(/^(?:with|has|having|and|her|his)\s+/i, ""), 110);
-    }
+    // Whole words only (up to eight after the hair word), then the hair description is cut off from the scene that follows it.
+    const hair = rest.match(/\b((?:[a-z]+[- ]){0,4}hair(?:\s+(?:parted|styled|tied|pulled|tucked|worn|swept|pinned|falling|cascading|flowing|gathered|braided|curled|framing|draped)(?:\s+[^,;.\s]+){0,10})?)/i);
+    const tidy = hair ? tidyHair(hair[1]) : "";
+    if (tidy && !SKIN_TEXTURE.test(tidy)) addTo(out, "hair", tidy, 90);
   }
 
   // The clause itself, by what it talks about.
@@ -158,4 +230,38 @@ function classifyClause(clause, out) {
     const pose = rest.match(POSE_PHRASE) ?? rest.match(HANDS_PHRASE);
     if (pose && !OUTFIT_LEAD.test(pose[1])) addTo(out, "action", pose[1], 130);
   }
+}
+
+const beginnings = new WeakMap();
+/** Every proper beginning of the common words (written three times or more) of `vocab`. */
+function beginningsOf(vocab) {
+  let set = beginnings.get(vocab);
+  if (!set) {
+    set = new Set();
+    for (const [word, count] of vocab) if (count >= 3) for (let at = 1; at < word.length; at += 1) set.add(word.slice(0, at));
+    beginnings.set(vocab, set);
+  }
+  return set;
+}
+
+const CUT_TAIL = /\s+(?:and|with|a|an|the|her|his|their|of|to|in|by|on|at|into|over|that|which|as|from|for|its|or|but|is|are|not|while|near|beside|against|under|toward|towards|through|across|around|behind|between|overlooking|facing|looking|holding|resembling|adorned|secured|decorated|held|one|two)$/i;
+
+/**
+ * A phrase of another category that was cut off in the middle of a word ("... overlooking a de"): the partial word goes, and so do the
+ * connecting words that hang before it. A phrase whose last word is common (`vocab`, word -> how often it is written) is returned as it is.
+ * Returns "" when too little is left (`min` characters).
+ */
+export function tidyCut(text, vocab, min = 8) {
+  if (/[가-힣]/.test(text)) return text;
+  const last = text.toLowerCase().split(/\s+/).pop().replace(/[^a-z-]/g, "");
+  // Cut off = a word that is written once at most and is the beginning of a common longer word ("wo" of "wood"); "stitches" is no beginning.
+  const afterArticle = /\b(?:a|an|the)\s+[a-z]{1,2}$/i.test(text);
+  if (!last || !beginningsOf(vocab).has(last) || ((vocab.get(last) ?? 0) > 1 && !afterArticle)) return text;
+  let next = text.replace(/\s+\S+$/, "");
+  for (let again = true; again; ) {
+    again = false;
+    const shorter = next.replace(CUT_TAIL, "").replace(/[,;:]$/, "");
+    if (shorter !== next) { next = shorter; again = true; }
+  }
+  return next.length >= min ? next : "";
 }

@@ -7,11 +7,12 @@ import LibraryBrowser, { LibraryCard, SortButtons, sortImages, useFavorites, typ
 import Lightbox, { stepIn } from "../components/Lightbox";
 import PromptLog from "../components/PromptLog";
 import SizePicker from "../components/SizePicker";
+import type { StyleSettings } from "../components/StyleBar";
 import UpscaleDialog from "../components/UpscaleDialog";
 import { samplingInputs, useModelChoice } from "../components/ModelPicker";
 import { UPSCALE_WORKFLOWS } from "../../shared/upscale.mjs";
 import { clearHandoff, peekHandoff } from "../handoff";
-import { sizeFromPrompt, useImageSize } from "../imageSizes";
+import { sizeFromPrompt, useImageSize, type ImageSize } from "../imageSizes";
 import { ItemTools, useVersionDialog } from "../sections/MediaSections";
 import LoraPicker, { loraFields } from "../components/LoraPicker";
 import { makePrompt, startItems, stamp, withUpscale, type MakeItem, type SceneLora, type UpscaleHow } from "../sections/mediaJobs";
@@ -177,7 +178,7 @@ function Library({ tab, project, view, jobTick, notify, onReset }: { tab: Tab; p
       <span className="hint">프로젝트와 상관없이 만든 그림입니다. 마음에 드는 그림은 나중에 프로젝트의 장면 그림으로 보낼 수 있습니다.</span>
       <div style={{ height: 14 }} />
       {tab === "make" ? (
-        <Maker initial={draft?.prompt} props={props} loras={loras} upscale={upscale} size={imageSize.size} count={count} options={options} />
+        <Maker initial={draft?.prompt} props={props} loras={loras} upscale={upscale} size={imageSize.size} count={count} options={options} style={{ sizeValue: imageSize.value, setSizeValue: imageSize.setValue, setLoras, setUpscale, setCount }} />
       ) : tab === "sheet" ? (
         <ImageSheet props={props} images={images} favorites={favorites} order={order} onOrder={setOrder} />
       ) : tab === "vary" ? (
@@ -241,7 +242,17 @@ const savedMix = (): string[] => {
 };
 
 /** Description, size and count: starts that many jobs (each picks its own seed). With saved random prompts: one picture of each of them. */
-function Maker({ initial, props, loras, upscale, size, count, options }: { initial?: string; props: SectionProps; loras: SceneLora[]; upscale: UpscaleHow | null; size: [number, number]; count: string; options: ReactNode }) {
+/** The settings of the screen that a style puts back (they live in the page; the model choice and the template live in Maker). */
+interface StyleHandles {
+  sizeValue: ImageSize;
+  setSizeValue: (size: ImageSize) => void;
+  setLoras: (loras: SceneLora[]) => void;
+  setUpscale: (upscale: UpscaleHow | null) => void;
+  setCount: (count: string) => void;
+}
+const TEMPLATE_KEY = "imageWildcardTemplate";
+
+function Maker({ initial, props, loras, upscale, size, count, options, style }: { initial?: string; props: SectionProps; loras: SceneLora[]; upscale: UpscaleHow | null; size: [number, number]; count: string; options: ReactNode; style: StyleHandles }) {
   const { project, view, jobs, notify, onJobsChanged } = props;
   const [prompt, setPrompt] = useState(initial ?? "");
   const [randomOpen, setRandomOpen] = useState(false);
@@ -267,7 +278,31 @@ function Maker({ initial, props, loras, upscale, size, count, options }: { initi
       // Only remembered when the browser lets it.
     }
   };
-  const model = useModelChoice("t2i");
+  const model = useModelChoice("t2i", undefined, { notify, apply: applyStyleRest });
+  // The wildcard template of the random pop-up (also part of a style).
+  const [template, setTemplateState] = useState(() => {
+    try {
+      return localStorage.getItem(TEMPLATE_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const setTemplate = (next: string) => {
+    setTemplateState(next);
+    try {
+      localStorage.setItem(TEMPLATE_KEY, next);
+    } catch {
+      // Only remembered when the browser lets it.
+    }
+  };
+  // What a style sets besides the model and its "고급" values (the model picker does those); a style made from a picture has only some of them.
+  function applyStyleRest(saved: StyleSettings) {
+    if (saved.size) style.setSizeValue(saved.size);
+    if (saved.loras) style.setLoras(saved.loras);
+    if (saved.upscale !== undefined) style.setUpscale(saved.upscale);
+    if (saved.count !== undefined) style.setCount(saved.count);
+    if (saved.template !== undefined) setTemplate(saved.template);
+  }
   const [drafting, setDrafting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -382,6 +417,9 @@ function Maker({ initial, props, loras, upscale, size, count, options }: { initi
           props={props}
           count={count}
           base={prompt}
+          template={template}
+          onTemplate={setTemplate}
+          seed={model.seed}
           onSave={(prompts) => {
             setMix(prompts);
             setRandomOpen(false);

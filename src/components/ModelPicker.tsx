@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { changedSampling, IMAGE_MODELS, modelsFor, SAMPLING_FIELDS } from "../../shared/imageModels.mjs";
 import { api } from "../api";
 import { ascending } from "../sortOptions";
+import StylePick, { type StyleSettings } from "./StyleBar";
 
 export type Kind = "t2i" | "i2i" | "r2i";
 type Values = Record<string, number | string>;
@@ -20,6 +21,10 @@ export interface ModelChoice {
   sampling: Values;
   /** The seed of the first picture; the next ones add 1 (null: every picture draws its own). */
   seed: number | null;
+  /** Everything set in "고급" for this model (also the seed), as kept in a style. */
+  values: Values;
+  /** Picks a model and its "고급" values from outside (a style); false when this tab has no such model. */
+  choose: (id: string, values: Values) => boolean;
   /** The element to show: the model list and its "고급" button. */
   picker: React.ReactNode;
 }
@@ -41,7 +46,7 @@ const write = (state: ReturnType<typeof read>) => {
 };
 
 /** The model list of one tab ("모델 [목록] [고급]") and what it chose; the choice is remembered per tab and model. */
-export function useModelChoice(kind: Kind, accept?: (model: { tool: string; input?: unknown }) => boolean): ModelChoice {
+export function useModelChoice(kind: Kind, accept?: (model: { tool: string; input?: unknown }) => boolean, style?: { notify: (text: string) => void; apply?: (settings: StyleSettings) => void }): ModelChoice {
   const listed = modelsFor(kind) as typeof IMAGE_MODELS;
   const models = (accept ? listed.filter(accept) : listed) as typeof IMAGE_MODELS;
   const [state, setState] = useState(read);
@@ -55,6 +60,12 @@ export function useModelChoice(kind: Kind, accept?: (model: { tool: string; inpu
   };
   const sampling = changedSampling(model, values) as Values;
   const seed = values.seed === undefined || values.seed === "" ? null : Number(values.seed);
+
+  const choose = (id: string, next: Values) => {
+    if (!models.some((item) => item.id === id)) return false;
+    save({ ...state, model: { ...state.model, [kind]: id }, values: { ...state.values, [id]: next } });
+    return true;
+  };
 
   const picker = (
     <div className="field" style={{ marginTop: 14 }}>
@@ -70,11 +81,22 @@ export function useModelChoice(kind: Kind, accept?: (model: { tool: string; inpu
         <button className="btn" type="button" onClick={() => setOpen(true)} title="스텝, CFG, 샘플러, 스케줄러, 시드">
           <SlidersHorizontal size={15} /> 고급{Object.keys(sampling).length > 0 || seed !== null ? " ●" : ""}
         </button>
+        {style && (
+          <StylePick
+            kind={kind}
+            notify={style.notify}
+            onApply={(settings) => {
+              const found = choose(settings.model, settings.values);
+              style.apply?.(settings);
+              if (!found) return `스타일의 모델(${settings.model})을 이 화면에서 쓸 수 없어 모델과 고급 값은 그대로 두고 나머지만 적용했습니다.`;
+            }}
+          />
+        )}
       </div>
       {open && <AdvancedDialog model={model} values={values} onChange={(next) => save({ ...state, values: { ...state.values, [model.id]: next } })} onClose={() => setOpen(false)} />}
     </div>
   );
-  return { id: model.id, label: model.label, tool: model.tool, inputs: (model as { input?: Record<string, string> }).input ?? {}, maxPictures: (model as { maxPictures?: number }).maxPictures ?? 10, naming: (model as { naming?: "tokens" | "plain" | "picture" }).naming ?? "tokens", sampling, seed, picker };
+  return { id: model.id, label: model.label, tool: model.tool, inputs: (model as { input?: Record<string, string> }).input ?? {}, maxPictures: (model as { maxPictures?: number }).maxPictures ?? 10, naming: (model as { naming?: "tokens" | "plain" | "picture" }).naming ?? "tokens", sampling, seed, values, choose, picker };
 }
 
 function AdvancedDialog({ model, values, onChange, onClose }: { model: (typeof IMAGE_MODELS)[number]; values: Values; onChange: (values: Values) => void; onClose: () => void }) {

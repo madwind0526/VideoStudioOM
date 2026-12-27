@@ -1,7 +1,8 @@
-import { BookmarkPlus, Maximize2, RefreshCw, Send, Star, Trash2 } from "lucide-react";
+import { BookmarkPlus, Palette, Maximize2, RefreshCw, Send, Star, Trash2 } from "lucide-react";
 import UpscaleHost from "../components/UpscaleHost";
 import { useCallback, useEffect, useState } from "react";
 import SyncDialog from "../components/SyncDialog";
+import StyleDialog from "../components/StyleDialog";
 import { api, ApiError } from "../api";
 import ItemToolbar, { compareItems, DEFAULT_ITEM_SORT, type ItemSort } from "../components/itemSort";
 import { useFavorites } from "../components/LibraryBrowser";
@@ -85,6 +86,8 @@ export default function DatabasePage({ src, notify, onSend, jobTick = 0 }: { src
   const [group, setGroup] = useState(IMAGE_GROUPS[0].id);
   const [sliding, setSliding] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  // The settings found in a picture (PNG graph or the text kept with it), as the record a style is made from.
+  const [styling, setStyling] = useState<Record<string, unknown> | null>(null);
   // The picture (or clip) is copied into the image library first; the enlarge pop-up works on that copy.
   const [enlarging, setEnlarging] = useState<{ path: string; kind: "image" | "video" } | null>(null);
   const favorites = useFavorites(IMAGE_LIBRARY);
@@ -139,6 +142,13 @@ export default function DatabasePage({ src, notify, onSend, jobTick = 0 }: { src
         setEnlarging({ path, kind: meta.file === "video" ? "video" : "image" });
       })
       .catch((e) => notify(e instanceof ApiError ? e.message : "가져오지 못했습니다."));
+  const styleFrom = (item: DbItem) =>
+    api<{ model: string; values: Record<string, number | string>; loras: { name: string; strength: number }[] }>("GET", `/api/database/${src}/style?rel=${encodeURIComponent(item.rel)}`)
+      .then(({ model: modelId, values, loras }) => {
+        const { seed, ...sampling } = values;
+        setStyling({ kind: "image", prompt: item.prompt, imageModel: modelId, sampling, ...(typeof seed === "number" ? { seed } : {}), ...(loras.length ? { loras } : {}) });
+      })
+      .catch((e) => notify(e instanceof ApiError ? e.message : "그림의 설정을 읽지 못했습니다."));
   const sendTitle = video ? "영상 clip의 T2V로 보내기 (프롬프트)" : "이미지 메뉴로 보내기 (프롬프트)";
 
   return (
@@ -206,36 +216,47 @@ export default function DatabasePage({ src, notify, onSend, jobTick = 0 }: { src
           onClose={() => setSliding(false)}
         />
       )}
+      {open && styling && <StyleDialog record={styling} thumb={fileUrl(src, open, "thumb")} notify={notify} onClose={() => setStyling(null)} />}
       {open && (
         <PromptViewer
           title={open.title}
           src={fileUrl(src, open)}
           video={meta.file === "video"}
           text={open.prompt || "(프롬프트 기록이 없습니다.)"}
-          onClose={() => setOpen(null)}
+          onClose={() => {
+            setOpen(null);
+            setStyling(null);
+          }}
           actions={
-            open.prompt ? (
-              <>
-                <select aria-label="담을 분류" value={group} onChange={(event) => setGroup(event.target.value)}>
-                  {ascending(groups, (item) => item.label).map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="btn"
-                  type="button"
-                  onClick={() =>
-                    api<{ added: number }>("POST", "/api/prompt-library", { group, title: open.title.slice(0, 40), text: open.prompt })
-                      .then((result) => notify(result.added ? "프롬프트 라이브러리에 담았습니다." : "이미 라이브러리에 있는 프롬프트입니다."))
-                      .catch((e) => notify(e instanceof ApiError ? e.message : "담지 못했습니다."))
-                  }
-                >
-                  <BookmarkPlus size={15} /> 프롬프트 라이브러리에 담기
+            <>
+              {open.prompt && (
+                <>
+                  <select aria-label="담을 분류" value={group} onChange={(event) => setGroup(event.target.value)}>
+                    {ascending(groups, (item) => item.label).map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() =>
+                      api<{ added: number }>("POST", "/api/prompt-library", { group, title: open.title.slice(0, 40), text: open.prompt })
+                        .then((result) => notify(result.added ? "프롬프트 라이브러리에 담았습니다." : "이미 라이브러리에 있는 프롬프트입니다."))
+                        .catch((e) => notify(e instanceof ApiError ? e.message : "담지 못했습니다."))
+                    }
+                  >
+                    <BookmarkPlus size={15} /> 프롬프트 라이브러리에 담기
+                  </button>
+                </>
+              )}
+              {!video && (
+                <button className="btn" type="button" title="이 그림에서 읽을 수 있는 모델, 고급 값, 시드, LoRA를 스타일로 저장합니다. 그림에 없는 값은 비워 둡니다." onClick={() => void styleFrom(open)}>
+                  <Palette size={15} /> 스타일 추가하기
                 </button>
-              </>
-            ) : undefined
+              )}
+            </>
           }
         >
           {(open.model || open.date) && <p className="muted" style={{ margin: "8px 0" }}>{[open.date, open.model].filter(Boolean).join(" · ")}</p>}

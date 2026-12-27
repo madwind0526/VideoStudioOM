@@ -16,7 +16,7 @@ export default function ImageVary({ props, images, loras, upscale, size, count, 
   const source = sources[0] ?? "";
   const [description, setDescription] = useState("");
   const [base, setBase] = useState("");
-  const model = useModelChoice("t2i");
+  const model = useModelChoice("t2i", undefined, { notify });
   const [request, setRequest] = useState("");
   const [revised, setRevised] = useState("");
   const [working, setWorking] = useState<"" | "analyze" | "vary" | "make">("");

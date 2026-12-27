@@ -19,7 +19,7 @@ export const POOL_CATEGORIES = [
   { id: "prop", label: "소품" },
 ];
 const MAX_CATEGORIES = 30;
-const MAX_PHRASES = 500;
+const MAX_PHRASES = 3000;
 const MAX_LENGTH = 1000;
 
 /** Used while the user has no data/image-pools.json; a saved file replaces it whole. */

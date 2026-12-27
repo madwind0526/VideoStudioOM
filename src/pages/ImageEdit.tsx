@@ -12,7 +12,7 @@ import type { SectionProps } from "../sections/types";
 /** Several pictures and a sentence that points at them ("그림1의 사람이 그림2의 옷을 입고 그림3의 포즈를 취한다"): Qwen Image Edit. */
 export default function ImageEdit({ initial, props, images, loras, upscale, count, options, favorites, order, onOrder }: { initial?: { prompt: string; image?: string }; props: SectionProps; images: MediaFile[]; loras: SceneLora[]; upscale: UpscaleHow | null; count: string; options: ReactNode; favorites: Favorites; order: SortOrder; onOrder: (order: SortOrder) => void }) {
   const { project, jobs, notify, onJobsChanged } = props;
-  const model = useModelChoice("i2i");
+  const model = useModelChoice("i2i", undefined, { notify });
   const [sources, setSources] = useState<string[]>(initial?.image ? [initial.image] : []);
   const [request, setRequest] = useState(initial?.prompt ?? "");
   const [english, setEnglish] = useState("");
