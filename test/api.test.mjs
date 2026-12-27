@@ -144,6 +144,15 @@ test("a picture is put at a fixed name, cut to the size without stretching, and 
       // refused: a name outside assets/images, a size outside the limits
       assert.equal((await call("POST", `/api/projects/${id}/import`, { from: red, as: "assets/images/../x.png", fit: [96, 128] })).status, 400);
       assert.equal((await call("POST", `/api/projects/${id}/import`, { from: red, as: "assets/images/2-1.png", fit: [8, 8] })).status, 400);
+      // without a size (a character sheet made elsewhere) the whole picture is kept as it is; a side over 2048 is made smaller
+      const sheet = path.join(dir, "sheet.png");
+      const huge = path.join(dir, "huge.png");
+      execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:s=300x150", "-frames:v", "1", sheet]);
+      execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:s=4096x1024", "-frames:v", "1", huge]);
+      assert.equal((await call("POST", `/api/projects/${id}/import`, { from: sheet, as: "assets/images/sheet-c1.png" })).status, 200);
+      assert.equal(size(path.join(root, body.project.id, "assets", "images", "sheet-c1.png")), "300,150");
+      assert.equal((await call("POST", `/api/projects/${id}/import`, { from: huge, as: "assets/images/sheet-c2.png" })).status, 200);
+      assert.equal(size(path.join(root, body.project.id, "assets", "images", "sheet-c2.png")), "2048,512");
     } finally {
       await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }

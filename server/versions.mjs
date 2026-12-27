@@ -58,6 +58,36 @@ export function createVersionStore({ projectDir, mutex, readAssets, updateAssets
     if (entry.log.length > LOG_LIMIT) entry.log.splice(0, entry.log.length - LOG_LIMIT);
   };
 
+  /** Makes `chosen` the file at `main` (the shown one goes to assets/versions); `entry` is changed, the caller saves it. */
+  async function swapIn(dir, entry, main, chosen) {
+    const current = entry.versions.find((item) => item.id === entry.selected);
+    if (current === chosen) return;
+    const ext = path.extname(main);
+    const archive = `assets/versions/${path.basename(main, ext)}-${current.id}-${Date.now().toString(36)}${ext}`;
+    await mkdir(path.join(dir, "assets", "versions"), { recursive: true });
+    const [mainPath, archivePath, chosenPath] = await Promise.all([main, archive, chosen.file].map((rel_) => resolveInside(dir, rel_)));
+    await rename(mainPath, archivePath);
+    await rename(chosenPath, mainPath);
+    // The saved motion (<clip>.latent and .latent-lo, see h3_reference_video) belongs to the clip file: it moves with it, or the clip after this one
+    // would find nothing next to the file it continues from and quietly fall back to the single last picture.
+    for (const suffix of SIDECARS) {
+      await moveIfThere(withoutExt(mainPath) + suffix, withoutExt(archivePath) + suffix);
+      await moveIfThere(withoutExt(chosenPath) + suffix, withoutExt(mainPath) + suffix);
+    }
+    await updateAssets(dir, (records) => {
+      delete records[chosen.file];
+      if (current.record) records[archive] = current.record;
+      if (chosen.record) records[main] = chosen.record;
+      else delete records[main];
+    });
+    current.file = archive;
+    chosen.file = main;
+    entry.selected = chosen.id;
+    // The prompt box shows the chosen version's own prompt again.
+    entry.draft = null;
+    note(entry, { type: "selected", version: chosen.id });
+  }
+
   return {
     async versionsOf(id, rel) {
       checkAssetPath(rel);
@@ -82,7 +112,7 @@ export function createVersionStore({ projectDir, mutex, readAssets, updateAssets
       });
     },
 
-    /** Called when a job made a new file for `rel`: it becomes another version, the shown file stays as it is. */
+    /** Called when a job made a new file for `rel`: it becomes another version and is the shown one (the file before it is kept as a version). */
     async addVersion(id, rel, { file, record }) {
       checkAssetPath(rel);
       checkAssetPath(file);
@@ -92,8 +122,11 @@ export function createVersionStore({ projectDir, mutex, readAssets, updateAssets
         const all = await readVersions(dir);
         const entry = await withBase(dir, all, main);
         const next = `v${Math.max(...entry.versions.map((item) => Number(item.id.slice(1)))) + 1}`;
-        entry.versions.push({ id: next, file: keyOf(file), record: record ?? null, createdAt: Date.now() });
+        const made = { id: next, file: keyOf(file), record: record ?? null, createdAt: Date.now() };
+        entry.versions.push(made);
         note(entry, { type: "remade", version: next, prompt: record?.prompt, ...(record?.lyrics ? { lyrics: record.lyrics } : {}) });
+        // The newest one is the shown one; the older ones stay as versions to go back to.
+        await swapIn(dir, entry, main, made);
         await save(manifest, all);
         return entry;
       });
@@ -171,32 +204,7 @@ export function createVersionStore({ projectDir, mutex, readAssets, updateAssets
         const entry = all[main];
         const chosen = entry?.versions.find((item) => item.id === versionId);
         if (!chosen) throw new HttpError(404, "그 버전을 찾을 수 없습니다.");
-        const current = entry.versions.find((item) => item.id === entry.selected);
-        if (current === chosen) return entry;
-        const ext = path.extname(main);
-        const archive = `assets/versions/${path.basename(main, ext)}-${current.id}-${Date.now().toString(36)}${ext}`;
-        await mkdir(path.join(dir, "assets", "versions"), { recursive: true });
-        const [mainPath, archivePath, chosenPath] = await Promise.all([main, archive, chosen.file].map((rel_) => resolveInside(dir, rel_)));
-        await rename(mainPath, archivePath);
-        await rename(chosenPath, mainPath);
-        // The saved motion (<clip>.latent and .latent-lo, see h3_reference_video) belongs to the clip file: it moves with it, or the clip after this one
-        // would find nothing next to the file it continues from and quietly fall back to the single last picture.
-        for (const suffix of SIDECARS) {
-          await moveIfThere(withoutExt(mainPath) + suffix, withoutExt(archivePath) + suffix);
-          await moveIfThere(withoutExt(chosenPath) + suffix, withoutExt(mainPath) + suffix);
-        }
-        await updateAssets(dir, (records) => {
-          delete records[chosen.file];
-          if (current.record) records[archive] = current.record;
-          if (chosen.record) records[main] = chosen.record;
-          else delete records[main];
-        });
-        current.file = archive;
-        chosen.file = main;
-        entry.selected = chosen.id;
-        // The prompt box shows the chosen version's own prompt again.
-        entry.draft = null;
-        note(entry, { type: "selected", version: chosen.id });
+        await swapIn(dir, entry, main, chosen);
         await save(manifest, all);
         return entry;
       });

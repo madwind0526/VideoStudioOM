@@ -317,7 +317,7 @@ test("work left over from a stopped server is offered for resume", async () => {
   }
 });
 
-test("API: a job made for `candidateOf` becomes another version of that file, the shown file stays", async () => {
+test("API: a job made for `candidateOf` becomes another version of that file and is the shown one", async () => {
   const f = await fixture();
   const projectsRoot = path.join(f.base, "projects");
   const { port, token, stop } = await startServer({ port: 0, dataDir: f.dataDir, projectsRoot, runTool: fakeRun });
@@ -336,13 +336,14 @@ test("API: a job made for `candidateOf` becomes another version of that file, th
       await sleep(50);
     }
     const { entry } = (await call("GET", "/api/projects/demo/versions?path=assets%2Fimages%2Fa.png")).body;
-    assert.deepEqual(entry.versions.map((item) => [item.id, item.file]), [["v1", "assets/images/a.png"], ["v2", "assets/versions/a-2.png"]]);
+    assert.deepEqual(entry.versions.map((item) => item.id), ["v1", "v2"]);
     assert.equal(entry.versions[1].record.prompt, "second prompt");
-    assert.equal(await readFile(path.join(f.project, "assets", "images", "a.png"), "utf8"), "first");
-
-    const chosen = await call("POST", "/api/projects/demo/versions", { path: "assets/images/a.png", select: "v2" });
-    assert.equal(chosen.body.entry.selected, "v2");
+    assert.equal(entry.selected, "v2");
     assert.equal(await readFile(path.join(f.project, "assets", "images", "a.png"), "utf8"), "ok");
+
+    const back = await call("POST", "/api/projects/demo/versions", { path: "assets/images/a.png", select: "v1" });
+    assert.equal(back.body.entry.selected, "v1");
+    assert.equal(await readFile(path.join(f.project, "assets", "images", "a.png"), "utf8"), "first");
   } finally {
     await stop();
     await f.cleanup();

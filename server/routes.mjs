@@ -229,12 +229,13 @@ export async function handleApi(req, res, url, { settings, projects, events, job
 
   /**
    * Puts a picture from anywhere on this PC at a fixed place of the project (`as`, e.g. assets/images/1-1.png) as a PNG, cut to
-   * `fit` ([width, height]) without stretching. A picture already there is not lost: the new one becomes its next version and is chosen.
+   * `fit` ([width, height]) without stretching. Without `fit` (a character sheet) the whole picture is kept, only a side over 2048 is made smaller.
+   * A picture already there is not lost: the new one becomes its next version and is chosen.
    */
   async function importPicture(id, { from, as, fit }) {
     if (typeof as !== "string" || !/^assets\/images\/[\p{L}\p{N}._-]+\.png$/u.test(as)) throw new HttpError(400, "그림은 assets/images 아래의 .png 이름으로만 가져올 수 있습니다.");
     if (typeof from !== "string" || !path.isAbsolute(from) || ![".png", ".jpg", ".jpeg", ".webp"].includes(path.extname(from).toLowerCase())) throw new HttpError(400, "png, jpg, webp 그림의 전체 경로가 필요합니다.");
-    if (!Array.isArray(fit) || fit.length !== 2 || !fit.every((n) => Number.isInteger(n) && n >= 64 && n <= 4096)) throw new HttpError(400, "fit은 [가로, 세로] 크기여야 합니다.");
+    if (fit !== undefined && (!Array.isArray(fit) || fit.length !== 2 || !fit.every((n) => Number.isInteger(n) && n >= 64 && n <= 4096))) throw new HttpError(400, "fit은 [가로, 세로] 크기여야 합니다.");
     const info = await stat(from).catch(() => null);
     if (!info?.isFile()) throw new HttpError(404, "파일을 찾을 수 없습니다.");
     if (info.size > 30_000_000) throw new HttpError(413, "이미지가 너무 큽니다(30MB 이하).");
@@ -243,9 +244,8 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     const rel = exists ? `assets/versions/${path.basename(as, ".png")}-${Date.now().toString(36)}.png` : as;
     const target = await resolveInside(dir, rel);
     await mkdir(path.dirname(target), { recursive: true });
-    const [width, height] = fit;
     const ffmpegPath = (await settings.get()).connections.ffmpegPath;
-    await runCapture(ffmpegFor(ffmpegPath), ["-hide_banner", "-loglevel", "error", "-y", "-i", from, "-frames:v", "1", "-vf", `scale=${width}:${height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${width}:${height}`, target]);
+    await runCapture(ffmpegFor(ffmpegPath), ["-hide_banner", "-loglevel", "error", "-y", "-i", from, "-frames:v", "1", "-vf", fit ? `scale=${fit[0]}:${fit[1]}:force_original_aspect_ratio=increase:flags=lanczos,crop=${fit[0]}:${fit[1]}` : "scale='min(2048,iw)':'min(2048,ih)':force_original_aspect_ratio=decrease:flags=lanczos", target]);
     const record = { kind: "image", prompt: "", imported: path.basename(from) };
     if (!exists) await projects.setAssetRecord(id, as, record);
     else {

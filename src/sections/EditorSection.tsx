@@ -2,6 +2,7 @@ import { ArrowLeftRight, Camera, Link2, Link2Off, Magnet, Redo2, ChevronLeft, Ch
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { clipPathOf, clipStatus, defaultMode, firstImagePath, isLipSync, lastImagePath, modeOf, needsFirstPicture, pictureMoves, projectOpts, songRange, usesSong } from "../../shared/scenes.mjs";
 import { api, mediaUrl, posterUrl, type MediaFile } from "../api";
+import PosterImg from "../components/PosterImg";
 import { useBubble } from "../components/Bubble";
 import Lightbox from "../components/Lightbox";
 import VideoPlayer from "../components/VideoPlayer";
@@ -892,7 +893,7 @@ export default function EditorSection(props: SectionProps) {
       );
     });
   const head = (item: Clip) => `${item.scene.id} ${item.seconds.toFixed(1).replace(/[.]0$/, "")}s${item.trimmed ? " ✂" : ""}${item.missing > 0 ? " ⟳" : ""}`;
-  const strip = (path: string) => ({ backgroundImage: `url(${posterUrl(project.id, path)})` });
+  const strip = (path: string, version?: number) => ({ backgroundImage: `url(${posterUrl(project.id, path, version)})` });
 
   const videoBody = (item: Clip) => {
     const pct = clipPercent(item);
@@ -900,7 +901,7 @@ export default function EditorSection(props: SectionProps) {
       <>
         {item.file ? (
           <>
-            <span className="ed-film" style={{ ...strip(item.file.path), backgroundPosition: `${-item.trimStart * px}px center`, width: `${Math.min(item.seconds, item.full - item.trimStart) * px}px` }} />
+            <span className="ed-film" style={{ ...strip(item.file.path, item.file.mtimeMs), backgroundPosition: `${-item.trimStart * px}px center`, width: `${Math.min(item.seconds, item.full - item.trimStart) * px}px` }} />
             {item.missing > 0 && (
               <span className="ed-empty-tail" style={{ left: `${(item.seconds - item.missing) * px}px` }} title="영상에 없는 부분입니다. 영상을 다시 만들어야 채워집니다.">
                 다시 만들기 필요
@@ -963,7 +964,7 @@ export default function EditorSection(props: SectionProps) {
                         title={item.kind === "slot" ? `${item.path.replace("assets/images/", "")}: 눌러서 보기·새로 만들기·파일에서 읽기${item.shared ? " (앞뒤 클립이 함께 쓰는 이미지)" : ""}` : item.path}
                         onClick={() => (item.kind === "slot" ? setViewing(item.path) : setLookAt({ kind: item.kind === "video" ? "video" : "image", path: item.path }))}
                       >
-                        {item.kind === "video" ? <img src={posterUrl(project.id, item.path)} alt={item.label} loading="lazy" /> : file ? <img src={mediaUrl(project.id, item.path, file.mtimeMs)} alt={item.label} loading="lazy" /> : <span className="ed-empty">{making ? "만드는 중" : "없음"}</span>}
+                        {item.kind === "video" ? <PosterImg projectId={project.id} path={item.path} alt={item.label} /> : file ? <img src={mediaUrl(project.id, item.path, file.mtimeMs)} alt={item.label} loading="lazy" /> : <span className="ed-empty">{making ? "만드는 중" : "없음"}</span>}
                       </button>
                     )}
                     {(item.kind === "ref" || item.kind === "video" || (item.kind === "slot" && file)) && (

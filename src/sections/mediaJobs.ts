@@ -96,6 +96,8 @@ export interface Recipe {
   refVideo?: string;
   /** R2V with a reference video: a character swap (the prompt is the swap prompt and is not rewritten by the LLM). */
   swap?: boolean;
+  /** A swap made in two steps: the first step swaps in these pictures (a photo of the person) with this prompt; the second step puts the sheet on that result. */
+  twoStep?: { refs: string[]; prompt: string };
   /** How this clip really continued the one before (saved by the tool): "motion", "motion (first clip)" or "frame (...)" with the reason. */
   continueMode?: string;
   /** The next clip starts from the last frames of this one (the prompt must not end on a settled pose). */
@@ -139,6 +141,8 @@ export interface VideoMethod {
   /** Tiled only: the steps of the small first stage (6) and of the last stage in tiles (1). */
   tiledSteps?: number;
   finalSteps?: number;
+  /** Tiled only: one shared attention budget for every head ("Off", the default) or a budget per head from the node's calibration. */
+  headBudgets?: "Off" | "Calibrated";
   seed?: number;
   /** Tiled only: the size and the overlap of the tiles of the last step. */
   tile?: { width?: number; height?: number; overlapX?: number; overlapY?: number };
@@ -202,6 +206,7 @@ export function makeItem(settings: Settings, recipe: Recipe, output: string): Ma
   if (!tiled && method.steps) inputs.steps = method.steps;
   if (tiled && method.tiledSteps) inputs.steps = method.tiledSteps;
   if (tiled && method.finalSteps) inputs.final_steps = method.finalSteps;
+  if (tiled && method.headBudgets) inputs.head_budgets = method.headBudgets;
   if (method.seed !== undefined) inputs.seed = method.seed;
   if (tiled && method.tile && Object.keys(method.tile).length > 0) inputs.tile = method.tile;
   const loras = (method.loras ?? []).filter((lora) => lora.name.trim());
@@ -307,6 +312,7 @@ function buildItem(settings: Settings, recipe: Recipe, output: string): MakeItem
     // Motion continuation (settings): the clip saves its latent and, after another clip, pins that clip's last frames.
     if (settings.video.continueMode === "motion") inputs.continue_mode = "motion";
     if (recipe.refVideo) inputs.reference_video_path = recipe.refVideo;
+    if (recipe.refVideo && recipe.twoStep) inputs.step1 = { reference_image_paths: recipe.twoStep.refs, prompt: recipe.twoStep.prompt };
     if (recipe.refVideo && recipe.refVideoRange) inputs.reference_video_range = recipe.refVideoRange;
     if (recipe.refVideo && recipe.refVideoRange && recipe.refVideoKeep) inputs.reference_video_keep_path = recipe.refVideoKeep;
     if (recipe.audio) {

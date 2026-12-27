@@ -1,11 +1,11 @@
 // The prompt of a character swap: <Video 1> is the master video and its person is replaced by the person of the reference pictures.
 // `pictures` are the reference pictures in the order they are given to the model: [{ role, name? }] (role: identity, clothing,
-// background, prop, pose, style, anchor). The prompt names pictures, never the clothes or the looks in words: the picture is the
+// background, prop, pose, style, anchor; `drawn`: the picture is an anime or illustration, the person keeps that look). The prompt names pictures, never the clothes or the looks in words: the picture is the
 // truth, so another picture needs no other text.
 
 const named = (picture, fallback) => (picture.name ? `${fallback} "${picture.name}"` : fallback);
 
-/** @param {{ pictures?: { role: string; name?: string; who?: string }[] }} options */
+/** @param {{ pictures?: { role: string; name?: string; who?: string; drawn?: boolean }[] }} options */
 export function swapPrompt({ pictures = [] }) {
   const at = (role) => pictures.map((picture, index) => ({ ...picture, tag: `<Picture ${index + 1}>` })).filter((picture) => picture.role === role);
   // Several identity pictures of one character (a sheet and a photo) are views of the same person; another character is a second person.
@@ -26,6 +26,8 @@ export function swapPrompt({ pictures = [] }) {
       ? `From ${person.tag} take the person (the body and the overall look); the face and the outfit of the new person are the face and the outfit shown in ${detail}. Take ONLY the face and the outfit from ${detail}: its background, framing, shot size, pose and camera are NOT used.`
       : `From ${person.tag} take ONLY the person (face, hairstyle, body and the clothes).`);
     lines.push(`The background, the framing, the shot size, the pose and the camera of the pictures are NOT used; the person is as far from the camera and as large in the frame as the person in <Video 1>.`);
+    // Only when the character sheet is a drawing: the person keeps the drawn look, the rest of the video stays a photograph.
+    if (person.drawn) lines.push(`The new person keeps the drawn anime look of ${person.tag} (line art and flat colours). Only the person is drawn that way; the background and everything else in <Video 1> stay a live-action photograph. The hair colour, the hairstyle and the clothes of the new person are exactly those of ${person.tag}; nothing of the hair or the clothes of the person in <Video 1> remains.`);
   }
   const clothes = at("clothing");
   // The clothes come from a picture: its own clothing picture, else the picture that adds the face and the outfit, else the picture of the person.

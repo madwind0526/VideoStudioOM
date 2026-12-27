@@ -511,7 +511,7 @@ const REF_SAMPLERS = { turbo: ["euler", 8], official: ["res_multistep", 20], den
  * H3 reference to video: up to 9 reference pictures, a reference video (edit or restyle a clip) and reference audio.
  * Reference nodes use ids from 40 up so they never collide with the fixed ids below. The result is node "15".
  */
-export function h3RefGraph({ prompt, width = 736, height = 416, seconds = 5, steps, seed, model = "turbo", twoStage = false, images = [], video, audio, useVideoAudio = false, first, last, firstFull, lastFull, guideAudio, motion, saveLatent, tiled = false, tile = {}, finalSteps = 1, loras = [] }) {
+export function h3RefGraph({ prompt, width = 736, height = 416, seconds = 5, steps, seed, model = "turbo", twoStage = false, images = [], video, audio, useVideoAudio = false, first, last, firstFull, lastFull, guideAudio, motion, saveLatent, tiled = false, tile = {}, finalSteps = 1, headBudgets = "Off", loras = [] }) {
   const frames = h3Frames(seconds);
   const [sampler, defaultSteps] = REF_SAMPLERS[model];
   const cond = { clip: ["2", 0], vae: ["3", 0], audio_vae: ["4", 0], prompt: h3Prompt(prompt), width, height, length: frames, ref_image_size: "match" };
@@ -596,7 +596,7 @@ export function h3RefGraph({ prompt, width = 736, height = 416, seconds = 5, ste
         81: { class_type: "ManualSigmas", inputs: { sigmas: stageSigmas(Math.min(12, Math.max(2, Math.round(steps || 6)))) } },
         82: { class_type: "LatentUpscaleModelLoader", inputs: { model_name: H3.tiledUpscaler } },
         83: { class_type: "MiniMaxH3LatentUpscaleWithModel", inputs: { model: ["82", 0], samples: ["11", 1], width: width * 2, height: height * 2 } },
-        84: { class_type: "H3SparseAttentionAdvanced", inputs: { model: ["21", 0], video_budget: 0.15, early_steps: 0, early_kv: 0.5, late_steps: 0, late_kv: 0.35, backend: "Kitchen INT8 64Q x 64KV (Quality)", early_schedule: "Ramp", video_token_order: "1x8x8" } },
+        84: { class_type: "H3SparseAttentionAdvanced", inputs: { model: ["21", 0], video_budget: 0.15, early_steps: 0, early_kv: 0.5, late_steps: 0, late_kv: 0.35, backend: "Kitchen INT8 64Q x 64KV (Quality)", early_schedule: "Ramp", video_token_order: "1x8x8", head_budgets: headBudgets === "Calibrated" ? "Calibrated" : "Off" } },
         85: { class_type: "H3MemoryOptimization", inputs: { model: ["84", 0], fused_qkv: "auto", mlp_memory: "auto", chunk_rows: 4096, preserve_precision: true, precision_mode: "Auto", qkv_streaming_mode: "Auto", embedding_memory_mode: "Auto", kitchen_v_memory_mode: "Standard" } },
         86: { class_type: "LoraLoaderModelOnly", inputs: { model: ["85", 0], lora_name: H3.denoLora, strength_model: 1.0 } },
         87: { class_type: "MiniMaxH3SigmaShift", inputs: { model: chainLoras(wf, ["86", 0], loras, 9300), shift_video: 12, shift_audio: 3 } },

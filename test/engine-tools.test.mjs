@@ -456,6 +456,29 @@ test("H3 reference video: pictures become reference inputs, limits and missing f
   }
 });
 
+test("H3 reference video in two steps: the first result is the reference video of the second, and it is not left behind", async () => {
+  const dir = await tmp();
+  try {
+    const clip = path.join(dir, "served.mp4");
+    ffmpeg("-f", "lavfi", "-i", "testsrc=s=64x48:d=2:r=24", "-pix_fmt", "yuv420p", clip);
+    const photo = path.join(dir, "photo.png");
+    const sheet = path.join(dir, "sheet.png");
+    for (const file of [photo, sheet]) ffmpeg("-f", "lavfi", "-i", "color=c=green:s=64x48", "-frames:v", "1", file);
+    const comfy = await fakeComfy({ nodes: { UNETLoader: loader("unet_name", [H3.refUnets.turbo]) }, outputs: { 15: { video: [{ filename: "r.mp4" }] } }, files: { "r.mp4": await readFile(clip) } });
+    const out = path.join(dir, "assets", "video", "scene.mp4");
+    const result = await run("h3_reference_video", { prompt: "second", reference_image_paths: [sheet], reference_video_path: clip, step1: { reference_image_paths: [photo], prompt: "first" }, width: 64, height: 48, upscale: false, model: "turbo", output_path: out }, comfy);
+    comfy.close();
+    assert.equal(result.ok, true, JSON.stringify(result));
+    // step 1: the photo and the source video; step 2: the sheet and the clip made in step 1 (named after the output)
+    assert.deepEqual(comfy.seen.uploads, ["photo.png", "served.mp4", "sheet.png", "scene.step1.mp4"]);
+    assert.equal((await stat(out)).isFile(), true);
+    await assert.rejects(stat(path.join(dir, "assets", "video", "scene.step1.mp4")));
+    assert.equal((await run("h3_reference_video", { prompt: "x", reference_image_paths: [sheet], step1: { reference_image_paths: [photo], prompt: "y" }, output_path: out }, { url: "http://127.0.0.1:9" })).code, "bad_input");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("motion continuation: the reference graph pins the clip before and cuts the pinned frames off again", () => {
   const graph = h3RefGraph({ prompt: "p", seed: 1, model: "turbo", images: ["a.png"], motion: { video: "prev.mp4", total: 124, latent: "C:/x/prev.safetensors" }, saveLatent: "vsom_latents/c" });
   assert.equal(graph[73].inputs.batch_index, 124 - 39);
@@ -929,4 +952,11 @@ test("motion context frames keep the shape of the clip before: a margin instead 
   // same shape: the plain scale as before
   const plain = h3RefGraph({ prompt: "p", seed: 1, model: "turbo", width: 256, height: 320, motion: { ...motion, aspect: 0.8 } });
   assert.equal(Object.values(plain).some((node) => node.class_type === "ImagePadForOutpaint"), false);
+});
+
+test("the tiled graph sets the per-head attention budget: off by default, calibrated when asked", () => {
+  const budget = (extra) => h3RefGraph({ prompt: "p", seed: 1, images: ["a.png"], twoStage: true, tiled: true, ...extra })[84].inputs.head_budgets;
+  assert.equal(budget({}), "Off");
+  assert.equal(budget({ headBudgets: "Calibrated" }), "Calibrated");
+  assert.equal(budget({ headBudgets: "anything else" }), "Off");
 });

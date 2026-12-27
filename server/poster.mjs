@@ -1,5 +1,5 @@
 // A small JPEG of a video's first scene for the cards, made once with ffmpeg and kept in <dataDir>/poster-cache/ (made again when the
-// video is newer). The cards show this picture instead of loading the video itself.
+// video's time is not the one it was made for). The cards show this picture instead of loading the video itself.
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -16,7 +16,7 @@ const waiting = [];
 export async function posterFile(video, key, { ffmpegPath, dataDir }) {
   const target = path.join(dataDir, "poster-cache", `${createHash("sha1").update(key).digest("hex")}.jpg`);
   const made = await fs.stat(target).catch(() => null);
-  if (!made || made.size === 0 || made.mtimeMs < video.mtimeMs) {
+  if (!made || made.size === 0 || Math.abs(made.mtimeMs - video.mtimeMs) > 1) {
     if (workers >= 3) await new Promise((resolve) => waiting.push(resolve));
     workers += 1;
     try {
@@ -30,6 +30,8 @@ export async function posterFile(video, key, { ffmpegPath, dataDir }) {
       }
       if (!((await fs.stat(part).catch(() => null))?.size > 0)) throw new HttpError(404, "썸네일을 만들지 못했습니다.");
       await fs.rename(part, target);
+      // The picture carries the video's time: another version put on the same path (an older file) makes it again.
+      await fs.utimes(target, new Date(), new Date(video.mtimeMs)).catch(() => undefined);
     } finally {
       workers -= 1;
       waiting.shift()?.();

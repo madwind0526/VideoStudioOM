@@ -36,3 +36,14 @@ test("swap prompt: a second picture of the person only adds the face and the out
 test("swap prompt: says nothing about sitting or standing (the video decides the posture)", () => {
   assert.doesNotMatch(swapPrompt({ pictures: [{ role: "identity" }] }), /sitting|standing|posture of the person/);
 });
+
+test("swap prompt: a drawn (anime) sheet makes only the person drawn; a normal sheet leaves the prompt as it was", () => {
+  const plain = swapPrompt({ pictures: [{ role: "identity", who: "a" }] });
+  const drawn = swapPrompt({ pictures: [{ role: "identity", who: "a", drawn: true }] });
+  assert.doesNotMatch(plain, /anime/);
+  assert.match(drawn, /keeps the drawn anime look of <Picture 1>/);
+  assert.match(drawn, /the background and everything else in <Video 1> stay a live-action photograph/);
+  assert.match(drawn, /hair colour, the hairstyle and the clothes of the new person are exactly those of <Picture 1>/);
+  // nothing else changes: the drawn prompt is the plain one plus those sentences
+  assert.equal(drawn.replace(/ The new person keeps the drawn anime look.*?remains\./, ""), plain);
+});

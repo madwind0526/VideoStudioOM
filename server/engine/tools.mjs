@@ -812,6 +812,22 @@ const HANDLERS = {
   },
 
   async h3_reference_video(inputs, context) {
+    // Two steps (a drawn character sheet on a photographic video): step 1 swaps in `step1.reference_image_paths` (a photo of the person) with
+    // `step1.prompt`; step 2 takes that clip as the reference video and puts the sheet (`reference_image_paths`, `prompt`) on it.
+    if (inputs.step1) {
+      const { step1, ...rest } = inputs;
+      if (!inputs.reference_video_path) throw new ToolError("2단계 방식에는 참조 영상이 필요합니다.", "bad_input");
+      const output = await prepareOutput(inputs);
+      const middle = `${output.slice(0, -path.extname(output).length)}.step1.mp4`;
+      try {
+        // The piece of the reference video is cut in step 1 (and kept there); a clip that continues another one continues in step 2 only.
+        const { first_frame_video_path: continued, ...once } = rest;
+        await HANDLERS.h3_reference_video({ ...once, reference_image_paths: step1.reference_image_paths, prompt: step1.prompt, output_path: middle, final_size: undefined, upscale_scale: undefined, continue_mode: undefined }, context);
+        return await HANDLERS.h3_reference_video({ ...rest, reference_video_path: middle, reference_video_range: undefined, reference_video_keep_path: undefined, first_frame_video_path: continued }, context);
+      } finally {
+        await rm(middle, { force: true });
+      }
+    }
     const images = inputs.reference_image_paths ?? [];
     let video = inputs.reference_video_path;
     const audio = inputs.reference_audio_path;
@@ -900,7 +916,7 @@ const HANDLERS = {
       const graph = applyOverrides(
         h3RefGraph({
           // The pinned frames are cut off again, so the clip is made that much longer to keep the length that was asked for.
-          prompt: inputs.prompt, width: genWidth, height: genHeight, seconds: seconds + (motion ? motion.length / 24 : 0), steps: inputs.steps === undefined ? undefined : Number(inputs.steps), finalSteps: Math.min(4, Math.max(1, Math.round(Number(inputs.final_steps ?? 1)))), seed, model, twoStage, tiled, tile: inputs.tile, loras: await videoLoras(comfy, inputs), motion, saveLatent: wantsMotion ? `vsom_latents/${tag}` : undefined,
+          prompt: inputs.prompt, width: genWidth, height: genHeight, seconds: seconds + (motion ? motion.length / 24 : 0), steps: inputs.steps === undefined ? undefined : Number(inputs.steps), finalSteps: Math.min(4, Math.max(1, Math.round(Number(inputs.final_steps ?? 1)))), headBudgets: inputs.head_budgets === "Calibrated" ? "Calibrated" : "Off", seed, model, twoStage, tiled, tile: inputs.tile, loras: await videoLoras(comfy, inputs), motion, saveLatent: wantsMotion ? `vsom_latents/${tag}` : undefined,
           first: await pinned(first, temps[2]), last: await pinned(last, temps[3]),
           firstFull: twoStage && first ? await comfy.upload(await fitImage(context, first, width, height, temps[6]), path.basename(temps[6])) : null,
           lastFull: twoStage && last ? await comfy.upload(await fitImage(context, last, width, height, temps[7]), path.basename(temps[7])) : null,

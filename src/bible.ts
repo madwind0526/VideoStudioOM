@@ -11,6 +11,15 @@ export interface Character {
   description: string;
   /** Pictures of the real or designed person (assets/images/...): extra references next to the character sheet. */
   photos?: string[];
+  /** The character sheet is an anime or illustration: in a swap clip only the person is drawn that way, the video stays live action. */
+  drawn?: boolean;
+  /**
+   * How a drawn sheet is put on the video: "prompt" (default, one pass with a strong prompt) or "twostep" (the person is swapped for the
+   * photo first, then the sheet's drawing style is put on that result). The two-step way needs `drawnBase`, a picture of the person.
+   */
+  drawnMethod?: "prompt" | "twostep";
+  /** The photographic picture of the person the first step of "twostep" swaps in (one of `photos`; the first one when empty). */
+  drawnBase?: string;
   /** Other clothes for single scenes; the face and hair stay those of the sheet. */
   outfits?: Outfit[];
 }

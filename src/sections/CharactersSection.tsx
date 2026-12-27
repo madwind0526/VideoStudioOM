@@ -2,7 +2,7 @@ import { FolderOpen, ImagePlus, Plus, RotateCcw, Save, Trash2, UserRound, Wand2,
 import { ascending } from "../sortOptions";
 import { useState } from "react";
 import { DIRECTION_PRESETS } from "../../shared/presets.mjs";
-import { ApiError, mediaUrl } from "../api";
+import { api, ApiError, mediaUrl } from "../api";
 import { BIBLE_FILE, emptyBible, sheetPath, type Bible, type Character } from "../bible";
 import FileNavigator from "../components/FileNavigator";
 import ImageChooser from "../components/ImageChooser";
@@ -34,6 +34,8 @@ export default function CharactersSection(props: SectionProps) {
   const [extracting, setExtracting] = useState(false);
   // The character that is getting a picture from this PC (the file browser is open).
   const [importing, setImporting] = useState<number | null>(null);
+  /** The character whose sheet is being read from a file (a sheet made somewhere else). */
+  const [importingSheet, setImportingSheet] = useState<number | null>(null);
   // The character that is choosing a photo among the project's pictures (thumbnails).
   const [choosingFor, setChoosingFor] = useState<number | null>(null);
   const bible = file.data;
@@ -225,6 +227,27 @@ export default function CharactersSection(props: SectionProps) {
                       </button>
                     </div>
                     <textarea rows={3} value={character.description} maxLength={1500} placeholder="나이, 체격, 얼굴, 머리, 한 벌의 옷차림(색과 소재)을 구체적으로 적어 주세요. 이 글이 모든 프롬프트에 그대로 들어갑니다." onChange={(event) => update(index, { description: event.target.value })} />
+                    <label className="check" title="캐릭터 시트가 애니·일러스트일 때 켭니다. 영상 속 인물만 시트의 그림체로 바뀌고, 배경은 실사 그대로입니다.">
+                      <input type="checkbox" checked={Boolean(character.drawn)} onChange={(event) => update(index, { drawn: event.target.checked, drawnMethod: event.target.checked ? "prompt" : undefined, drawnBase: undefined })} /> 시트가 애니·일러스트풍 (인물만 그림체로, 배경은 실사 그대로)
+                    </label>
+                    {character.drawn && (
+                      <div className="row" style={{ gap: 14, flexWrap: "wrap", alignItems: "center", marginLeft: 22 }}>
+                        <label className="check" title="한 번에 만듭니다. 시트의 머리 색, 머리 모양, 옷이 그대로 나오도록 프롬프트에 강하게 적습니다.">
+                          <input type="radio" name={`drawn-method-${character.id}`} checked={character.drawnMethod !== "twostep"} onChange={() => update(index, { drawnMethod: "prompt" })} /> 프롬프트로 강하게 (기본)
+                        </label>
+                        <label className="check" title="1단계: 영상 속 인물을 사진 속 인물로 바꿉니다. 2단계: 그 결과에 시트의 그림체를 입힙니다. 영상을 두 번 만들어 시간이 두 배 걸립니다.">
+                          <input type="radio" name={`drawn-method-${character.id}`} checked={character.drawnMethod === "twostep"} disabled={(character.photos ?? []).length === 0} onChange={() => update(index, { drawnMethod: "twostep" })} /> 2단계 (사진 인물로 바꾼 뒤 그림체 입히기)
+                        </label>
+                        {character.drawnMethod === "twostep" && (character.photos ?? []).length > 1 && (
+                          <select aria-label="1단계에 쓸 사진" value={character.drawnBase ?? character.photos?.[0]} onChange={(event) => update(index, { drawnBase: event.target.value })}>
+                            {(character.photos ?? []).map((photo, n) => (
+                              <option key={photo} value={photo}>사진 {n + 1}</option>
+                            ))}
+                          </select>
+                        )}
+                        {(character.photos ?? []).length === 0 && <span className="hint">2단계는 아래 참고 사진이 있어야 합니다.</span>}
+                      </div>
+                    )}
                     <div className="field wide">
                       <span className="hint">참고 사진 (실제 인물이나 설계한 얼굴 사진: 시트와 함께 영상의 참조로 쓰입니다)</span>
                       <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -259,6 +282,9 @@ export default function CharactersSection(props: SectionProps) {
                       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                         <button className="btn primary" type="button" disabled={busy || running || file.dirty} title={file.dirty ? "먼저 저장하세요." : running ? "다른 작업이 끝난 뒤에 할 수 있습니다." : undefined} onClick={() => void makeSheet(character)}>
                           <Wand2 size={15} /> {busy ? "프롬프트 만드는 중..." : sheet ? "시트 다시 만들기" : "캐릭터 시트 만들기"}
+                        </button>
+                        <button className="btn" type="button" disabled={busy || running} title="다른 곳에서 만든 캐릭터 시트 그림(png, jpg, webp)을 이 인물의 시트로 씁니다. 이미 시트가 있으면 새 버전으로 들어갑니다." onClick={() => setImportingSheet(index)}>
+                          <ImagePlus size={15} /> 시트 가져오기
                         </button>
                         {sheet && (
                           <button className="btn" type="button" onClick={() => void removeSheet(character)}>
@@ -321,6 +347,24 @@ export default function CharactersSection(props: SectionProps) {
                 onJobsChanged();
               })
               .catch((e) => notify(e instanceof ApiError ? e.message : "사진을 가져오지 못했습니다."));
+          }}
+        />
+      )}
+      {importingSheet !== null && bible && (
+        <FileNavigator
+          title="캐릭터 시트 가져오기"
+          projectId={project.id}
+          accept={[".png", ".jpg", ".jpeg", ".webp"]}
+          onClose={() => setImportingSheet(null)}
+          onPick={(from) => {
+            const target = bible.characters[importingSheet];
+            setImportingSheet(null);
+            api("POST", `/api/projects/${encodeURIComponent(project.id)}/import`, { from, as: sheetPath(target) })
+              .then(() => {
+                notify(`${target.name || "인물"}의 캐릭터 시트를 가져왔습니다.`);
+                onJobsChanged();
+              })
+              .catch((e) => notify(e instanceof ApiError ? e.message : "시트를 가져오지 못했습니다."));
           }}
         />
       )}

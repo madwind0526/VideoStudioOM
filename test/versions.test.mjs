@@ -25,25 +25,25 @@ test("a re-made file is a second version; choosing swaps the files and nothing i
     await writeFile(path.join(dir, "assets", "versions", "a-2.png"), "new");
 
     let entry = await store.addVersion(id, "assets/images/a.png", { file: "assets/versions/a-2.png", record: { kind: "image", prompt: "new prompt" } });
-    assert.deepEqual(entry.versions.map((item) => [item.id, item.file]), [["v1", "assets/images/a.png"], ["v2", "assets/versions/a-2.png"]]);
-    assert.equal(entry.selected, "v1");
-    assert.equal(await readFile(path.join(dir, "assets", "images", "a.png"), "utf8"), "old");
-
-    await store.saveDraft(id, "assets/images/a.png", { prompt: "edited" });
-    entry = await store.selectVersion(id, "assets/images/a.png", "v2");
+    // the newest one is shown at once, the one before it is kept as version 1
     assert.equal(entry.selected, "v2");
-    assert.equal(entry.draft, null);
     assert.equal(await readFile(path.join(dir, "assets", "images", "a.png"), "utf8"), "new");
     const archived = entry.versions.find((item) => item.id === "v1").file;
     assert.match(archived, /^assets\/versions\/a-v1-/);
     assert.equal(await readFile(path.join(dir, archived), "utf8"), "old");
     assert.equal((await store.assetRecords(id))["assets/images/a.png"].prompt, "new prompt");
 
+    await store.saveDraft(id, "assets/images/a.png", { prompt: "edited" });
     entry = await store.selectVersion(id, "assets/images/a.png", "v1");
+    assert.equal(entry.selected, "v1");
+    assert.equal(entry.draft, null);
     assert.equal(await readFile(path.join(dir, "assets", "images", "a.png"), "utf8"), "old");
     assert.equal((await store.assetRecords(id))["assets/images/a.png"].prompt, "old prompt");
+
+    entry = await store.selectVersion(id, "assets/images/a.png", "v2");
+    assert.equal(await readFile(path.join(dir, "assets", "images", "a.png"), "utf8"), "new");
     assert.equal((await store.get(id)).media.images.find((file) => file.path === "assets/images/a.png").versions, 2);
-    assert.deepEqual(entry.log.map((item) => item.type), ["remade", "saved", "selected", "selected"]);
+    assert.deepEqual(entry.log.map((item) => item.type), ["remade", "selected", "saved", "selected", "selected"]);
     await assert.rejects(store.selectVersion(id, "assets/images/a.png", "v9"), { status: 404 });
   } finally {
     await cleanup();

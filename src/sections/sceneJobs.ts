@@ -206,12 +206,29 @@ export function sceneItems(ctx: Context, { only, asVersions = false }: { only?: 
       // With a reference video the clip is a character swap: the person of the video is replaced by the people of the pictures
       // (their clothes, place and props as the roles of the pictures say), and the video gives the motion, the timing and the camera.
       if (refVideo) {
-        const swapRefs = refs;
+        // A drawn sheet made in two steps: the first step swaps in a photo of the person (the video stays photographic), the second puts the
+        // sheet's drawing on that result. Without a photo of the person the strong prompt (one pass) is used.
+        const twoStepOf = (path: string) => {
+          const character = bible?.characters.find((c) => sheetPath(c) === path);
+          if (!character?.drawn || character.drawnMethod !== "twostep") return null;
+          const base = character.drawnBase && character.photos?.includes(character.drawnBase) ? character.drawnBase : character.photos?.[0];
+          return base ? { character, base } : null;
+        };
+        const stepTwo = refs.filter((path) => twoStepOf(path));
+        // In the second step the video already has the person: the photos of that person are left out so only the sheet gives the look.
+        const swapRefs = stepTwo.length > 0 ? refs.filter((path) => !stepTwo.some((sheet) => twoStepOf(sheet)?.character.photos?.includes(path))) : refs;
         const roles = swapRefs.map((path) => roleOf(opts?.[scene.id], bible, path));
         const nameOf = (path: string) => [...(bible?.places ?? []), ...(bible?.props ?? []), ...(bible?.poses ?? [])].find((item) => item.image === path)?.name;
-        const text = swapPrompt({ pictures: swapRefs.map((_, i) => ({ role: roles[i], who: bible?.characters.find((c) => sheetPath(c) === swapRefs[i] || c.photos?.includes(swapRefs[i]))?.id, name: roles[i] === "identity" ? undefined : nameOf(swapRefs[i]) })) });
+        const promptFor = (list: string[], listRoles: string[], drawn: boolean) => swapPrompt({ pictures: list.map((path, i) => ({ role: listRoles[i], who: bible?.characters.find((c) => sheetPath(c) === path || c.photos?.includes(path))?.id, drawn: drawn && Boolean(bible?.characters.find((c) => sheetPath(c) === path)?.drawn), name: listRoles[i] === "identity" ? undefined : nameOf(path) })) });
+        const text = promptFor(swapRefs, roles, true);
+        let twoStep: { refs: string[]; prompt: string } | undefined;
+        if (stepTwo.length > 0) {
+          const first = swapRefs.map((path) => twoStepOf(path)?.base ?? path);
+          const list = first.filter((path, i) => first.indexOf(path) === i);
+          twoStep = { refs: list, prompt: promptFor(list, list.map((path) => roleOf(opts?.[scene.id], bible, path)), false) };
+        }
         const own = Boolean(opts?.[scene.id]?.refVideo);
-        recipe = { kind: "r2v", prompt: text, refs: swapRefs, source: scene.id, loras, refVideo, swap: true, refRoles: roles, duration: seconds, refVideoRange: [own ? 0 : Number(scene.start_seconds) || 0, seconds], refVideoKeep: `assets/video/source-ref-${scene.id}.mp4`, ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
+        recipe = { kind: "r2v", prompt: text, refs: swapRefs, source: scene.id, loras, refVideo, swap: true, ...(twoStep ? { twoStep } : {}), refRoles: roles, duration: seconds, refVideoRange: [own ? 0 : Number(scene.start_seconds) || 0, seconds], refVideoKeep: `assets/video/source-ref-${scene.id}.mp4`, ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
       } else if (refs.length > 0) recipe = { kind: "r2v", prompt, refs, duration: seconds, source: scene.id, loras, ...(refVideo ? { refVideo } : {}), refRoles: refs.map((path) => roleOf(opts?.[scene.id], bible, path)), ...guide, ...(isLipSync(opts) ? { lipSync: true } : {}), ...(continuesPrevious(opts, scene, index) && previous ? { continuedFrom: previous } : {}) };
     } else if (modeOf(opts, scene) === "fl2v") {
       // FL2V: a connected clip shares its first picture with the end of the clip before (see lastImagePath in shared/scenes.mjs).

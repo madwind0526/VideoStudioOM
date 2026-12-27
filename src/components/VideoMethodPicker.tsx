@@ -80,6 +80,13 @@ function AdvancedDialog({ method, value, onChange, onClose }: { method: Method; 
                   <input id="vm-fs" type="number" min={1} max={4} step={1} placeholder="1 (기본)" value={value.finalSteps ?? ""} onChange={(event) => onChange({ ...value, finalSteps: number(event.target.value) })} />
                 </div>
                 <div className="field">
+                  <label htmlFor="vm-hb">헤드별 어텐션 예산</label>
+                  <select id="vm-hb" value={value.headBudgets ?? "Off"} onChange={(event) => onChange({ ...value, headBudgets: event.target.value === "Calibrated" ? "Calibrated" : "Off" })}>
+                    <option value="Off">끔 (모든 헤드가 같은 예산, 기본)</option>
+                    <option value="Calibrated">보정 (헤드마다 다른 예산, 같은 계산량)</option>
+                  </select>
+                </div>
+                <div className="field">
                   <label htmlFor="vm-tw">타일 가로</label>
                   <input id="vm-tw" type="number" min={256} step={32} placeholder="896 (기본)" value={tile.width ?? ""} onChange={(event) => setTile({ width: number(event.target.value) })} />
                 </div>
