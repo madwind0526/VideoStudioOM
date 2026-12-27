@@ -172,6 +172,7 @@ export default function EditorSection(props: SectionProps) {
   // The compare view of the editor (its own play button and time line drive it) and the joined film it shows in "전체" mode.
   const compareCtl = useRef<CompareControl | null>(null);
   const [joining, setJoining] = useState(false);
+  const [filming, setFilming] = useState(false);
   const joinedSigs = useRef<Record<string, string>>({});
   const [wholes, setWholes] = useState<{ id: string; label: string; path: string; stamp: number }[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -274,6 +275,22 @@ export default function EditorSection(props: SectionProps) {
       at += length;
       return out;
     });
+  }
+
+  /** Joins the clips of the timeline (in its order, with the saved trims) into renders/final.mp4, the film the 완성본 tab works from. */
+  async function makeFilm() {
+    const keys = clips.filter((item) => item.file).map((item) => item.file!.path);
+    if (keys.length === 0) return notify("이어 붙일 영상이 없습니다.");
+    setFilming(true);
+    try {
+      const { resized } = await joinMedia(project.id, "video", keys, { trimKeys: keys });
+      props.onJobsChanged();
+      notify(`영상 ${keys.length}개를 이어 붙였습니다${resized > 0 ? ` (크기가 다른 ${resized}개는 첫 영상 크기에 맞춤)` : ""}. 완성본 탭에서 이어서 합치세요. (renders/final.mp4)`);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "이어 붙이지 못했습니다.");
+    } finally {
+      setFilming(false);
+    }
   }
 
   async function applyDraft() {
@@ -1221,6 +1238,9 @@ export default function EditorSection(props: SectionProps) {
         <span className="ed-applybar">
           <button type="button" className="ed-act" disabled={!draft || applying} title="바꾼 것을 버리고 저장된 상태로 돌아갑니다" onClick={revertDraft}>
             <Undo2 size={14} /> 모두 되돌리기
+          </button>
+          <button type="button" className="ed-act" disabled={Boolean(draft) || applying || filming} title={draft ? "먼저 '적용'을 눌러 바꾼 것을 저장하세요" : "타임라인의 영상을 순서대로 이어 붙여 renders/final.mp4를 만듭니다. 그다음 완성본 탭에서 소리·자막과 합칩니다."} onClick={() => void makeFilm()}>
+            <Film size={14} /> {filming ? "이어 붙이는 중..." : "이어 붙이기"}
           </button>
           <button type="button" className="ed-act ed-apply" disabled={!draft || applying} title={draft ? "영상 길이·순서·쓰는 부분과 오버레이의 변경을 저장합니다. 이어 붙이기와 내보내기에는 저장된 것만 반영됩니다." : "바꾼 것이 없습니다"} onClick={() => void applyDraft()}>
             <Check size={14} /> {applying ? "적용 중..." : "적용"}

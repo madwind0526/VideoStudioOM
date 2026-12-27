@@ -80,7 +80,7 @@ export default function ExportPanel({ projectId, hasFinal, hasSound, hasMusic = 
         </label>
       </div>
       <div className="btn-row" style={{ marginBottom: 0 }}>
-        <button className="btn primary" type="button" disabled={busy || !hasFinal} title={hasFinal ? undefined : "먼저 동영상 화면에서 구간 영상을 이어 붙이세요."} onClick={() => void start()}>
+        <button className="btn primary" type="button" disabled={busy || !hasFinal} title={hasFinal ? undefined : "먼저 동영상/편집 화면에서 '이어 붙이기'를 누르세요."} onClick={() => void start()}>
           <Upload size={15} /> {busy ? "합치는 중..." : "하나로 합치기 (renders/export.mp4)"}
         </button>
       </div>

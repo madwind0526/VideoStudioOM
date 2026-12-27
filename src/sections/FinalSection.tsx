@@ -88,7 +88,7 @@ export default function FinalSection(props: SectionProps) {
           완성본<span className="count">{renders.length}</span>
         </h2>
       </div>
-      <p className="muted section-note">동영상 화면에서 이어 붙인 영상, 오디오 화면에서 합친 소리, 대본의 자막을 여기서 하나의 파일로 합칩니다.</p>
+      <p className="muted section-note">동영상/편집 화면에서 이어 붙인 영상, 오디오 화면에서 합친 소리, 대본의 자막을 여기서 하나의 파일로 합칩니다.</p>
 
       <section className="gen-card">
         <h3>합칠 재료</h3>
@@ -96,7 +96,7 @@ export default function FinalSection(props: SectionProps) {
           <div className="final-part">
             <strong>영상</strong>
             {status(Boolean(joined), joined ? `${sizeLabel(joined.size)} · 이어 붙인 영상` : "")}
-            <span className="muted">{FINAL_FILE} · 동영상 화면의 "이어 붙이기"로 만듭니다.</span>
+            <span className="muted">{FINAL_FILE} · 동영상/편집 화면의 "이어 붙이기"로 만듭니다.</span>
             {joined && (
               <button className="btn" type="button" onClick={() => setPlaying(joined.path)}>
                 <Play size={14} /> 보기
@@ -144,7 +144,7 @@ export default function FinalSection(props: SectionProps) {
         </span>
       </div>
       {renders.length === 0 ? (
-        <p className="muted">아직 완성본이 없습니다. 동영상 화면에서 구간 영상을 이어 붙이면 여기에 나타납니다.</p>
+        <p className="muted">아직 완성본이 없습니다. 동영상/편집 화면에서 "이어 붙이기"를 누르면 여기에 나타납니다.</p>
       ) : (
         <div className="video-cards square-cards">
           {renders.map((file) => (
