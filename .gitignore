@@ -11,3 +11,6 @@ output/
 
 # Video projects (large media; see Settings > folders)
 projects/
+
+# Release zip (scripts/make-release.mjs)
+release/
