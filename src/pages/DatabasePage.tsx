@@ -13,7 +13,7 @@ import { notifyTrash, useTrashChanged } from "../trash";
 import { ascending } from "../sortOptions";
 import { IMAGE_LIBRARY, makePictures, PromptViewer } from "./PromptLibrary";
 
-export type DbSource = "df" | "rh-image" | "hf-image" | "cv-image" | "rh-video" | "cv-video";
+export type DbSource = "df" | "rh-image" | "hf-image" | "cv-image" | "rh-video" | "cv-video" | "muse-image" | "muse-video" | "mr-video" | "etc-image";
 export type DbGroup = "image" | "video";
 export const DB_GROUP_LABELS: Record<DbGroup, string> = { image: "DB-이미지", video: "DB-동영상" };
 /**
@@ -25,8 +25,12 @@ export const DB_SOURCES: { id: DbSource; group: DbGroup; label: string; kicker: 
   { id: "rh-image", group: "image", label: "RunningHub", kicker: "RunningHub 이미지 템플릿", video: false, file: "image" },
   { id: "hf-image", group: "image", label: "HiggsField", kicker: "HiggsField 커뮤니티 이미지", video: false, file: "image" },
   { id: "cv-image", group: "image", label: "CivitAI", kicker: "CivitAI 이미지", video: false, file: "image" },
+  { id: "muse-image", group: "image", label: "Muse", kicker: "Muse 갤러리 (museaigen.com) 이미지", video: false, file: "image" },
+  { id: "etc-image", group: "image", label: "ETC", kicker: "그 밖의 그림", video: false, file: "image" },
   { id: "rh-video", group: "video", label: "RunningHub", kicker: "RunningHub 동영상 템플릿 (썸네일)", video: true, file: "image" },
   { id: "cv-video", group: "video", label: "CivitAI", kicker: "CivitAI 동영상", video: true, file: "video" },
+  { id: "muse-video", group: "video", label: "Muse", kicker: "Muse 갤러리 (museaigen.com) 동영상", video: true, file: "video" },
+  { id: "mr-video", group: "video", label: "MemoReader", kicker: "MemoReader에 등록한 글의 동영상 프롬프트 (썸네일)", video: true, file: "image" },
 ];
 
 interface DbItem {

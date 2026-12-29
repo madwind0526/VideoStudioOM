@@ -5,7 +5,7 @@
 /** Words that mean the prompt (or phrase) is about a minor: such text is never taken into the pool. */
 const MINOR = /\b(child|children|kid|kids|teen|teens|teenage|teenager|schoolgirl|schoolboy|school uniform|minor|toddler|baby|infant|underage|preteen|pre-teen|little girl|little boy|loli|shota|juvenile|adolescent|1[0-7][- ]?(?:year|yo)|aged? 1[0-7])\b/i;
 /** Harmless uses of the same words (flowers, wall wear, a sign's title). */
-const BENIGN = /baby['’]?s[- ]breath|babys[- ]breath|baby[- ](?:doll|blue|pink|powder|oil|grand)|\bminor (?:crack|scuff|imperfection|wear|stain|flaw|damage|scratch|blemish|detail|variation|chip|dent|mark|irregularit|texture|adjust)\w*|["“']?voodoo child["”']?/gi;
+const BENIGN = /baby['’]?s[- ]breath|babys[- ]breath|baby[- ](?:doll|blue|pink|powder|oil|grand|hairs?\b)|\bminor (?:chipped|highlight|relative|variation|realignment|facial|blemish)\w*|\bminor (?:crack|scuff|imperfection|wear|stain|flaw|damage|scratch|blemish|detail|variation|chip|dent|mark|irregularit|texture|adjust)\w*|["“']?voodoo child["”']?/gi;
 /** Keyword test for a short phrase (the pool): the harmless uses above are ignored, everything else counts. */
 export const hasMinor = (text) => MINOR.test(text.replace(BENIGN, " "));
 

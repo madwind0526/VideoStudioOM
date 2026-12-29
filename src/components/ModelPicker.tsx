@@ -46,12 +46,14 @@ const write = (state: ReturnType<typeof read>) => {
 };
 
 /** The model list of one tab ("모델 [목록] [고급]") and what it chose; the choice is remembered per tab and model. */
-export function useModelChoice(kind: Kind, accept?: (model: { tool: string; input?: unknown }) => boolean, style?: { notify: (text: string) => void; apply?: (settings: StyleSettings) => void }): ModelChoice {
+export function useModelChoice(kind: Kind, accept?: (model: { tool: string; input?: unknown }) => boolean, style?: { notify: (text: string) => void; apply?: (settings: StyleSettings) => void }, own?: { key: string; first: string }): ModelChoice {
   const listed = modelsFor(kind) as typeof IMAGE_MODELS;
   const models = (accept ? listed.filter(accept) : listed) as typeof IMAGE_MODELS;
   const [state, setState] = useState(read);
   const [open, setOpen] = useState(false);
-  const model = models.find((item) => item.id === state.model[kind]) ?? models[0];
+  // A screen with a default of its own remembers its choice apart from the other screens of the same kind.
+  const slot = own?.key ?? kind;
+  const model = models.find((item) => item.id === state.model[slot]) ?? models.find((item) => item.id === own?.first) ?? models[0];
   const values = state.values[model.id] ?? {};
 
   const save = (next: typeof state) => {
@@ -63,7 +65,7 @@ export function useModelChoice(kind: Kind, accept?: (model: { tool: string; inpu
 
   const choose = (id: string, next: Values) => {
     if (!models.some((item) => item.id === id)) return false;
-    save({ ...state, model: { ...state.model, [kind]: id }, values: { ...state.values, [id]: next } });
+    save({ ...state, model: { ...state.model, [slot]: id }, values: { ...state.values, [id]: next } });
     return true;
   };
 
@@ -71,7 +73,7 @@ export function useModelChoice(kind: Kind, accept?: (model: { tool: string; inpu
     <div className="field" style={{ marginTop: 14 }}>
       <label htmlFor={`model-${kind}${accept ? "-sheet" : ""}`}>모델</label>
       <div className="row" style={{ gap: 8 }}>
-        <select id={`model-${kind}${accept ? "-sheet" : ""}`} value={model.id} onChange={(event) => save({ ...state, model: { ...state.model, [kind]: event.target.value } })} style={{ flex: 1, minWidth: 0 }}>
+        <select id={`model-${kind}${accept ? "-sheet" : ""}`} value={model.id} onChange={(event) => save({ ...state, model: { ...state.model, [slot]: event.target.value } })} style={{ flex: 1, minWidth: 0 }}>
           {ascending(models, (item) => item.label).map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}

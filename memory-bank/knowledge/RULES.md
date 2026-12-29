@@ -86,3 +86,8 @@
 - The card shows, in this order: the picture or video the user chose (star icon in 작업 파일 and in the clip info of the editor, stored as `cover` in `studio/meta.json`), else the first scene of the project's video, else the first picture of `assets/images`. Before, the first picture (alphabetically) always won, so an input picture (ft-r2v: a flower) stood in for a finished video.
 - A chosen video stands in by its first scene (`posterVideo`, `/poster`). A chosen file that is deleted falls back to the automatic picture.
 
+## Reference library content (user decisions, 2026-12-30)
+- Not imported: sex-position two-person poses (only six ordinary couple poses, `couplePose` in scripts/import-pose-gallery-ko.json), chest/explicit upper body categories, lingerie or sexy costumes, sensitive items, characters under 20, the "sexy" full body poses except those reviewed as ordinary photo-shoot poses.
+- Photo-shoot (`glam_`) and couple (`duo_`) poses are never combined with a school style person or costume (`boardProblems`; school items are named "교복풍 …").
+- CharaDB: no redistribution (never commit its pictures), not for real people or minors. Gia anime pictures are not downloaded (the author bans bulk download).
+- The repository is public: reference pictures stay outside it.

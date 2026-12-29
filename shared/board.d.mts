@@ -1,0 +1,14 @@
+export type AxisId = "portrait" | "pose" | "angle" | "costume" | "light" | "background";
+export const AXES: { id: AxisId; label: string }[];
+export const ANGLES: { id: string; label: string; text: string }[];
+export const LIGHTS: { id: string; label: string; text: string }[];
+export const BACKGROUNDS: { id: string; label: string; text: string }[];
+export const SLOTS: { id: string; label: string }[];
+export const MAX_CELLS: number;
+export function boardPrompt(given: Record<string, boolean>, words?: { angle?: string; light?: string; background?: string; custom?: string; outfitName?: string; outfit1?: string; outfit2?: string; couple?: "same" | "match"; duoPose?: string; sheet?: boolean; poseName?: string; hair1?: string; hair2?: string; sheetOutfit1?: string; sheetOutfit2?: string; drawnOutfit?: boolean; drawnStyle?: "real" | "keep" }): string;
+export const DUO_POSES: Record<string, string>;
+export function isDuo(pose: unknown): boolean;
+export function hashOf(value: unknown): string;
+export function boardProblems(selection: { x: AxisId | ""; y: AxisId | ""; values: Partial<Record<AxisId, unknown[]>>; base: Partial<Record<AxisId, unknown>> }): string[];
+export function labelOf(axis: string): string;
+export function kreaBoardPrompt(words: { pose: boolean; poseName?: string; hair?: string; outfit?: string; angle?: string; light?: string; background?: string; custom?: string }): string;

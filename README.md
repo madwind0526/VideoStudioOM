@@ -3,7 +3,7 @@
 주제 한 줄에서 시작해 **시나리오 → 대본 → 장면 이미지 → 영상(+노래/음성) → 최종 합성**까지 화면에서 조종하는 영상 제작 GUI.
 이미지·영상은 ComfyUI, 음악·효과음·음성은 SongYUE2를 Node 백엔드가 직접 호출하고, 이 프로젝트는 그 위의 **조종석**이다. (OpenMontage는 쓰지 않는다. `docs/engine.md`)
 
-> 상태: 설계/계획 단계(Wave 0 완료). 아직 실행 가능한 코드는 없다. 다음 단계는 스파이크(Wave 1).
+> 상태: 실행 가능. 최신 진행 상태는 [memory-bank/STATE.md](memory-bank/STATE.md). 아래 "계획" 표는 처음 계획의 기록이다.
 
 ## 한눈에 보기
 
@@ -81,6 +81,16 @@ E:\Claude\VideoStudioOM\projects\<id>\
 │  ├─ images/  video/  audio/  music/
 └─ renders/final.mp4
 ```
+
+## 참조 라이브러리와 조합판
+
+- **라이브러리 → Pose / 의상 / 초상 / 캐릭터 카드:** `<입력 폴더>/Reference`(기본 `G:\input\Reference`)의 그림. 목록은 `catalog.json`이며 `node scripts/import-pose-gallery.mjs <복제본>`이 만든다. 성인용 분류와 20세 미만 캐릭터는 가져오지 않는다.
+- **내 그림:** `Reference/my/{pose,costume,portrait,character}/`에 넣거나 지우면 목록에 바로 반영된다.
+- **이미지 → 조합판 (X·Y 비교):** 초상·포즈·방향·의상·조명·배경 중 둘을 X, Y로 두고 한 번에 만든다. 애니 의상은 "실사 옷으로 / 애니 그대로"를 고를 수 있다.
+- **이미지 → 캐릭터 시트:** 여러 칸으로 된 캐릭터 설정 그림.
+- 폴더 구조와 옮기는 방법: [docs/folder changes.md](docs/folder%20changes.md)
+
+그림 자료는 저장소에 없다. 목록과 설명은 [anhao/ai-pose-gallery-zh](https://github.com/anhao/ai-pose-gallery-zh)(MIT)에서 가져왔고, 애니 의상은 [CharaDB](https://github.com/taki-ttt/charadb)의 공식 배포본을 따로 받는다(재배포 금지, 실존 인물·미성년자에게 사용 금지).
 
 ## 보안 모델 (로컬 단일 사용자)
 

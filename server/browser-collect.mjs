@@ -23,7 +23,8 @@ export function collectorSource(text, params) {
   for (const [name, value] of Object.entries(params)) {
     const pattern = new RegExp(`const ${name} = [^;]+;`);
     if (!pattern.test(source)) throw new Error(`수집 코드에 ${name} 값이 없습니다.`);
-    source = source.replace(pattern, `const ${name} = ${JSON.stringify(value)};`);
+    // A function, so "$&" and the like inside a value stay as they are.
+    source = source.replace(pattern, () => `const ${name} = ${JSON.stringify(value)};`);
   }
   return source;
 }

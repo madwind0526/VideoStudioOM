@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Clapperboard, Database, FileText, Film, FolderOpen, Heart, Image as ImageIcon, Library, Moon, Plus, Settings as SettingsIcon, Sparkles, Sun, Trash2, Wrench, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, Clapperboard, Database, FileText, Film, FolderOpen, Heart, IdCard, Image as ImageIcon, Library, Moon, PersonStanding, Shirt, UserRound, Plus, Settings as SettingsIcon, Sparkles, Sun, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, mediaUrl, type ProjectSettingsView, type ProjectSummary } from "./api";
 import { BRAND } from "./brand";
@@ -16,6 +16,8 @@ import LibraryImages from "./pages/LibraryImages";
 import DatabasePage, { DB_GROUP_LABELS, DB_SOURCES, type DbGroup, type DbSource } from "./pages/DatabasePage";
 import { LibraryPage, LikesPage } from "./pages/LibraryPage";
 import PromptLibrary from "./pages/PromptLibrary";
+import ReferenceLibrary, { REF_LABELS } from "./pages/ReferenceLibrary";
+import type { RefKind } from "./components/ReferenceGrid";
 import ProjectsScreen, { SECTIONS } from "./pages/ProjectWorkspace";
 import SettingsPage from "./pages/SettingsPage";
 import { sendHandoff, type Handoff } from "./handoff";
@@ -33,19 +35,24 @@ type Route = { page: "create" } | { page: "projects" } | { page: "project"; id: 
 const SECTION_IDS = SECTIONS.map((section) => section.id);
 
 /** The shelves of the library menu: pictures, finished videos (both also hold their saved prompts), clips, and the prompt management screens. */
-type LibraryTab = "images" | "videos" | "clips" | "prompts";
+type LibraryTab = "images" | "videos" | "clips" | "prompts" | RefKind;
 const LIBRARY_TABS: { tab: LibraryTab; label: string; icon: LucideIcon }[] = [
   { tab: "images", label: "이미지", icon: ImageIcon },
   { tab: "videos", label: "동영상", icon: Film },
   { tab: "clips", label: "영상 clip", icon: Clapperboard },
+  { tab: "pose", label: "Pose", icon: PersonStanding },
+  { tab: "costume", label: "의상", icon: Shirt },
+  { tab: "portrait", label: "초상", icon: UserRound },
+  { tab: "character", label: "캐릭터 카드", icon: IdCard },
   { tab: "prompts", label: "프롬프트 관리", icon: FileText },
 ];
 /** The image menu: four ways to make a picture. */
-type ImageTab = "make" | "vary" | "ref" | "sheet";
+type ImageTab = "make" | "vary" | "ref" | "sheet" | "board";
 const IMAGE_TABS: { tab: ImageTab; label: string }[] = [
   { tab: "make", label: "이미지 생성 (T2I)" },
   { tab: "vary", label: "이미지 편집 (I2I)" },
   { tab: "ref", label: "참조후 재생성 (R2I)" },
+  { tab: "board", label: "조합판 (X·Y 비교)" },
   { tab: "sheet", label: "캐릭터 시트" },
 ];
 /** The short-clip menu: three ways to make a clip without a scenario. */
@@ -498,6 +505,7 @@ export default function App() {
         {route.page === "library" && route.tab === "images" && savedView.images === "prompts" && <PromptLibrary key="image-local" group="image-local" notify={setMessage} onSend={sendFromLibrary} />}
         {route.page === "library" && route.tab === "videos" && savedView.videos === "prompts" && <PromptLibrary key="video-local" group="video-local" notify={setMessage} onSend={sendFromLibrary} />}
         {route.page === "library" && route.tab === "prompts" && <PromptManager key={route.group} group={route.group} notify={setMessage} />}
+        {route.page === "library" && route.tab in REF_LABELS && <ReferenceLibrary key={route.tab} kind={route.tab as RefKind} notify={setMessage} onSend={sendFromLibrary} />}
         {route.page === "library" && route.tab === "videos" && savedView.videos === "main" && <LibraryPage projects={projects} currentId={currentId} onOpen={(id) => openProject(id, "files")} onOpenDetail={setDetailId} onFavorite={onFavorite} onDelete={deleteProject} onPlay={setPlayerId} onNew={() => go({ page: "create" })} onUpscale={upscaleOf} />}
         {route.page === "library" && route.tab === "clips" && (
           <div className="page">

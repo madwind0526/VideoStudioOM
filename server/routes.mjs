@@ -27,6 +27,7 @@ import { llmStatus } from "./llm-status.mjs";
 import { writeFileAtomic } from "./fs-util.mjs";
 import { resolveInside } from "./paths.mjs";
 import { listSource, SOURCES, sourceFile, styleOf, thumbFile, trashFile } from "./database.mjs";
+import { catalog, madeBoards, useReference } from "./reference.mjs";
 import { promptPaths } from "./prompt-paths.mjs";
 import { syncPoolWildcards } from "./pool-wildcards.mjs";
 import { changeEntries, deleteStoreFile, listEntries, storeOf } from "./prompt-store.mjs";
@@ -638,6 +639,19 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     sendJson(res, 200, { description, prompt });
     return true;
   }
+  if (pathname === "/api/reference") {
+    if (method !== "GET") methodNotAllowed();
+    sendJson(res, 200, await catalog());
+    return true;
+  }
+  if (pathname === "/api/reference/use" || pathname === "/api/reference/made") {
+    if (method !== "POST") methodNotAllowed();
+    const body = requireObject(await readJsonBody(req));
+    await projects.ensureHidden("_images", "이미지 보관함");
+    const dir = await projects.dir("_images");
+    sendJson(res, 200, pathname.endsWith("use") ? { path: await useReference(dir, body.rel) } : { made: await madeBoards(dir, body.names) });
+    return true;
+  }
   if (pathname.startsWith("/api/database/")) {
     // The picture folders of the DataBase menu (read only): /api/database/<df|rh-image|rh-video> lists, /file?rel= serves a picture.
     const [source, rest] = pathname.slice("/api/database/".length).split("/");
@@ -648,7 +662,7 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     }
     if (method === "POST" && rest === "import") {
       // Copies the picture or clip into the hidden library project (so it can be enlarged there): { path } of the copy.
-      const file = await sourceFile(source, url.searchParams.get("rel") ?? "");
+      const { target: file } = await sourceFile(source, url.searchParams.get("rel") ?? "");
       await projects.ensureHidden("_images", "이미지 보관함");
       const video = /\.(mp4|webm|mov|mkv)$/i.test(file);
       sendJson(res, 200, { path: await (video ? projects.importVideo("_images", file) : projects.importImage("_images", file)) });

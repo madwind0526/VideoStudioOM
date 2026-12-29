@@ -20,6 +20,7 @@ import type { SectionProps } from "../sections/types";
 import { useJobs, useProjectDetail } from "../useProject";
 import ImageRandom from "./ImageRandom";
 import PromptPick from "./PromptPick";
+import BoardPage from "./BoardPage";
 import ImageEdit from "./ImageEdit";
 import ImageRef from "./ImageRef";
 import ImageSheet from "./ImageSheet";
@@ -29,8 +30,8 @@ import ImageVary from "./ImageVary";
 const LIBRARY = "_images";
 
 
-type Tab = "make" | "vary" | "ref" | "sheet";
-const TITLES: Record<Tab, string> = { make: "이미지 생성", vary: "이미지 편집", ref: "참조후 재생성", sheet: "캐릭터 시트" };
+type Tab = "make" | "vary" | "ref" | "sheet" | "board";
+const TITLES: Record<Tab, string> = { make: "이미지 생성", vary: "이미지 편집", ref: "참조후 재생성", sheet: "캐릭터 시트", board: "조합판" };
 
 interface Props {
   tab: Tab;
@@ -181,6 +182,8 @@ function Library({ tab, project, view, jobTick, notify, onReset }: { tab: Tab; p
         <Maker initial={draft?.prompt} props={props} loras={loras} upscale={upscale} size={imageSize.size} count={count} options={options} style={{ sizeValue: imageSize.value, setSizeValue: imageSize.setValue, setLoras, setUpscale, setCount }} />
       ) : tab === "sheet" ? (
         <ImageSheet props={props} images={images} favorites={favorites} order={order} onOrder={setOrder} />
+      ) : tab === "board" ? (
+        <BoardPage props={props} images={sorted} jobTick={jobTick} />
       ) : tab === "vary" ? (
         <ImageEdit initial={draft ? { prompt: draft.prompt, image: draft.image } : undefined} props={props} images={images} loras={loras} upscale={upscale} count={count} options={optionsFor(true)} favorites={favorites} order={order} onOrder={setOrder} />
       ) : (

@@ -177,3 +177,10 @@
 - A deleted wildcard file goes to `wildcards/_deleted/` (folders starting with `_` are not read as wildcards); move it back by hand.
 - Button labels broke into two lines in a crowded modal footer: `.btn` now has `white-space: nowrap` and `.modal-foot` wraps. Check new button rows at the narrow modal width.
 - Style records: a picture's record now keeps the real `seed` (index.mjs onFinished); older pictures have none, so the style dialog leaves the seed empty.
+
+## 2026-12-30 Reference board and review fixes
+- "참조후 재생성" from a database shelf always failed: `sourceFile()` returns `{ target, size, mime }` and the import route passed the object on as a path. Test: `test/database-import.test.mjs`.
+- A second `startBatch` overwrote and then cleared the waiting items of the running batch; two `start` calls could both pass the busy check while the engines were asked. Check again after the awaits.
+- Qwen Image 2.1 drew a sitting pose standing when only the mannequin picture was given (with a character sheet). Saying the posture in words ("sitting …") fixed it: `posture` + `en` of the catalog go into the prompt.
+- An anime outfit "kept as drawn" looked real with a short instruction. It needs the whole prompt to say mixed media: flat colour fills, cel shading, bold outlines, only the garments drawn (`boardPrompt`, `drawnStyle: "keep"`).
+- Moving reference pictures: change `placed()` in both import scripts, `catalog.json` and PoseStudio data together (`docs/folder changes.md`). Saved board choices follow the catalog by id.

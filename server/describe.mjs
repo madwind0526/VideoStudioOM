@@ -8,7 +8,12 @@ export const DESCRIPTIONS_FILE = "studio/descriptions.json";
  */
 export async function describePictures({ projects, id, rels, run, kind = "" }) {
   const stored = await projects.readText(id, DESCRIPTIONS_FILE, { optional: true });
-  const cached = JSON.parse(stored.content ?? "{}");
+  let cached = {};
+  try {
+    cached = JSON.parse(stored.content ?? "{}");
+  } catch {
+    // A damaged cache is made again.
+  }
   const found = {};
   let changed = false;
   for (const rel of [...new Set(rels.filter(Boolean))]) {
@@ -27,6 +32,7 @@ export async function describePictures({ projects, id, rels, run, kind = "" }) {
       // Not describable right now (Rev0 off, a job on the GPU ...).
     }
   }
-  if (changed) await projects.writeText(id, DESCRIPTIONS_FILE, `${JSON.stringify(cached, null, 2)}\n`, stored.mtimeMs);
+  // The cache is only a saving of work: losing a race for the file must not lose the descriptions just made.
+  if (changed) await projects.writeText(id, DESCRIPTIONS_FILE, `${JSON.stringify(cached, null, 2)}\n`, stored.mtimeMs).catch((error) => console.warn("[describe] could not save the descriptions:", error.message));
   return found;
 }

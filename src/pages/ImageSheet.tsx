@@ -2,6 +2,7 @@ import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiError, type MediaFile } from "../api";
 import { ascending } from "../sortOptions";
+import DesignSheet from "../components/DesignSheet";
 import ImageSlot from "../components/ImageSlot";
 import type { Favorites, SortOrder } from "../components/LibraryBrowser";
 import { samplingInputs, useModelChoice } from "../components/ModelPicker";
@@ -13,7 +14,7 @@ import type { ImageSize } from "../imageSizes";
 import { startItems, stamp, type MakeItem } from "../sections/mediaJobs";
 import type { SectionProps } from "../sections/types";
 
-type Way = "model" | "h3";
+type Way = "design" | "model" | "h3";
 
 /** How the sheet prompts name the reference picture; replaced by the wording of the chosen model. */
 const REF = "the attached reference photo";
@@ -28,7 +29,7 @@ const sheetSize = (type: { size: number[] }): ImageSize => ({ megapixels: 1, asp
 export default function ImageSheet({ props, images, favorites, order, onOrder }: { props: SectionProps; images: MediaFile[]; favorites: Favorites; order: SortOrder; onOrder: (order: SortOrder) => void }) {
   const { project, jobs, notify, onJobsChanged } = props;
   const model = useModelChoice("r2i", CAN_DRAW_SHEET);
-  const [way, setWay] = useState<Way>("model");
+  const [way, setWay] = useState<Way>("design");
   const [type, setType] = useState(SHEET_TYPES[0].id);
   const [source, setSource] = useState<string[]>([]);
   // Options of the H3 character sheet designer (ids of shared/h3Sheet.mjs).
@@ -93,6 +94,9 @@ export default function ImageSheet({ props, images, favorites, order, onOrder }:
       <h3>캐릭터 시트</h3>
       <span className="hint">캐릭터 그림 한 장으로 같은 인물의 시트를 만듭니다. 결과는 이미지 보관함에 저장됩니다.</span>
       <div className="row" style={{ gap: 8, margin: "10px 0" }} role="group" aria-label="만드는 방식">
+        <button className={`btn${way === "design" ? " primary" : ""}`} type="button" aria-pressed={way === "design"} onClick={() => setWay("design")} title="레이아웃을 고르고, 초상과 의상을 참조해 캐릭터와 의상을 설계합니다.">
+          캐릭터 디자인 시트
+        </button>
         <button className={`btn${way === "model" ? " primary" : ""}`} type="button" aria-pressed={way === "model"} onClick={() => setWay("model")} title="이미지 모델이 시트 한 장을 한 번에 그립니다 (얼굴 + 좌·정·후, 카메라 뷰, 머리 모양, 감정, 프로필).">
           이미지 모델로 시트 그리기
         </button>
@@ -100,6 +104,9 @@ export default function ImageSheet({ props, images, favorites, order, onOrder }:
           H3 캐릭터 시트 (프리셋)
         </button>
       </div>
+      {way === "design" && <DesignSheet props={props} model={model} images={images} favorites={favorites} order={order} onOrder={onOrder} />}
+      {way !== "design" && (
+        <>
       {way === "model" ? (
         <>
           <div className="field" style={{ marginTop: 6 }}>
@@ -200,6 +207,8 @@ export default function ImageSheet({ props, images, favorites, order, onOrder }:
           <Sparkles size={16} /> {running ? "다른 작업 진행 중" : "시트 만들기"}
         </button>
       </div>
+        </>
+      )}
     </section>
   );
 }

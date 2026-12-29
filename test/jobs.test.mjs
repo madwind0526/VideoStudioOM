@@ -365,3 +365,35 @@ test("onIdle runs once when the queue is empty, not between the jobs of a batch"
     await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test("a second batch is refused and the waiting items of the first stay", async () => {
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const f = await fixture({ run: async () => (await gate, { ok: true, artifacts: [] }) });
+  try {
+    const item = () => ({ tool: "comfyui_krea_image", inputs: gpuInputs(f.project), allowRoot: f.project });
+    const both = await Promise.allSettled([f.queue.startBatch([item(), item(), item()]), f.queue.startBatch([item(), item()])]);
+    assert.equal(both[0].status, "fulfilled");
+    assert.equal(both[1].status, "rejected");
+    assert.equal(both[1].reason.status, 409);
+    assert.equal((await f.queue.list()).pending, 2);
+    release();
+    for (let i = 0; i < 200 && ((await f.queue.list()).current || (await f.queue.list()).pending); i += 1) await sleep(50);
+    assert.equal((await f.queue.list()).history.filter((job) => job.status === "done").length, 3);
+  } finally {
+    release();
+    await f.cleanup();
+  }
+});
+
+test("a tool runner that throws fails the job and frees the queue", async () => {
+  const f = await fixture({ run: async () => { throw new Error("boom"); } });
+  try {
+    await f.queue.start({ tool: "comfyui_krea_image", inputs: gpuInputs(f.project), allowRoot: f.project });
+    const job = await f.idle();
+    assert.equal(job.status, "failed");
+    assert.equal(job.error, "boom");
+  } finally {
+    await f.cleanup();
+  }
+});

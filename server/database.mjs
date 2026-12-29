@@ -7,6 +7,7 @@ import zlib from "node:zlib";
 
 import { fixMojibake } from "../scripts/extract-prompts/classify.mjs";
 import { HttpError } from "./http.mjs";
+import { resolveInside } from "./paths.mjs";
 import { ffmpegFor } from "./concat.mjs";
 import { runCapture } from "./post.mjs";
 
@@ -19,8 +20,16 @@ export const SOURCES = {
   "hf-image": { root: path.join(INPUT, "Image", "Higgsfield"), kind: "image" },
   "cv-image": { root: path.join(INPUT, "Image", "CivitAI"), kind: "image" },
   "cv-video": { root: path.join(INPUT, "Movie", "CivitAI"), kind: "video" },
+  // The reference pictures of the library (server/reference.mjs); the /file, /thumb and /import routes serve them like a shelf.
+  ref: { root: path.join(INPUT, "Reference"), kind: "image" },
+  "muse-image": { root: path.join(INPUT, "Image", "Muse"), kind: "image" },
+  "muse-video": { root: path.join(INPUT, "Movie", "Muse"), kind: "video" },
+  "mr-video": { root: path.join(INPUT, "Movie", "MemoReader"), kind: "video" },
+  "etc-image": { root: path.join(INPUT, "Image", "ETC"), kind: "image" },
 };
 const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime" };
+
+const MAX_CHUNK = 16 * 1024 * 1024;
 
 /** The "prompt" text chunk (ComfyUI graph) of a PNG, or null. */
 function promptChunk(file) {
@@ -30,10 +39,11 @@ function promptChunk(file) {
     let at = 8;
     while (at + 12 <= size) {
       const head = Buffer.alloc(8);
-      readSync(fd, head, 0, 8, at);
+      if (readSync(fd, head, 0, 8, at) !== 8) return null;
       const length = head.readUInt32BE(0);
       const type = head.toString("latin1", 4, 8);
-      if (type === "IDAT" || type === "IEND") return null;
+      // A broken file can claim any length; nothing is allocated for more than the file holds.
+      if (type === "IDAT" || type === "IEND" || at + 12 + length > size || length > MAX_CHUNK) return null;
       if (type === "tEXt") {
         const data = Buffer.alloc(length);
         readSync(fd, data, 0, length, at + 8);
@@ -43,7 +53,7 @@ function promptChunk(file) {
         const data = Buffer.alloc(length);
         readSync(fd, data, 0, length, at + 8);
         const zero = data.indexOf(0);
-        if (data.toString("latin1", 0, zero) === "prompt") return zlib.inflateSync(data.subarray(zero + 2)).toString("utf8");
+        if (data.toString("latin1", 0, zero) === "prompt") return zlib.inflateSync(data.subarray(zero + 2), { maxOutputLength: MAX_CHUNK }).toString("utf8");
       }
       at += 12 + length;
     }
@@ -187,8 +197,11 @@ export async function styleOf(id, rel) {
 export async function sourceFile(id, rel) {
   const source = SOURCES[id];
   if (!source) throw new HttpError(404, "알 수 없는 데이터베이스입니다.");
-  const target = path.resolve(source.root, rel);
-  if (!target.startsWith(path.resolve(source.root) + path.sep)) throw new HttpError(400, "경로가 올바르지 않습니다.");
+  // Only a plain relative path, also through links inside the folder (resolveInside); a missing folder is a missing file.
+  const target = await resolveInside(source.root, rel).catch((error) => {
+    if (error.code === "ENOENT") throw new HttpError(404, "파일이 없습니다.");
+    throw error;
+  });
   const stat = await fs.stat(target).catch(() => null);
   if (!stat?.isFile()) throw new HttpError(404, "파일이 없습니다.");
   return { target, size: stat.size, mime: MIME[path.extname(target).toLowerCase()] ?? "application/octet-stream" };
@@ -204,9 +217,24 @@ export async function trashFile(id, rel, trash) {
   await trash.moveIn({ originalPath: target, trashPath: path.join(SOURCES[id].root, "_deleted", day, rest.join("/")), label: `${path.basename(SOURCES[id].root)} · ${rel}` });
 }
 
+const thumbMaking = new Map();
 let thumbWorkers = 0;
 const thumbWaiting = [];
 const THUMB_WIDTH = 480;
+
+async function makeThumb(original, target, ffmpegPath) {
+  if (thumbWorkers >= 4) await new Promise((resolve) => thumbWaiting.push(resolve));
+  thumbWorkers += 1;
+  try {
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    const part = `${target}.part.jpg`;
+    await runCapture(ffmpegFor(ffmpegPath), ["-v", "error", "-y", "-i", original, "-frames:v", "1", "-vf", `scale='min(${THUMB_WIDTH},iw)':-2`, "-q:v", "4", part], { timeoutMs: 30_000 });
+    await fs.rename(part, target);
+  } finally {
+    thumbWorkers -= 1;
+    thumbWaiting.shift()?.();
+  }
+}
 
 /**
  * A small JPEG of a picture for the cards, made once with ffmpeg and kept in <dataDir>/db-thumbs/<source>/ (made again when the
@@ -217,17 +245,9 @@ export async function thumbFile(id, rel, { ffmpegPath, dataDir }) {
   const target = path.join(dataDir, "db-thumbs", id, `${rel}.jpg`);
   const [from, made] = await Promise.all([fs.stat(original.target), fs.stat(target).catch(() => null)]);
   if (!made || made.mtimeMs < from.mtimeMs || made.size === 0) {
-    if (thumbWorkers >= 4) await new Promise((resolve) => thumbWaiting.push(resolve));
-    thumbWorkers += 1;
-    try {
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      const part = `${target}.part.jpg`;
-      await runCapture(ffmpegFor(ffmpegPath), ["-v", "error", "-y", "-i", original.target, "-frames:v", "1", "-vf", `scale='min(${THUMB_WIDTH},iw)':-2`, "-q:v", "4", part], { timeoutMs: 30_000 });
-      await fs.rename(part, target);
-    } finally {
-      thumbWorkers -= 1;
-      thumbWaiting.shift()?.();
-    }
+    // Two requests for one missing thumbnail wait for the same ffmpeg run (they would write the same part file).
+    if (!thumbMaking.has(target)) thumbMaking.set(target, makeThumb(original.target, target, ffmpegPath).finally(() => thumbMaking.delete(target)));
+    await thumbMaking.get(target);
   }
   const info = await fs.stat(target);
   return { target, size: info.size, mime: "image/jpeg" };

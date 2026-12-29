@@ -42,7 +42,12 @@ export async function download(url, dest, expectedSize) {
   await fsp.mkdir(path.dirname(dest), { recursive: true });
   const response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
-  await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(part));
+  try {
+    await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(part));
+  } catch (error) {
+    await fsp.rm(part, { force: true });
+    throw error;
+  }
   const written = (await fsp.stat(part)).size;
   if (written === 0 || (expectedSize && written !== expectedSize)) {
     await fsp.rm(part, { force: true });
@@ -144,7 +149,7 @@ export async function runRunninghub({ roots, seen, site = "https://www.runninghu
         const snapshot = detail.snapshot ?? {};
         const params = snapshot.presetParams ?? {};
         const at = /^\d+$/.test(String(snapshot.snapshotAt)) ? new Date(Number(snapshot.snapshotAt)).toISOString() : String(snapshot.snapshotAt ?? "");
-        const day = at.slice(0, 10) || "unknown";
+        const day = DAY.test(at.slice(0, 10)) ? at.slice(0, 10) : "unknown";
         const dir = path.join(root, day);
         const ext = path.extname(new URL(detail.coverUrl).pathname) || ".jpg";
         await retried(() => download(detail.coverUrl, path.join(dir, `${id}${ext}`)));
@@ -167,7 +172,7 @@ export async function runRunninghub({ roots, seen, site = "https://www.runninghu
   return { checked, added, failed: failed.length, note: failed[0] ?? "" };
 }
 
-const SHELF_LABELS = { df: "DB-이미지 · Deep-F", "rh-image": "DB-이미지 · RunningHub", "hf-image": "DB-이미지 · HiggsField", "cv-image": "DB-이미지 · CivitAI", "rh-video": "DB-동영상 · RunningHub", "cv-video": "DB-동영상 · CivitAI" };
+const SHELF_LABELS = { df: "DB-이미지 · Deep-F", "rh-image": "DB-이미지 · RunningHub", "hf-image": "DB-이미지 · HiggsField", "cv-image": "DB-이미지 · CivitAI", "rh-video": "DB-동영상 · RunningHub", "cv-video": "DB-동영상 · CivitAI", "muse-image": "DB-이미지 · Muse", "muse-video": "DB-동영상 · Muse", "mr-video": "DB-동영상 · MemoReader", "etc-image": "DB-이미지 · ETC" };
 const readJson = (file) => fsp.readFile(file, "utf8").then((text) => JSON.parse(text), () => null);
 
 /** Notes that a collection made with the browser (scripts/ingest-site.mjs) put something on the shelf of `siteId`; the server shows it. */

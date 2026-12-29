@@ -69,6 +69,8 @@ export interface Job {
   finishedAt?: number;
   artifacts?: string[];
   error?: string | null;
+  /** The file was made but something about saving its record failed. */
+  warning?: string;
   code?: string | null;
   durationSeconds?: number | null;
   /** Sampler step of the running job (ComfyUI progress). */

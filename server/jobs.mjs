@@ -10,7 +10,7 @@ import { outsideRoots, runTool } from "./engine/tools.mjs";
 const HISTORY_LIMIT = 40;
 
 // Tools that use the ComfyUI of SongYUE2: a run of the user's own in that ComfyUI blocks starting another.
-const COMFY_TOOLS = new Set(["comfyui_krea_image", "comfyui_t2i", "comfyui_krea_control", "comfyui_controlnet", "comfyui_edit_model", "comfyui_image_edit", "h3_still", "h3_character_sheet", "h3_image", "wan_animate", "h3_local_video", "h3_reference_video", "character_sheet", "comfyui_workflow"]);
+const COMFY_TOOLS = new Set(["comfyui_krea_image", "comfyui_t2i", "comfyui_krea_control", "comfyui_controlnet", "comfyui_edit_model", "comfyui_image_edit", "h3_still", "h3_character_sheet", "h3_image", "wan_animate", "h3_local_video", "h3_reference_video", "character_sheet", "comfyui_workflow", "image_upscale", "video_upscale"]);
 
 /**
  * One GPU job at a time, run inside this server (no helper process). The queue keeps the current job's metadata and
@@ -30,6 +30,8 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
   // Work of a batch that stopped (a failure, a cancel, a restart): kept so the rest can be made later ("resume").
   let paused = [];
   let currentItem = null;
+  // True from the end of a batch job until its next one started: nothing else may slip in between.
+  let advancing = false;
   let loaded = null;
   const queueFile = path.join(dir, "queue.json");
 
@@ -127,7 +129,7 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
     }
     const next = pending.shift();
     try {
-      await start(next);
+      await start(next, { fromBatch: true });
     } catch (error) {
       paused = [...paused, next, ...pending];
       pending = [];
@@ -140,12 +142,17 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
   }
 
   /** Starts a job and returns it immediately; progress arrives as "job" events. */
-  async function start({ tool, inputs, allowRoot, meta = {} }) {
+  async function start({ tool, inputs, allowRoot, meta = {} }, { fromBatch = false } = {}) {
     await ready();
     const config = await getConfig();
-    if (current) throw new HttpError(409, "다른 작업이 진행 중입니다.", { job: current });
+    const refuseIfTaken = () => {
+      if (current || (advancing && !fromBatch)) throw new HttpError(409, "다른 작업이 진행 중입니다.", { job: current });
+    };
+    refuseIfTaken();
     if (COMFY_TOOLS.has(tool) && (await createComfy(config.connections.comfyUrl).busy())) throw new HttpError(409, "ComfyUI가 다른 작업을 하고 있습니다.");
     if (await songyueBusy(config.connections.songyueUrl)) throw new HttpError(409, "SongYUE2가 곡을 만드는 중입니다.");
+    // Another start may have got in while the engines were being asked.
+    refuseIfTaken();
 
     const job = { id: randomUUID().slice(0, 8), tool, status: "running", startedAt: Date.now(), meta };
     current = job;
@@ -169,7 +176,8 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
     const finished = offending
       ? Promise.resolve({ ok: false, code: "path_outside", error: `허용된 폴더 밖의 경로입니다: ${offending}`, artifacts: [] })
       : run({ tool, inputs, connections: config.connections, ffmpegPath: config.ffmpegPath, signal: controller.signal, onProgress });
-    finished.then(async (result) => {
+    const settled = finished.catch((error) => ({ ok: false, error: error?.message ?? String(error), artifacts: [] }));
+    settled.then(async (result) => {
       const cancelled = job.status === "cancelled";
       if (!cancelled) job.status = result.ok ? "done" : "failed";
       delete job.progress;
@@ -181,13 +189,18 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
         durationSeconds: result.durationSeconds ?? null,
         seed: result.seed ?? null,
       });
+      advancing = pending.length > 0;
       current = null;
       controller = null;
       void persist();
-      await afterJob(job, result);
+      try {
+        await afterJob(job, result);
+      } finally {
+        advancing = false;
+      }
       publish(job);
       if (current === null) void Promise.resolve(onIdle?.()).catch(() => {});
-    });
+    }).catch((error) => console.warn(`[jobs] could not finish job ${job.id} (${job.tool}):`, error));
     return job;
   }
 
@@ -211,17 +224,22 @@ export function createJobQueue({ dir, getConfig, events, onFinished, onIdle, run
       if (!Array.isArray(items) || items.length === 0) throw new HttpError(400, "만들 항목이 없습니다.");
       const id = randomUUID().slice(0, 8);
       const tagged = items.map((item, index) => ({ ...item, meta: { ...item.meta, batch: { id, index: index + 1, total: items.length } } }));
-      // The rest must be waiting before the first job starts: a job that fails at once ends its batch right away.
-      pending = tagged.slice(1);
-      let first;
-      try {
-        first = await start(tagged[0]);
-      } catch (error) {
-        pending = [];
-        throw error;
-      }
-      await persistQueue();
-      return { job: first, queued: pending.length };
+      // One batch is set up at a time, and never over one that is still running: its waiting items would be lost.
+      return mutex("batch", async () => {
+        await ready();
+        if (current || advancing || pending.length > 0) throw new HttpError(409, "다른 작업이 진행 중입니다.", { job: current });
+        // The rest must be waiting before the first job starts: a job that fails at once ends its batch right away.
+        pending = tagged.slice(1);
+        let first;
+        try {
+          first = await start(tagged[0]);
+        } catch (error) {
+          pending = [];
+          throw error;
+        }
+        await persistQueue();
+        return { job: first, queued: pending.length };
+      });
     },
 
     /** Starts the paused work again (the stopped item first, then the rest one after another). */

@@ -75,6 +75,7 @@ export default function JobList({ projectId, jobs, outputs, pending, paused, onC
             )}
           </div>
           {(job.status === "failed" || job.status === "interrupted") && job.error && <p className="error">{job.error}</p>}
+          {job.warning && <p className="error">{job.warning}</p>}
         </article>
       ))}
     </div>
