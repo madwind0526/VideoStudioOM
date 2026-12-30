@@ -20,6 +20,7 @@ interface Choice {
   rel?: string;
   path?: string;
   text?: string;
+  adult?: boolean;
 }
 type Base = Choice | "none" | undefined;
 type ThingId = AxisId | "portrait2";
@@ -56,7 +57,7 @@ const saved = (): Board => {
 };
 
 const thumbOf = (choice: Choice) => (choice.rel ? refUrl(choice.rel, "thumb") : choice.path ? mediaUrl(PROJECT, choice.path) : "");
-const fromRef = (item: RefItem): Choice => ({ key: item.id, label: item.name, rel: coverOf(item) });
+const fromRef = (item: RefItem): Choice => ({ key: item.id, label: item.name, rel: coverOf(item), ...(item.adult ? { adult: true } : {}) });
 const fromFile = (file: MediaFile): Choice => ({ key: file.path, label: file.path.split("/").pop()!, path: file.path });
 
 interface Cell {
@@ -168,7 +169,7 @@ export default function BoardPage({ props, images, jobTick }: { props: SectionPr
       background: chosen("background")?.text ? undefined : chosen("background"),
     };
     const files = SLOTS.filter((slot) => bySlot[slot.id]).map((slot) => ({ slot: slot.id, rel: bySlot[slot.id]!.rel, path: bySlot[slot.id]!.path }));
-    const prompt = boardPrompt(Object.fromEntries(files.map((file) => [file.slot, true])), { angle, light: chosen("light")?.text, background: chosen("background")?.text, custom: board.custom.trim(), outfitName: outfitOf("costume"), drawnOutfit: catalog?.costume.find((item) => item.id === chosen("costume")?.key)?.drawn, drawnStyle: board.drawnStyle, couple: board.couple, outfit1: sheet ? undefined : board.outfit1, outfit2: sheet ? undefined : board.outfit2, duoPose: duo ? DUO_POSES[pose!.id] : undefined, sheet, poseName: duo || !pose ? undefined : poseWords(pose), hair1: hairOf("portrait"), hair2: duo ? hairOf("portrait2" as ThingId) : undefined, sheetOutfit1: sheet ? personOf("portrait")?.outfit : undefined, sheetOutfit2: sheet && duo ? personOf("portrait2" as ThingId)?.outfit : undefined });
+    const prompt = boardPrompt(Object.fromEntries(files.map((file) => [file.slot, true])), { angle, light: chosen("light")?.text, background: chosen("background")?.text, custom: board.custom.trim(), outfitName: outfitOf("costume"), drawnOutfit: catalog?.costume.find((item) => item.id === chosen("costume")?.key)?.drawn, drawnStyle: board.drawnStyle, couple: board.couple, outfit1: sheet ? undefined : board.outfit1, outfit2: sheet ? undefined : board.outfit2, duoPose: duo ? (DUO_POSES[pose!.id] ?? pose!.en) : undefined, sheet, poseName: duo || !pose ? undefined : poseWords(pose), hair1: hairOf("portrait"), hair2: duo ? hairOf("portrait2" as ThingId) : undefined, sheetOutfit1: sheet ? personOf("portrait")?.outfit : undefined, sheetOutfit2: sheet && duo ? personOf("portrait2" as ThingId)?.outfit : undefined });
     const name = `board-${hashOf({ model: model.id, width, height, sampling: model.sampling, prompt, files })}.png`;
     return { missing: "", name, prompt, files };
   };

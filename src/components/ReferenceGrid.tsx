@@ -16,6 +16,7 @@ export interface RefItem {
   hair?: string;
   outfit?: string;
   posture?: string;
+  adult?: boolean;
   drawn?: boolean;
   file?: string;
   angles?: Record<string, PoseView>;

@@ -198,12 +198,13 @@ export function boardProblems({ x, y, values, base }) {
     if (!base.portrait2 || base.portrait2 === "none") problems.push("인물 2: 고정값(Base)을 고르세요.");
     if (varies("costume")) problems.push("2인 포즈는 의상을 글로만 정하므로 X·Y축에서 빼세요.");
   }
-  // Photo shoot and couple poses are never combined with a school style character sheet or costume.
+  // Photo shoot, adult and couple poses (adult flag or glam_/duo_ id) are never combined with a school style character sheet or costume.
+  const adultPose = (pose) => Boolean(pose?.adult) || /^(glam|duo)_/.test(pose?.key ?? "");
   const poses = varies("pose") ? (values.pose ?? []) : [base.pose];
   const people = [...(varies("portrait") ? (values.portrait ?? []) : [base.portrait]), base.portrait2];
-  if (poses.some((pose) => /^(glam|duo)_/.test(pose?.key ?? "")) && people.some((person) => person?.label?.startsWith("교복풍"))) problems.push("화보·커플 포즈는 교복풍 캐릭터 시트와 함께 쓸 수 없습니다.");
+  if (poses.some(adultPose) && people.some((person) => person?.label?.startsWith("교복풍"))) problems.push("화보·섹시·커플 포즈는 교복풍 캐릭터 시트와 함께 쓸 수 없습니다.");
   const outfits = varies("costume") ? (values.costume ?? []) : [base.costume];
-  if (poses.some((pose) => /^(glam|duo)_/.test(pose?.key ?? "")) && outfits.some((outfit) => outfit?.label?.startsWith("교복풍"))) problems.push("화보·커플 포즈는 교복풍 의상과 함께 쓸 수 없습니다.");
+  if (poses.some(adultPose) && outfits.some((outfit) => outfit?.label?.startsWith("교복풍"))) problems.push("화보·섹시·커플 포즈는 교복풍 의상과 함께 쓸 수 없습니다.");
   const cells = (values[x]?.length ?? 0) * (values[y]?.length ?? 0);
   if (cells > MAX_CELLS) problems.push(`한 번에 ${MAX_CELLS}장까지입니다 (지금 ${cells}장).`);
   return problems;

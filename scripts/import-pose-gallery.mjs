@@ -1,10 +1,9 @@
 // Copies the reference pictures of a clone of github.com/anhao/ai-pose-gallery-zh into <INPUT>/Reference and writes catalog.json
 // with Korean names. The folder keeps the layout of the clone (img/...), so another tool can use the same files through a link.
-// Adult material is left out: the two-person poses (except the few reviewed as ordinary couple poses, couplePose in the Korean
-// list; ids "duo_...", category "2인"), the two costume categories the gallery's safe mode hides, the chest and
-// "explicit" upper body pose categories, costumes marked sensitive, and every character card with an age under 20. From the
-// "sexy" full body poses only the ones reviewed as ordinary photo-shoot poses are taken (glamourPose in the Korean list);
-// their ids start with "glam_", which the board uses to keep them away from school style character cards.
+// All pose groups of pose.json are imported: ids start with "full_" (standard), "glam_" (sexy full body; reviewed names in
+// glamourPose), "upper_" (upper body) and "duo_" (two people; reviewed names in couplePose). All glamour, duo and explicit upper
+// poses carry adult: true so the board keeps them away from school style cards and outfits. The lingerie and sexy costume
+// categories are imported too. Costumes marked 敏感 and character cards under age 20 are still left out.
 //   node scripts/import-pose-gallery.mjs <clone folder>
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -19,6 +18,7 @@ const read = async (name) => JSON.parse(await fs.readFile(path.join(source, "dat
 // English descriptions of the items; the board puts those of the chosen items into its prompt.
 const english = (name) => read(path.join("i18n", "en", name));
 const [poseEn, termEn, characterEn] = [await english("poses.json"), await english("terms.json"), await english("characters.json")];
+const poseKo = await read(path.join("i18n", "ko", "poses.json"));
 const portraitZh = new Map((await read("portrait-zh.json")).map((item) => [item.id, item]));
 function hairOf(id) {
   const item = portraitZh.get(id);
@@ -49,20 +49,35 @@ async function copy(rel) {
 }
 
 const ANGLE = { 正面: "front", 斜め: "diag", 横: "side", 上から: "high", 下から: "low" };
-const POSE_SYSTEMS = { "全身1人・標準系": ["full", "전신"], 上半身1人: ["upper", "상반신"] };
+const POSE_SYSTEMS = { "全身1人・標準系": ["full", "전신"], "全身1人・セクシー系": ["glam", "전신"], 上半身1人: ["upper", "상반신"], "2人絡み": ["duo", "2인"] };
 // The body position, said in words: without it a drawing of a sitting pose is often made standing.
 const POSTURE = { 立ち: "standing", 座り: "sitting", "横座り・女の子座り": "sitting with both legs folded to one side", 寝そべり: "lying down", 膝立ち: "kneeling", "膝立ち・四つん這い": "kneeling", しゃがみ: "squatting", 前かがみ: "leaning forward", "のけぞり・反り": "arching the back", ひねり: "twisting the body" };
-const ADULT_POSE_CATEGORIES = new Set(["胸寄せ・谷間強調系", "セクシー・露骨寄り系"]);
+const ADULT_UPPER = { "胸寄せ・谷間強調系": "가슴 강조", "セクシー・露骨寄り系": "섹시" };
 const poses = new Map();
 for (const item of await read("pose.json")) {
+  const system = POSE_SYSTEMS[item["系統"]];
+  if (!system) continue;
+  const sourceKey = item.id.replace(/_[a-z]+$/, "");
   const glamour = item["系統"] === "全身1人・セクシー系" ? ko.glamourPose[item["ポーズ番号"]] : undefined;
   const couple = item["系統"] === "2人絡み" ? ko.couplePose[item["ポーズ番号"]] : undefined;
-  const system = couple ? ["duo", "2인"] : glamour ? ["glam", "전신"] : POSE_SYSTEMS[item["系統"]];
-  if (!system || ADULT_POSE_CATEGORIES.has(item["分類"])) continue;
+  const adult = system[0] === "glam" || system[0] === "duo" || Boolean(ADULT_UPPER[item["分類"]]);
   const key = `${system[0]}_${item["ポーズ番号"]}`;
-  if (!poses.has(key)) poses.set(key, { id: key, name: couple ?? glamour ?? ko.pose[key] ?? key, category: `${system[1]} · ${couple ? "커플" : glamour ? "화보" : (ko.poseCategory[item["分類"]] ?? item["分類"])}`, angles: {} });
-  if (!couple) poses.get(key).en ??= poseEn[item.id.replace(/_[a-z]+$/, "")];
-  if (!couple) poses.get(key).posture ??= POSTURE[item["分類"]];
+  const name = couple ?? glamour ?? ko.pose[key] ?? poseKo[sourceKey] ?? key;
+  const category = couple
+    ? "2인 · 커플"
+    : system[0] === "duo"
+      ? "2인 · 성인"
+      : glamour
+        ? "전신 · 화보"
+        : system[0] === "glam"
+          ? "전신 · 섹시"
+          : ADULT_UPPER[item["分類"]]
+            ? `상반신 · ${ADULT_UPPER[item["分類"]]}`
+            : `${system[1]} · ${ko.poseCategory[item["分類"]] ?? item["分類"]}`;
+  if (!poses.has(key)) poses.set(key, { id: key, name, category, ...(adult ? { adult: true } : {}), angles: {} });
+  // Duo descriptions are the board's DUO_POSES for the reviewed couple poses, and `en` for the others.
+  if (system[0] !== "duo" || !couple) poses.get(key).en ??= poseEn[sourceKey];
+  if (system[0] !== "duo") poses.get(key).posture ??= POSTURE[item["分類"]];
   const file = await copy(item["原寸"]);
   if (file) poses.get(key).angles[ANGLE[item["アングル"]]] = { file, depth: await copy(`img/depth/${item.id}.webp`) };
 }

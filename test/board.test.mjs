@@ -35,6 +35,16 @@ test("board problems: a photo shoot pose is not combined with a school style she
   assert.equal(pick("full_P001"), "");
 });
 
+test("board problems: adult-flagged upper and couple poses stay away from school style sheets and outfits", () => {
+  const schoolSheet = { portrait: { key: "char_005", label: "교복풍 005" }, angle: "front", light: "none", background: "none", costume: { key: "S1", label: "plain" } };
+  const schoolOutfit = { portrait: {}, angle: "front", light: "none", background: "none", costume: { key: "charadb-O001", label: "교복풍 세일러복" } };
+  const check = (pose, base) => boardProblems({ x: "pose", y: "light", values: { pose: [pose], light: [1] }, base }).join();
+  assert.match(check({ key: "upper_P051", adult: true }, schoolSheet), /교복풍 캐릭터 시트/);
+  assert.match(check({ key: "upper_P026", adult: true }, schoolOutfit), /교복풍 의상/);
+  assert.equal(check({ key: "upper_P051" }, schoolSheet), "");
+  assert.equal(check({ key: "upper_P001" }, schoolSheet), "");
+});
+
 test("board prompt for Krea 2: the outfit goes in as words, with or without a pose", () => {
   assert.match(kreaBoardPrompt({ pose: true, outfit: "red coat", angle: "side" }), /mannequin in the first picture.*red coat.*in profile/);
   assert.match(kreaBoardPrompt({ pose: false }), /person in the first picture.*everyday clothes/);
