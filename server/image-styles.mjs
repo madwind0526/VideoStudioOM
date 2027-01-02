@@ -32,6 +32,8 @@ export function checkSettings(input) {
   } else if (input.upscale === null) out.upscale = null;
   if (input.count !== undefined) out.count = text(String(input.count), 3) || "4";
   if (typeof input.template === "string") out.template = text(input.template, 3000);
+  // The art style phrase that is put in front of the description.
+  if (typeof input.prompt === "string" && input.prompt.trim()) out.prompt = text(input.prompt.trim(), 1000);
   return out;
 }
 

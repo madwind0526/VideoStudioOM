@@ -14,22 +14,58 @@ const PICTURE = /\.(png|jpe?g|webp)$/i;
 const SCHOOL = /교복|school|serafuku|gym uniform|gakuran/i;
 // A picture under a folder of this name is a drawing: the board asks whether to make its clothes real or keep them drawn.
 const DRAWN = /(^|\/)(애니|anime)[^/]*\//i;
+// Own pictures have no catalog flags, so folder names carry them: "성인" (adult pose or costume) and the two-person folders.
+const ADULT = /(^|\/)(성인|adult)\//i;
+const DUO = /(^|\/)(couple|two-people|커플|2인)\//i;
+// Listed costumes of these categories count as adult as well.
+const ADULT_COSTUME = /^(란제리|섹시)$/;
 
-/** The user's own pictures of one kind. The first sub-folder is the category, a .txt beside a picture is its English description. */
+// A pose picture may name its camera angle at the end ("wave_front", "wave_34", "wave_side"); "..._depth" is the depth map of that view
+// and "..._line" its line drawing.
+const VIEWS = { front: "front", diag: "diag", "34": "diag", "3-4": "diag", side: "side", high: "high", low: "low" };
+
+/** The user's own pose pictures grouped by name: one item with all its angles and their depth maps. */
+export function groupPoses(rels) {
+  const groups = new Map();
+  for (const rel of rels) {
+    let stem = rel.replace(PICTURE, "");
+    const extra = /[ _-](depth|line)$/i.exec(stem);
+    if (extra) stem = stem.slice(0, extra.index);
+    const angle = /[ _-](front|diag|34|3-4|side|high|low)$/i.exec(stem);
+    const view = angle ? VIEWS[angle[1].toLowerCase()] : "front";
+    const key = angle ? stem.slice(0, angle.index) : stem;
+    const views = groups.get(key) ?? {};
+    views[view] = { ...views[view], [extra ? extra[1].toLowerCase() : "file"]: rel };
+    groups.set(key, views);
+  }
+  // A line drawing or depth map without its picture stands as the picture itself.
+  return [...groups].map(([key, views]) => ({ key, angles: Object.fromEntries(Object.entries(views).map(([view, { file, line, depth }]) => [view, { file: file ?? line ?? depth, depth: depth ?? null, ...(line ? { line } : {}) }])) }));
+}
+
+/** The user's own pictures of one kind. The first two sub-folders are the category, a .txt beside a picture is its English description. */
 async function ownItems(root, kind) {
   const base = `my/${kind}`;
   await fs.mkdir(path.join(root, base), { recursive: true }).catch(() => {});
   const entries = await fs.readdir(path.join(root, base), { recursive: true, withFileTypes: true }).catch(() => []);
   const rels = entries.filter((entry) => entry.isFile() && PICTURE.test(entry.name)).map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
+  rels.sort((x, y) => x.localeCompare(y, "ko"));
+  // A costume's back view ("name_back") stays in the folder but is not listed beside its front.
+  const stems = new Set(rels.map((rel) => rel.replace(PICTURE, "")));
+  const listed = kind === "costume" ? rels.filter((rel) => !/_back$/i.test(rel.replace(PICTURE, "")) || !stems.has(rel.replace(PICTURE, "").slice(0, -5))) : rels;
+  const groups = kind === "pose" ? groupPoses(rels) : listed.map((rel) => ({ key: rel.replace(PICTURE, ""), file: rel }));
   return Promise.all(
-    rels.sort((a, b) => a.localeCompare(b, "ko")).map(async (rel) => {
+    groups.map(async ({ key, file, angles }) => {
+      // The id follows the front (or first) picture, so a single picture keeps the id it always had.
+      const rel = file ?? (angles.front ?? Object.values(angles)[0]).file;
       const inside = rel.slice(base.length + 1);
-      const sub = inside.includes("/") ? inside.split("/")[0] : "";
-      const plain = path.basename(rel).replace(PICTURE, "");
-      const words = (await fs.readFile(path.join(root, rel.replace(PICTURE, ".txt")), "utf8").catch(() => "")).trim().slice(0, 1000);
+      const sub = inside.split("/").slice(0, -1).slice(0, 2).join(" · ");
+      const plain = path.basename(angles ? key : rel.replace(PICTURE, ""));
+      const read = (stem) => fs.readFile(path.join(root, `${stem}.txt`), "utf8").catch(() => "");
+      const words = ((await read(key)) || (await read(rel.replace(PICTURE, "")))).trim().slice(0, 1000);
       const school = kind !== "pose" && SCHOOL.test(`${inside} ${words}`);
-      const item = { id: `my_${createHash("sha1").update(rel).digest("hex").slice(0, 12)}`, name: school ? `교복풍 ${plain}` : plain, category: sub ? `내 자료 · ${sub}` : "내 자료", keywords: words };
-      if (kind === "pose") return { ...item, en: words, angles: { front: { file: rel, depth: null } } };
+      const flags = { ...(ADULT.test(inside) ? { adult: true } : {}), ...(angles && DUO.test(inside) ? { duo: true } : {}) };
+      const item = { ...flags, id: `my_${createHash("sha1").update(rel).digest("hex").slice(0, 12)}`, name: school && !plain.startsWith("교복풍") ? `교복풍 ${plain}` : plain, category: sub ? `내 자료 · ${sub}` : "내 자료", keywords: words };
+      if (angles) return { ...item, en: words, angles };
       return { ...item, file: rel, ...(kind === "portrait" ? { en: words } : {}), ...(kind === "character" ? { outfit: words } : {}), ...(DRAWN.test(inside) ? { drawn: true } : {}) };
     }),
   );
@@ -55,7 +91,7 @@ export async function catalog(root = SOURCES.ref.root) {
           if (await present(view.file)) angles[angle] = { file: view.file, depth: view.depth && (await present(view.depth)) ? view.depth : null };
         }
         if (Object.keys(angles).length) kept.push({ ...item, angles });
-      } else if (await present(item.file)) kept.push(item.id.startsWith("charadb-") ? { ...item, drawn: true } : item);
+      } else if (await present(item.file)) kept.push({ ...item, ...(item.id.startsWith("charadb-") ? { drawn: true } : {}), ...(kind === "costume" && ADULT_COSTUME.test(item.category) ? { adult: true } : {}) });
     }
     result[kind] = [...(await ownItems(root, kind)), ...kept];
   }

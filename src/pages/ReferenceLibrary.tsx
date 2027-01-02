@@ -19,15 +19,15 @@ export default function ReferenceLibrary({ kind, notify, onSend }: { kind: RefKi
   const [sliding, setSliding] = useState(false);
   const [starred, setStarred] = useState(false);
   const [angle, setAngle] = useState("front");
-  const [depth, setDepth] = useState(false);
+  const [look, setLook] = useState<"file" | "line" | "depth">("file");
 
   if (!catalog) return <p className="muted" style={{ padding: 24 }}>자료를 읽는 중입니다...</p>;
   const star = (item: RefItem) => `ref:${kind}/${item.id}`;
-  // A pose shows the chosen angle (and its depth picture); a pose without that angle shows its front.
+  // A pose shows the chosen angle (and its line drawing or depth picture); a pose without that angle shows its front.
   const picture = (item: RefItem) => {
     if (kind !== "pose") return coverOf(item);
     const view = item.angles?.[angle];
-    return (view && ((depth && view.depth) || view.file)) || coverOf(item);
+    return (view && (view[look] || view.file)) || coverOf(item);
   };
   const paths = shown.map(picture);
   const send = (item: RefItem) =>
@@ -70,9 +70,11 @@ export default function ReferenceLibrary({ kind, notify, onSend }: { kind: RefKi
                     </option>
                   ))}
                 </select>
-                <label className="row" style={{ gap: 4 }}>
-                  <input type="checkbox" checked={depth} onChange={(event) => setDepth(event.target.checked)} /> 깊이(depth)
-                </label>
+                <select aria-label="그림 종류" value={look} onChange={(event) => setLook(event.target.value as typeof look)}>
+                  <option value="file">3D 마네킹</option>
+                  <option value="line">선화</option>
+                  <option value="depth">깊이(depth)</option>
+                </select>
               </>
             )}
             <label className="row" style={{ gap: 4 }}>

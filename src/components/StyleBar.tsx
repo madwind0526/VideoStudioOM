@@ -18,6 +18,8 @@ export interface StyleSettings {
   upscale?: UpscaleHow | null;
   count?: string;
   template?: string;
+  /** The art style phrase put in front of the picture description. */
+  prompt?: string;
 }
 export interface SavedStyle {
   id: string;

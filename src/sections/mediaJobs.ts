@@ -55,14 +55,23 @@ export interface SceneOpt {
   cameraSpeed?: string | string[];
   cameraAmount?: string | string[];
   cameraLens?: string | string[];
+  /** Shot size and angle (ids of CAMERA_FRAMING in sceneJobs.ts); unset adds nothing. */
+  cameraShot?: string | string[];
+  cameraAngle?: string | string[];
+  cameraView?: string;
 }
 
-/** The camera choices of one scene; a camera preset holds the same four. */
+/** The camera choices of one scene; a camera preset holds the same keys. */
 export interface CameraSetting {
   camera?: string | string[];
   cameraSpeed?: string | string[];
   cameraAmount?: string | string[];
   cameraLens?: string | string[];
+  /** Shot size and angle (ids of CAMERA_FRAMING in sceneJobs.ts); unset adds nothing. */
+  cameraShot?: string | string[];
+  cameraAngle?: string | string[];
+  /** A shot picked from the camera presets: its English phrase. */
+  cameraView?: string;
 }
 export type SceneOpts = Record<string, SceneOpt>;
 

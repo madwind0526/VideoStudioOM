@@ -47,10 +47,11 @@ const LIBRARY_TABS: { tab: LibraryTab; label: string; icon: LucideIcon }[] = [
   { tab: "prompts", label: "프롬프트 관리", icon: FileText },
 ];
 /** The image menu: four ways to make a picture. */
-type ImageTab = "make" | "vary" | "ref" | "sheet" | "board";
+type ImageTab = "make" | "vary" | "ref" | "sheet" | "board" | "face";
 const IMAGE_TABS: { tab: ImageTab; label: string }[] = [
   { tab: "make", label: "이미지 생성 (T2I)" },
   { tab: "vary", label: "이미지 편집 (I2I)" },
+  { tab: "face", label: "표정·머리 바꾸기" },
   { tab: "ref", label: "참조후 재생성 (R2I)" },
   { tab: "board", label: "조합판 (X·Y 비교)" },
   { tab: "sheet", label: "캐릭터 시트" },

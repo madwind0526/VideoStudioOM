@@ -17,6 +17,7 @@ import { describePictures } from "./describe.mjs";
 import { composePrompts, editInstruction, reviseImagePrompt, splitPrompt } from "./images.mjs";
 import { defaultPool, pickCombinations, pickOne, readPool, writePool } from "./image-pool.mjs";
 import { readStyles, writeStyles } from "./image-styles.mjs";
+import { readStylePresets, thumbPath } from "./style-presets.mjs";
 import { buildSources, expandMany, readWildcardFiles } from "./wildcards.mjs";
 import { runTool } from "./engine/tools.mjs";
 import { dialogueScript, generateBible, generateDialogueScenario, generateScenario, generateScript, generateSynopses } from "./story.mjs";
@@ -560,6 +561,25 @@ export async function handleApi(req, res, url, { settings, projects, events, job
     }
     const prompts = await withPromptLog(projects, IMAGE_LIBRARY, "image-compose", askWith((await settings.get()).llm), (logged) => readPool(poolFile).then((pool) => composePrompts({ combinations: body.combinations, base: body.base, labels: Object.fromEntries(pool.categories.map(({ id, label }) => [id, label])) }, logged)));
     sendJson(res, 200, { prompts });
+    return true;
+  }
+  if (pathname === "/api/images/style-presets" || pathname === "/api/images/style-presets/thumb") {
+    // The built-in presets (local data, see server/style-presets.mjs): the list, and the thumbnail of one. "set": style (default), light, camera, edit.
+    if (method !== "GET") methodNotAllowed();
+    const paths = promptPaths(dataDir);
+    const asked = url.searchParams.get("set");
+    const set = ["light", "camera", "edit"].includes(asked) ? asked : "style";
+    const thumbs = paths[`${set}Thumbs`];
+    if (pathname === "/api/images/style-presets") sendJson(res, 200, { presets: await readStylePresets(paths[`${set}Presets`], thumbs) });
+    else {
+      const file = thumbPath(thumbs, url.searchParams.get("id") ?? "");
+      const data = file && (await readFile(file).catch(() => null));
+      if (!data) sendJson(res, 404, { error: "그림이 없습니다." });
+      else {
+        res.writeHead(200, { "content-type": "image/jpeg", "content-length": data.length, "cache-control": "private, max-age=86400" });
+        res.end(data);
+      }
+    }
     return true;
   }
   if (pathname === "/api/images/styles") {

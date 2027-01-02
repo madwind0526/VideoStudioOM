@@ -1,4 +1,4 @@
-import { Dices, FileText, Images, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Dices, FileText, Images, Sparkles, Trash2, Wand2, Palette } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, mediaUrl, type MediaFile, type ProjectSettingsView, type ProjectSummary } from "../api";
 import JobList from "../components/JobList";
@@ -8,6 +8,7 @@ import Lightbox, { stepIn } from "../components/Lightbox";
 import PromptLog from "../components/PromptLog";
 import SizePicker from "../components/SizePicker";
 import type { StyleSettings } from "../components/StyleBar";
+import StylePresetDialog from "../components/StylePresetDialog";
 import UpscaleDialog from "../components/UpscaleDialog";
 import { samplingInputs, useModelChoice } from "../components/ModelPicker";
 import { UPSCALE_WORKFLOWS } from "../../shared/upscale.mjs";
@@ -22,6 +23,7 @@ import ImageRandom from "./ImageRandom";
 import PromptPick from "./PromptPick";
 import BoardPage from "./BoardPage";
 import ImageEdit from "./ImageEdit";
+import ImageFace from "./ImageFace";
 import ImageRef from "./ImageRef";
 import ImageSheet from "./ImageSheet";
 import ImageVary from "./ImageVary";
@@ -30,8 +32,8 @@ import ImageVary from "./ImageVary";
 const LIBRARY = "_images";
 
 
-type Tab = "make" | "vary" | "ref" | "sheet" | "board";
-const TITLES: Record<Tab, string> = { make: "이미지 생성", vary: "이미지 편집", ref: "참조후 재생성", sheet: "캐릭터 시트", board: "조합판" };
+type Tab = "make" | "vary" | "ref" | "sheet" | "board" | "face";
+const TITLES: Record<Tab, string> = { make: "이미지 생성", vary: "이미지 편집", ref: "참조후 재생성", sheet: "캐릭터 시트", board: "조합판", face: "표정·머리 바꾸기" };
 
 interface Props {
   tab: Tab;
@@ -184,6 +186,8 @@ function Library({ tab, project, view, jobTick, notify, onReset }: { tab: Tab; p
         <ImageSheet props={props} images={images} favorites={favorites} order={order} onOrder={setOrder} />
       ) : tab === "board" ? (
         <BoardPage props={props} images={sorted} jobTick={jobTick} />
+      ) : tab === "face" ? (
+        <ImageFace props={props} images={images} loras={loras} upscale={upscale} count={count} options={optionsFor(true)} favorites={favorites} order={order} onOrder={setOrder} />
       ) : tab === "vary" ? (
         <ImageEdit initial={draft ? { prompt: draft.prompt, image: draft.image } : undefined} props={props} images={images} loras={loras} upscale={upscale} count={count} options={optionsFor(true)} favorites={favorites} order={order} onOrder={setOrder} />
       ) : (
@@ -254,6 +258,8 @@ interface StyleHandles {
   setCount: (count: string) => void;
 }
 const TEMPLATE_KEY = "imageWildcardTemplate";
+const STYLE_PROMPT_KEY = "imageStylePrompt";
+const SHOT_KEY = "imageShotPrompt";
 
 function Maker({ initial, props, loras, upscale, size, count, options, style }: { initial?: string; props: SectionProps; loras: SceneLora[]; upscale: UpscaleHow | null; size: [number, number]; count: string; options: ReactNode; style: StyleHandles }) {
   const { project, view, jobs, notify, onJobsChanged } = props;
@@ -277,6 +283,39 @@ function Maker({ initial, props, loras, upscale, size, count, options, style }: 
     setMixState(next);
     try {
       localStorage.setItem(MIX_KEY, JSON.stringify(next));
+    } catch {
+      // Only remembered when the browser lets it.
+    }
+  };
+  // The art style phrase (a preset or a saved style), put in front of every description.
+  const [stylePrompt, setStylePromptState] = useState(() => {
+    try {
+      return localStorage.getItem(STYLE_PROMPT_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const setStylePrompt = (next: string) => {
+    setStylePromptState(next);
+    try {
+      localStorage.setItem(STYLE_PROMPT_KEY, next);
+    } catch {
+      // Only remembered when the browser lets it.
+    }
+  };
+  const [picking, setPicking] = useState<"" | "style" | "light" | "camera">("");
+  // Lighting and camera shot: put after the description.
+  const [shot, setShotState] = useState<{ light: string; camera: string }>(() => {
+    try {
+      return { light: "", camera: "", ...JSON.parse(localStorage.getItem(SHOT_KEY) ?? "{}") };
+    } catch {
+      return { light: "", camera: "" };
+    }
+  });
+  const setShot = (next: { light: string; camera: string }) => {
+    setShotState(next);
+    try {
+      localStorage.setItem(SHOT_KEY, JSON.stringify(next));
     } catch {
       // Only remembered when the browser lets it.
     }
@@ -305,6 +344,7 @@ function Maker({ initial, props, loras, upscale, size, count, options, style }: 
     if (saved.upscale !== undefined) style.setUpscale(saved.upscale);
     if (saved.count !== undefined) style.setCount(saved.count);
     if (saved.template !== undefined) setTemplate(saved.template);
+    setStylePrompt(saved.prompt ?? "");
   }
   const [drafting, setDrafting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -340,11 +380,16 @@ function Maker({ initial, props, loras, upscale, size, count, options, style }: 
     const extra = loraFields(loras);
     const items: MakeItem[] = Array.from({ length: number }, (_, index) => {
       // Saved prompts are used in turn: more pictures than prompts start over from the first one (every picture has its own seed).
-      const own = mixed.length > 0 ? mixed[index % mixed.length] : text;
+      const described = mixed.length > 0 ? mixed[index % mixed.length] : text;
+      const look = stylePrompt.trim().replace(/[.\s]+$/, "");
+      const own = [look, described, shot.light, shot.camera]
+        .map((part) => part.trim().replace(/[.\s]+$/, ""))
+        .filter((part, at) => part && (at === 1 || !described.includes(part)))
+        .join(". ");
       return {
         tool: model.tool,
         label: own,
-        record: { kind: "image", prompt: own, ...extra.recipe, imageModel: model.id, ...(Object.keys(model.sampling).length ? { sampling: model.sampling } : {}) },
+        record: { kind: "image", prompt: own, ...extra.recipe, imageModel: model.id, ...(look ? { stylePrompt: look } : {}), ...(shot.light ? { lightPrompt: shot.light } : {}), ...(shot.camera ? { cameraPrompt: shot.camera } : {}), ...(Object.keys(model.sampling).length ? { sampling: model.sampling } : {}) },
         inputs: { prompt: own, width, height, ...extra.inputs, ...samplingInputs(model, index), output_path: `assets/images/${mixed.length > 0 ? "mix" : "img"}-${id}-${String(index + 1).padStart(2, "0")}.png` },
       };
     });
@@ -367,6 +412,26 @@ function Maker({ initial, props, loras, upscale, size, count, options, style }: 
       <span className="hint">같은 설명으로 여러 장을 만듭니다. 장마다 시드가 달라서 서로 다른 그림이 나옵니다.</span>
       {model.picker}
       <div className="fields" style={{ marginTop: 14 }}>
+        <div className="field wide">
+          <label htmlFor="img-style">화풍</label>
+          <div className="row" style={{ gap: 8 }}>
+            <input id="img-style" type="text" value={stylePrompt} maxLength={1000} onChange={(event) => setStylePrompt(event.target.value)} placeholder="없음" style={{ flex: 1, minWidth: 0 }} />
+            <button className="btn" type="button" onClick={() => setPicking("style")}>
+              <Palette size={15} /> 화풍 고르기
+            </button>
+          </div>
+        </div>
+        {([["light", "조명"], ["camera", "구도"]] as const).map(([key, name]) => (
+          <div className="field wide" key={key}>
+            <label htmlFor={`img-${key}`}>{name}</label>
+            <div className="row" style={{ gap: 8 }}>
+              <input id={`img-${key}`} type="text" value={shot[key]} maxLength={500} onChange={(event) => setShot({ ...shot, [key]: event.target.value })} placeholder="없음" style={{ flex: 1, minWidth: 0 }} />
+              <button className="btn" type="button" onClick={() => setPicking(key)}>
+                <Palette size={15} /> {name} 고르기
+              </button>
+            </div>
+          </div>
+        ))}
         <div className="field wide">
           <label htmlFor="img-prompt">그림 설명</label>
           <textarea id="img-prompt" rows={5} value={prompt} maxLength={7000} onChange={(event) => setPrompt(event.target.value)} placeholder="예: 아침 햇살 속 데이지 꽃에 앉은 꿀벌" />
@@ -405,6 +470,30 @@ function Maker({ initial, props, loras, upscale, size, count, options, style }: 
           <Sparkles size={16} /> {running ? "다른 작업 진행 중" : mix.length > 0 ? `랜덤 프롬프트 ${mix.length}개로 ${count}장 만들기` : "만들기"}
         </button>
       </div>
+      {(picking === "light" || picking === "camera") && (
+        <StylePresetDialog
+          title={picking === "light" ? "조명 고르기" : "구도 고르기"}
+          set={picking}
+          onPick={(preset) => {
+            setShot({ ...shot, [picking]: preset.prompt });
+            setPicking("");
+          }}
+          onClose={() => setPicking("")}
+        />
+      )}
+      {picking === "style" && (
+        <StylePresetDialog
+          onPick={(preset) => {
+            // A preset is its phrase plus the default settings: Krea 2 Turbo, no LoRA.
+            model.choose("krea2-turbo", {});
+            style.setLoras([]);
+            setStylePrompt(preset.prompt);
+            setPicking("");
+            notify(`"${preset.name}" 화풍을 적용했습니다.`);
+          }}
+          onClose={() => setPicking("")}
+        />
+      )}
       {pickOpen && (
         <PromptPick
           onSave={(prompts) => {

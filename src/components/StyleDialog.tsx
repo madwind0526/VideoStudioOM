@@ -26,7 +26,7 @@ export function kindOfRecord(record: Record<string, unknown> | null | undefined)
  */
 export default function StyleDialog({ record: given, thumb, editing, onClose, notify }: { record?: Record<string, unknown> | null; thumb?: string; editing?: SavedStyle; onClose: () => void; notify: (text: string) => void }) {
   // Changing a saved style starts from what it holds, shown the way a picture's record would be.
-  const record = editing ? ({ imageModel: editing.settings.model, sampling: Object.fromEntries(Object.entries(editing.settings.values).filter(([key]) => key !== "seed")), ...(typeof editing.settings.values.seed === "number" ? { seed: editing.settings.values.seed } : {}), loras: editing.settings.loras ?? [] } as Record<string, unknown>) : given;
+  const record = editing ? ({ imageModel: editing.settings.model, sampling: Object.fromEntries(Object.entries(editing.settings.values).filter(([key]) => key !== "seed")), ...(typeof editing.settings.values.seed === "number" ? { seed: editing.settings.values.seed } : {}), loras: editing.settings.loras ?? [], stylePrompt: editing.settings.prompt ?? "" } as Record<string, unknown>) : given;
   const kind = editing?.settings.kind ?? kindOfRecord(record);
   const models = modelsFor(kind) as unknown as Model[];
   const recorded = typeof record?.imageModel === "string" ? record.imageModel : "";
@@ -34,6 +34,7 @@ export default function StyleDialog({ record: given, thumb, editing, onClose, no
   const [values, setValues] = useState<Values>(() => ({ ...(record?.sampling && typeof record.sampling === "object" ? (record.sampling as Values) : {}), ...(typeof record?.seed === "number" ? { seed: record.seed } : {}) }));
   const [loras, setLoras] = useState<SceneLora[]>(() => (Array.isArray(record?.loras) ? (record.loras as SceneLora[]) : []));
   const [name, setName] = useState(editing?.name ?? "");
+  const [stylePrompt, setStylePrompt] = useState(() => (typeof record?.stylePrompt === "string" ? record.stylePrompt : ""));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const model = models.find((item) => item.id === modelId);
@@ -64,7 +65,7 @@ export default function StyleDialog({ record: given, thumb, editing, onClose, no
       const same = others.find((item) => item.name === trimmed);
       if (same && !window.confirm(`"${trimmed}" 스타일이 이미 있습니다. 덮어쓸까요?`)) return;
       // A style that is changed keeps what this screen does not show (size, upscale, count, template).
-      const settings = { ...(editing?.settings ?? {}), kind, model: model.id, values, loras: loras.filter((lora) => lora.name.trim()) };
+      const settings = { ...(editing?.settings ?? {}), kind, model: model.id, values, loras: loras.filter((lora) => lora.name.trim()), prompt: stylePrompt.trim() };
       const entry = { id: editing?.id ?? same?.id ?? "", name: trimmed, savedAt: Date.now(), settings };
       const next: SavedStyle[] = editing ? styles.map((item) => (item.id === editing.id ? entry : item)).filter((item) => item === entry || item !== same) : same ? styles.map((item) => (item === same ? entry : item)) : [...styles, entry];
       await api("PUT", "/api/images/styles", { styles: next });
@@ -96,6 +97,10 @@ export default function StyleDialog({ record: given, thumb, editing, onClose, no
             <div className="field wide">
               <label htmlFor="style-name">스타일 이름</label>
               <input id="style-name" type="text" value={name} maxLength={40} autoFocus onChange={(event) => setName(event.target.value)} placeholder="예: 필름 느낌 인물" />
+            </div>
+            <div className="field wide">
+              <label htmlFor="style-prompt">화풍 프롬프트</label>
+              <textarea id="style-prompt" rows={3} value={stylePrompt} maxLength={1000} onChange={(event) => setStylePrompt(event.target.value)} placeholder="예: watercolor painting, translucent washes" />
             </div>
             <div className="field wide">
               <label htmlFor="style-model">

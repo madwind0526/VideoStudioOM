@@ -56,6 +56,39 @@ export const CAMERA_LEVELS = {
 /** A choice of the camera as the list of its ids in the order they were picked (an old file holds one id as a string). */
 export const asList = (value: string | string[] | undefined): string[] => (Array.isArray(value) ? value : value ? [value] : []);
 
+/** Shot size and camera angle (multi-select like the levels above; none picked adds nothing). */
+export const CAMERA_FRAMING = {
+  shot: {
+    key: "cameraShot",
+    label: "샷 크기",
+    options: [
+      { id: "extreme-close", label: "초클로즈업", word: "extreme close-up shot" },
+      { id: "close", label: "클로즈업", word: "close-up shot" },
+      { id: "bust", label: "바스트 샷", word: "medium close-up shot" },
+      { id: "medium", label: "미디엄 샷", word: "medium shot" },
+      { id: "cowboy", label: "카우보이 샷", word: "cowboy shot framed from mid-thigh up" },
+      { id: "full", label: "풀 샷", word: "full shot showing the whole body" },
+      { id: "wide", label: "와이드 샷", word: "wide shot" },
+      { id: "extreme-wide", label: "익스트림 와이드", word: "extreme wide shot" },
+    ],
+  },
+  angle: {
+    key: "cameraAngle",
+    label: "앵글",
+    options: [
+      { id: "eye", label: "눈높이", word: "eye-level angle" },
+      { id: "high", label: "하이 앵글", word: "high angle looking down" },
+      { id: "low", label: "로우 앵글", word: "low angle looking up" },
+      { id: "top", label: "탑 뷰", word: "top-down view from directly above" },
+      { id: "dutch", label: "더치 틸트", word: "dutch tilt angle" },
+      { id: "shoulder", label: "어깨 너머", word: "over-the-shoulder view" },
+      { id: "pov", label: "1인칭 시점", word: "first-person point of view" },
+      { id: "profile", label: "옆모습", word: "profile view from the side" },
+      { id: "back", label: "뒷모습", word: "view from behind" },
+    ],
+  },
+} as const;
+
 /**
  * The English phrase of the camera choices ("" when nothing is chosen). Movements follow each other ("..., then ..."); speed and amount
  * say how it moves (one alone, or changing: "slow then fast"); a lens alone is "shot on a ... lens", several are a lens change.
@@ -74,7 +107,12 @@ export function cameraPhrase(setting: CameraSetting | undefined): string {
   const lens = words("lens", setting.cameraLens);
   const motion = moves.length > 0 ? moves.join(", then ") + (manner.length > 0 ? `, ${manner.join(" and ")} movement` : "") : "";
   const lensPhrase = lens.length === 0 ? "" : lens.length === 1 ? `shot on a ${lens[0]} lens` : `lens shifts from ${lens.join(" to ")}`;
-  return [motion, lensPhrase].filter(Boolean).join(", ");
+  const framing = (["shot", "angle"] as const).map((name) => {
+    const spec = CAMERA_FRAMING[name];
+    const options = spec.options as readonly { id: string; word: string }[];
+    return asList(setting[spec.key]).map((id) => options.find((item) => item.id === id)?.word).filter(Boolean).join(" then ");
+  });
+  return [setting.cameraView, ...framing, motion, lensPhrase].filter(Boolean).join(", ");
 }
 
 /** Camera presets that come with the app (a project can add its own, see CameraDialog). */

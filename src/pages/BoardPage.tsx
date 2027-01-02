@@ -21,6 +21,7 @@ interface Choice {
   path?: string;
   text?: string;
   adult?: boolean;
+  duo?: boolean;
 }
 type Base = Choice | "none" | undefined;
 type ThingId = AxisId | "portrait2";
@@ -41,13 +42,15 @@ interface Board {
   /** A drawn (anime) outfit: made into real clothes, or kept as drawn. */
   drawnStyle: "real" | "keep";
   depth: boolean;
+  /** Which drawing of a pose goes to the model (a pose without a line drawing gives its 3D picture). */
+  poseLook: "3d" | "line";
   megapixels: number;
   aspect: string;
   /** Set by "최종 결정": the grid below shows this board. */
   confirmed: boolean;
 }
 
-const EMPTY: Board = { people: 0, person: "", x: "", y: "", values: {}, base: {}, custom: "", outfit1: "", outfit2: "", couple: "match", drawnStyle: "real", depth: true, megapixels: 1, aspect: "4x3", confirmed: false };
+const EMPTY: Board = { people: 0, person: "", x: "", y: "", values: {}, base: {}, custom: "", outfit1: "", outfit2: "", couple: "match", drawnStyle: "real", depth: true, poseLook: "3d", megapixels: 1, aspect: "4x3", confirmed: false };
 const saved = (): Board => {
   try {
     return { ...EMPTY, ...JSON.parse(localStorage.getItem(STORE) ?? "{}") };
@@ -57,7 +60,7 @@ const saved = (): Board => {
 };
 
 const thumbOf = (choice: Choice) => (choice.rel ? refUrl(choice.rel, "thumb") : choice.path ? mediaUrl(PROJECT, choice.path) : "");
-const fromRef = (item: RefItem): Choice => ({ key: item.id, label: item.name, rel: coverOf(item), ...(item.adult ? { adult: true } : {}) });
+const fromRef = (item: RefItem): Choice => ({ key: item.id, label: item.name, rel: coverOf(item), ...(item.adult ? { adult: true } : {}), ...(item.duo ? { duo: true } : {}) });
 const fromFile = (file: MediaFile): Choice => ({ key: file.path, label: file.path.split("/").pop()!, path: file.path });
 
 interface Cell {
@@ -146,6 +149,7 @@ export default function BoardPage({ props, images, jobTick }: { props: SectionPr
     const angle = pose ? chosen("angle")?.key : undefined;
     const view = pose && angle ? pose.angles?.[angle] : undefined;
     if (pose && !view) return { missing: "이 포즈에 없는 각도", name: "", prompt: "", files: [] };
+    const poseFile = view && ((board.poseLook === "line" && view.line) || view.file);
     const poseWords = (item: RefItem) => [item.posture, item.en].filter(Boolean).join(", ");
     // The English description of a chosen library person (a picture of the user's own has none).
     const personOf = (thing: ThingId) => (sheet ? catalog?.character : catalog?.portrait)?.find((item) => item.id === chosen(thing)?.key);
@@ -153,16 +157,16 @@ export default function BoardPage({ props, images, jobTick }: { props: SectionPr
     if (krea) {
       const portrait = chosen("portrait");
       const costume = chosen("costume");
-      const files = [...(view ? [{ slot: "pose", rel: view.file, path: undefined }] : []), { slot: "portrait", rel: portrait?.rel, path: portrait?.path }];
+      const files = [...(view ? [{ slot: "pose", rel: poseFile, path: undefined }] : []), { slot: "portrait", rel: portrait?.rel, path: portrait?.path }];
       const prompt = kreaBoardPrompt({ pose: Boolean(view), poseName: view ? poseWords(pose!) : undefined, hair: hairOf("portrait"), outfit: costume && catalog?.costume.find((item) => item.id === costume.key)?.keywords, angle, light: chosen("light")?.text, background: chosen("background")?.text, custom: board.custom.trim() });
       return { missing: "", name: `board-${hashOf({ model: model.id, width, height, sampling: model.sampling, prompt, files })}.png`, prompt, files };
     }
-    const duo = Boolean(pose && isDuo({ key: pose.id }));
+    const duo = Boolean(pose && isDuo({ key: pose.id, duo: pose.duo }));
     const outfitOf = (thing: ThingId) => catalog?.costume.find((item) => item.id === chosen(thing)?.key)?.keywords;
     const bySlot: Record<string, { rel?: string; path?: string } | undefined> = {
       portrait: chosen("portrait"),
       portrait2: duo ? chosen("portrait2") : undefined,
-      pose: view ? { rel: view.file } : undefined,
+      pose: view ? { rel: poseFile } : undefined,
       angle: view?.depth && board.depth ? { rel: view.depth } : undefined,
       costume: duo && sheet ? undefined : chosen("costume"),
       light: chosen("light")?.text ? undefined : chosen("light"),
@@ -433,6 +437,13 @@ export default function BoardPage({ props, images, jobTick }: { props: SectionPr
                 ))}
               </select>
             </div>
+            <div className="field">
+              <label htmlFor="board-pose-look">포즈 그림</label>
+              <select id="board-pose-look" value={board.poseLook} onChange={(event) => set({ poseLook: event.target.value as Board["poseLook"] })}>
+                <option value="3d">3D 마네킹</option>
+                <option value="line">선화 (있는 포즈만)</option>
+              </select>
+            </div>
             {!krea && (
             <label className="row" style={{ gap: 6 }} title="포즈의 깊이(depth) 그림을 각도 참조로 함께 넣습니다.">
               <input type="checkbox" checked={board.depth} onChange={(event) => set({ depth: event.target.checked })} /> 각도 참조(깊이 그림) 넣기
@@ -666,7 +677,7 @@ function Picker({ catalog, duo, sheet, images, thing, multi, current, poses, onD
             </button>
           </div>
         )}
-        {own ? libraryCards : kind && <ReferenceGrid key={kind} items={kind === "pose" ? catalog.pose.filter((item) => isDuo({ key: item.id }) === duo) : catalog[kind]} card={(item) => card(fromRef(item), refUrl(coverOf(item), "thumb"))} />}
+        {own ? libraryCards : kind && <ReferenceGrid key={kind} items={kind === "pose" ? catalog.pose.filter((item) => isDuo({ key: item.id, duo: item.duo }) === duo) : catalog[kind]} card={(item) => card(fromRef(item), refUrl(coverOf(item), "thumb"))} />}
       </div>
       <div className="modal-foot">
         {multi && <span className="muted">{chosen.length}개 선택</span>}

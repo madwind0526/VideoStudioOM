@@ -5,6 +5,7 @@ export type RefKind = "pose" | "costume" | "portrait" | "character";
 export interface PoseView {
   file: string;
   depth: string | null;
+  line?: string;
 }
 export interface RefItem {
   id: string;
@@ -17,6 +18,7 @@ export interface RefItem {
   outfit?: string;
   posture?: string;
   adult?: boolean;
+  duo?: boolean;
   drawn?: boolean;
   file?: string;
   angles?: Record<string, PoseView>;

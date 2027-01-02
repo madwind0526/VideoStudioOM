@@ -55,7 +55,7 @@ export const SLOTS = [
 export const MAX_CELLS = 25;
 
 /** Couple poses (ids "duo_...") have two people: a second portrait and outfit, and only Qwen Image 2.1 takes that many pictures. */
-export const isDuo = (pose) => Boolean(pose?.key?.startsWith("duo_"));
+export const isDuo = (pose) => Boolean(pose?.duo || pose?.key?.startsWith("duo_"));
 
 /** What the two do in each couple pose: the mannequin drawing alone does not tell the model who holds whom. */
 export const DUO_POSES = {
@@ -205,6 +205,8 @@ export function boardProblems({ x, y, values, base }) {
   if (poses.some(adultPose) && people.some((person) => person?.label?.startsWith("교복풍"))) problems.push("화보·섹시·커플 포즈는 교복풍 캐릭터 시트와 함께 쓸 수 없습니다.");
   const outfits = varies("costume") ? (values.costume ?? []) : [base.costume];
   if (poses.some(adultPose) && outfits.some((outfit) => outfit?.label?.startsWith("교복풍"))) problems.push("화보·섹시·커플 포즈는 교복풍 의상과 함께 쓸 수 없습니다.");
+  // Adult costumes (lingerie, sexy) stay away from school style as well.
+  if (outfits.some((outfit) => outfit?.adult) && people.some((person) => person?.label?.startsWith("교복풍"))) problems.push("성인 의상은 교복풍 캐릭터 시트와 함께 쓸 수 없습니다.");
   const cells = (values[x]?.length ?? 0) * (values[y]?.length ?? 0);
   if (cells > MAX_CELLS) problems.push(`한 번에 ${MAX_CELLS}장까지입니다 (지금 ${cells}장).`);
   return problems;
