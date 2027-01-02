@@ -14,3 +14,9 @@ projects/
 
 # Release zip (scripts/make-release.mjs)
 release/
+
+# Pose, costume and face material stays local (names list, prompt samples, screenshots)
+scripts/import-pose-gallery-ko.json
+samples/prompts/
+Reference/
+join-dialog.png
